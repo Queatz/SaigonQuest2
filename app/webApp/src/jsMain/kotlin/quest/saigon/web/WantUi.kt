@@ -9,6 +9,7 @@ internal data class WantCardData(
     val memberCount: Int = 0,
     val joined: Boolean = false,
     val members: List<DiscoverCardPerson> = emptyList(),
+    val translations: dynamic = null,
 )
 
 internal fun parseWantCardData(node: dynamic): WantCardData {
@@ -29,6 +30,7 @@ internal fun parseWantCardData(node: dynamic): WantCardData {
         memberCount = num(node.memberCount).toInt(),
         joined = node.joined == true,
         members = members,
+        translations = node.translations,
     )
 }
 
@@ -43,6 +45,7 @@ internal fun wantNotebookCardElement(
     onRequireAuth: (() -> Unit)? = null,
     canClickCard: () -> Boolean = { true },
 ): HTMLElement {
+    val localizedName = localizedTranslation(want.translations, "name", want.name)
     val classes = listOf("community-row", "want-notebook", extraClass)
         .filter { it.isNotBlank() }
         .joinToString(" ")
@@ -52,7 +55,7 @@ internal fun wantNotebookCardElement(
     row.asDynamic().addEventListener("click", { event: dynamic ->
         if (!canClickCard()) return@addEventListener
         if (event.target.closest("button") != null) return@addEventListener
-        router?.let { openWantSheet(host, want.id, it, initialName = want.name, initialPhotoUrl = want.photoUrl) }
+        router?.let { openWantSheet(host, want.id, it, initialName = localizedName, initialPhotoUrl = want.photoUrl) }
     })
 
     if (!want.photoUrl.isNullOrBlank()) {
@@ -68,7 +71,7 @@ internal fun wantNotebookCardElement(
     val header = el("div", "community-row-header")
     val info = el("div", "community-row-info")
     info.appendChild(el("span", "want-notebook-prefix", text = Town.t("iWantTo")))
-    info.appendChild(el("span", "want-notebook-name", text = want.name))
+    info.appendChild(el("span", "want-notebook-name", text = localizedName))
 
     val button = if (leaveOnly) {
         el("button", "tiny danger community-action", text = Town.t("leaveWant"))
@@ -85,7 +88,7 @@ internal fun wantNotebookCardElement(
         if (leaveOnly) {
             confirmDialog(
                 host,
-                Town.t("leaveWantAsk", mapOf("want" to want.name)),
+                Town.t("leaveWantAsk", mapOf("want" to localizedName)),
                 Town.t("leaveWantHint"),
                 Town.t("leaveWant"),
             ) {
@@ -113,7 +116,7 @@ internal fun wantNotebookCardElement(
         if (want.joined) {
             confirmDialog(
                 host,
-                Town.t("leaveWantAsk", mapOf("want" to want.name)),
+                Town.t("leaveWantAsk", mapOf("want" to localizedName)),
                 Town.t("leaveWantHint"),
                 Town.t("leaveWant"),
             ) { performToggle() }
@@ -215,7 +218,7 @@ internal fun openWantSheet(
             return@http
         }
         val want = parseJson(response)
-        val name = (want.name as? String).orEmpty()
+        val name = localizedTranslation(want.translations, "name", (want.name as? String).orEmpty())
         val title = chrome.sheet.asDynamic().querySelector(".comment-bar h2")
         if (title != null && title != undefined) title.textContent = name
         setCover(want.photoUrl as? String)

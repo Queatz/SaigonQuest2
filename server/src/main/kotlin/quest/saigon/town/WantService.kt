@@ -42,6 +42,7 @@ class WantService(
         Thread(runnable, "want-photo").apply { isDaemon = true }
     },
     private val retryIntervalMs: Long = 60 * 60_000L,
+    private val translations: TranslationService = TranslationService(),
 ) {
     private val log = LoggerFactory.getLogger(WantService::class.java)
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -156,10 +157,32 @@ class WantService(
 
     fun view(want: WantRecord, viewerId: String?, memberLimit: Int = Limits.WANT_CARD_MEMBER_LIMIT): WantView =
         WantView(
-            want = want,
+            want = ensureTranslations(want),
             joined = viewerId != null && repo.isWantMember(want.id, viewerId),
             members = repo.wantPeople(want.id, memberLimit),
         )
+
+    private fun ensureTranslations(want: WantRecord): WantRecord {
+        val fields = mapOf("name" to want.name)
+        val blob = translations.ensure(
+            id = "want:${want.id}",
+            fields = fields,
+            current = want.translations,
+            persist = { next ->
+                val live = repo.findWant(want.id) ?: return@ensure
+                if (TranslationService.sourceHash(mapOf("name" to live.name)) != next.sourceHash) return@ensure
+                if (live.translations?.let {
+                        it.sourceHash == next.sourceHash && it.status == TranslationService.STATUS_READY
+                    } == true
+                ) {
+                    return@ensure
+                }
+                repo.updateWant(live.copy(translations = next))
+            },
+            maxLengths = mapOf("name" to Limits.WANT_NAME_MAX),
+        )
+        return if (blob == null || blob == want.translations) want else want.copy(translations = blob)
+    }
 
     fun startChat(actor: UserRecord, wantId: String, userIds: List<String>): ChatSummary {
         val want = repo.findWant(wantId) ?: throw TownException("not_found")

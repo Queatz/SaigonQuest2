@@ -129,6 +129,7 @@ import quest.saigon.shared.model.UserPhotoDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.model.WantMemberDto
 import quest.saigon.shared.platform.currentTimeMillis
+import quest.saigon.shared.store.WantsStore
 import quest.saigon.shared.store.DirectChatCheckResult
 import quest.saigon.shared.store.NotificationStore
 import java.util.Calendar
@@ -1398,7 +1399,7 @@ fun MiniProfileDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 WantCardPrefix(language)
                                 Text(
-                                    text = want.name,
+                                    text = WantsStore.localizedName(want, language),
                                     color = tokens.text,
                                     fontWeight = FontWeight.Bold,
                                     fontStyle = FontStyle.Italic,
@@ -1452,7 +1453,7 @@ fun MiniProfileDialog(
     }
     pendingWantLeave?.let { want ->
         SaigonConfirmDialog(
-            title = Copy.text(language, "leaveWantAsk", mapOf("want" to want.name)),
+            title = Copy.text(language, "leaveWantAsk", mapOf("want" to WantsStore.localizedName(want, language))),
             hint = Copy.text(language, "leaveWantHint"),
             confirmLabel = Copy.text(language, "leaveWant"),
             cancelLabel = Copy.text(language, "cancel"),

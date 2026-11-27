@@ -46,7 +46,7 @@ class TownServices(
     val chats: ChatService = ChatService(repo, chatHub, clock, pusher),
     val translations: TranslationService = TranslationService(),
     val currentStatuses: CurrentStatusService = CurrentStatusService(repo, chats, clock, translations),
-    val wants: WantService = WantService(repo, hub, clock, pusher, chats, uploads),
+    val wants: WantService = WantService(repo, hub, clock, pusher, chats, uploads, translations = translations),
     val products: ProductService = ProductService(repo, uploads, hub, clock, pusher, chats),
     val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads),
 ) {
@@ -74,6 +74,21 @@ class TownServices(
             val pusher = CompositeNotificationPusher(listOf(webPush, fcmPush))
             val events = EventService(repo, hub, clock, pusher).also { it.start() }
             val chats = ChatService(repo, chatHub, clock, pusher)
+            val translations = TranslationService(
+                translator = Translator { fields, locales ->
+                    TranslationPrompts.parse(
+                        qwen.chat(
+                            TranslationPrompts.system(fields, locales),
+                            TranslationPrompts.user(fields, locales),
+                            temperature = 0.2,
+                        ),
+                        fields,
+                        locales,
+                    )
+                },
+                configured = config.qwenConfigured,
+                clock = clock,
+            )
             val wants = WantService(
                 repo = repo,
                 hub = hub,
@@ -83,6 +98,7 @@ class TownServices(
                 uploads = uploads,
                 renderer = WantPipeline(qwen),
                 configured = config.qwenConfigured,
+                translations = translations,
             ).also { it.start() }
             return TownServices(
                 repo = repo,
@@ -105,21 +121,7 @@ class TownServices(
                 chatHub = chatHub,
                 chats = chats,
                 wants = wants,
-                translations = TranslationService(
-                    translator = Translator { fields, locales ->
-                        TranslationPrompts.parse(
-                            qwen.chat(
-                                TranslationPrompts.system(fields, locales),
-                                TranslationPrompts.user(fields, locales),
-                                temperature = 0.2,
-                            ),
-                            fields,
-                            locales,
-                        )
-                    },
-                    configured = config.qwenConfigured,
-                    clock = clock,
-                ),
+                translations = translations,
             )
         }
     }

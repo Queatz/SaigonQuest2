@@ -791,6 +791,13 @@ class InMemoryTownRepository : TownRepository {
 
     override fun findWant(id: String): WantRecord? = wants[id]
 
+    override fun updateWant(want: WantRecord): WantRecord? = synchronized(this) {
+        val existing = wants[want.id] ?: return@synchronized null
+        val updated = existing.copy(translations = want.translations)
+        wants[want.id] = updated
+        updated
+    }
+
     override fun findWantBySlug(slug: String): WantRecord? = wants.values.firstOrNull { it.slug == slug }
 
     override fun deleteWant(id: String): WantRecord? = synchronized(this) {

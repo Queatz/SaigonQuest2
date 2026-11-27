@@ -70,6 +70,7 @@ import quest.saigon.android.ui.components.WantMemberFaceStack
 import quest.saigon.android.ui.components.WantNotebookCard
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.WantDto
+import quest.saigon.shared.store.WantsStore
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -594,7 +595,7 @@ fun WantsOverlayScreen(
 
     pendingWantLeave?.let { want ->
         SaigonConfirmDialog(
-            title = Copy.text(language, "leaveWantAsk", mapOf("want" to want.name)),
+            title = Copy.text(language, "leaveWantAsk", mapOf("want" to WantsStore.localizedName(want, language))),
             hint = Copy.text(language, "leaveWantHint"),
             confirmLabel = Copy.text(language, "leaveWant"),
             cancelLabel = Copy.text(language, "cancel"),
@@ -648,7 +649,7 @@ private fun WantFloatingCard(
             Column(modifier = Modifier.weight(1f)) {
                 WantCardPrefix(language)
                 Text(
-                    text = want.name,
+                    text = WantsStore.localizedName(want, language),
                     color = tokens.text,
                     fontWeight = FontWeight.Bold,
                     fontStyle = FontStyle.Italic,

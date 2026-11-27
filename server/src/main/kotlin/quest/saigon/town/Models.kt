@@ -805,6 +805,7 @@ data class WantRecord(
     val memberCount: Long = 0,
     val photoPath: String? = null,
     val photoBlocked: Boolean = false,
+    val translations: TranslationBlob? = null,
 )
 
 data class WantMemberView(

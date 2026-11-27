@@ -177,6 +177,52 @@ class TranslationBehaviorTest {
     }
 
     @Test
+    fun wantsAreLocalizedAndChatSnapshotsStayCanonical() = testApplication {
+        var calls = 0
+        val translation = TranslationService(
+            translator = Translator { fields, locales ->
+                calls++
+                locales.associateWith { locale -> fields.mapValues { (_, value) -> "$locale:$value" } }
+            },
+            configured = true,
+            executor = Executor { it.run() },
+        )
+        val services = services({ 1_700_000_000_000L }, translation)
+        application { module(databaseHealth = { HealthStatus(true, "saigonquest", "3") }, services) }
+        val author = createClient { install(HttpCookies) }
+        val viewer = createClient { install(HttpCookies) }
+        register(author, "Linh", "0905550312")
+        register(viewer, "Minh", "0905550313")
+        val viewerId = mapper.readTree(viewer.get("/api/me").bodyAsText()).path("id").asText()
+
+        val created = author.post("/api/wants") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Go hiking"}""")
+        }
+        assertEquals(HttpStatusCode.Created, created.status)
+        val want = mapper.readTree(created.bodyAsText())
+        val wantId = want.path("id").asText()
+        assertEquals("Go hiking", want.path("name").asText())
+        assertEquals("pending", want.path("translations").path("status").asText())
+
+        val listed = mapper.readTree(author.get("/api/wants").bodyAsText()).path("wants").path(0)
+        assertEquals("ready", listed.path("translations").path("status").asText())
+        assertEquals("en:Go hiking", listed.path("translations").path("en").path("name").asText())
+        assertEquals("vi:Go hiking", listed.path("translations").path("vi").path("name").asText())
+        assertEquals(1, calls)
+
+        viewer.post("/api/wants/$wantId/join")
+        val chat = author.post("/api/wants/$wantId/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"userIds":["$viewerId"]}""")
+        }
+        assertEquals(HttpStatusCode.Created, chat.status)
+        val chatId = mapper.readTree(chat.bodyAsText()).path("id").asText()
+        val message = mapper.readTree(author.get("/api/chats/$chatId/messages").bodyAsText()).path("messages").path(0)
+        assertEquals("Go hiking", message.path("attachment").path("wantName").asText())
+    }
+
+    @Test
     fun getRetriesMissingAndFailedTranslationsAfterCooldownAndClipsOutput() = testApplication {
         var now = 1_700_000_000_000L
         var calls = 0

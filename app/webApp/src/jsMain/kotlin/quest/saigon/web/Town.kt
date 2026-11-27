@@ -248,8 +248,11 @@ internal fun PostCardDto.toLegacyPost(): PostCard = PostCard(
 
 internal fun localizedActivityText(activity: dynamic, field: String): String {
     val original = (activity[field] as? String).orEmpty()
+    return localizedTranslation(activity.translations, field, original)
+}
+
+internal fun localizedTranslation(translations: dynamic, field: String, original: String): String {
     val locale = if (Town.language == Language.VI) "vi" else "en"
-    val translations = activity.translations
     if (translations == null || translations == undefined) return original
     val localized = translations[locale]
     if (localized == null || localized == undefined) return original

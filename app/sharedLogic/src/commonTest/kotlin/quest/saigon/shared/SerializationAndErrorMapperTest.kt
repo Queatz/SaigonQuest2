@@ -126,6 +126,16 @@ class SerializationAndErrorMapperTest {
     }
 
     @Test
+    fun deserializesWantTranslations() {
+        val want = json.decodeFromString(
+            WantDto.serializer(),
+            """{"id":"w1","name":"Go hiking","translations":{"status":"ready","en":{"name":"Hiking"},"vi":{"name":"Đi leo núi"}}}""",
+        )
+        assertEquals("Hiking", want.translations?.en?.get("name"))
+        assertEquals("Đi leo núi", want.translations?.vi?.get("name"))
+    }
+
+    @Test
     fun deserializesCheckInPlaceStatsAndPhotoUrl() {
         val payload = """
             {

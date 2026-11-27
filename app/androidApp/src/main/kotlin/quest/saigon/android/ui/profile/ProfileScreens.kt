@@ -100,6 +100,7 @@ import quest.saigon.shared.model.PlaceSuggestionDto
 import quest.saigon.shared.model.ProductDto
 import quest.saigon.shared.model.UpdateMeRequest
 import quest.saigon.shared.model.WantDto
+import quest.saigon.shared.store.WantsStore
 
 @Composable
 fun ProfileScreen(
@@ -315,7 +316,7 @@ fun ProfileScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     WantCardPrefix(lang)
                                     Text(
-                                        text = want.name,
+                                        text = WantsStore.localizedName(want, lang),
                                         color = tokens.text,
                                         fontWeight = FontWeight.Bold,
                                         fontStyle = FontStyle.Italic,
@@ -476,7 +477,7 @@ fun ProfileScreen(
 
     pendingWantLeave?.let { want ->
         SaigonConfirmDialog(
-            title = Copy.text(lang, "leaveWantAsk", mapOf("want" to want.name)),
+            title = Copy.text(lang, "leaveWantAsk", mapOf("want" to WantsStore.localizedName(want, lang))),
             hint = Copy.text(lang, "leaveWantHint"),
             confirmLabel = Copy.text(lang, "leaveWant"),
             cancelLabel = Copy.text(lang, "cancel"),
@@ -677,7 +678,7 @@ fun PublicUserProfileScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             WantCardPrefix(lang)
                                             Text(
-                                                text = want.name,
+                                                text = WantsStore.localizedName(want, lang),
                                                 color = tokens.text,
                                                 fontWeight = FontWeight.Bold,
                                                 fontStyle = FontStyle.Italic,
@@ -891,7 +892,7 @@ fun PublicUserProfileScreen(
     }
     pendingWantLeave?.let { want ->
         SaigonConfirmDialog(
-            title = Copy.text(lang, "leaveWantAsk", mapOf("want" to want.name)),
+            title = Copy.text(lang, "leaveWantAsk", mapOf("want" to WantsStore.localizedName(want, lang))),
             hint = Copy.text(lang, "leaveWantHint"),
             confirmLabel = Copy.text(lang, "leaveWant"),
             cancelLabel = Copy.text(lang, "cancel"),

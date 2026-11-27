@@ -2763,23 +2763,33 @@ private fun communityPayload(
     },
 )
 
-private fun wantPayload(view: WantView) = mapOf(
-    "id" to view.want.id,
-    "name" to view.want.name,
-    "photoUrl" to view.want.photoPath?.takeIf { it.isNotBlank() }?.let { "/media/$it" },
-    "memberCount" to view.want.memberCount,
-    "joined" to view.joined,
-    "members" to view.members.map { member ->
-        mapOf(
-            "id" to member.id,
-            "name" to member.name,
-            "photoUrl" to member.profilePhotoPath?.let { "/api/users/${member.id}/photo" },
-            "location" to member.location,
-            "intro" to member.intro,
-            "joinedAt" to member.joinedAt,
+private fun wantPayload(view: WantView): Map<String, Any?> {
+    val payload = mapOf(
+        "id" to view.want.id,
+        "name" to view.want.name,
+        "photoUrl" to view.want.photoPath?.takeIf { it.isNotBlank() }?.let { "/media/$it" },
+        "memberCount" to view.want.memberCount,
+        "joined" to view.joined,
+        "members" to view.members.map { member ->
+            mapOf(
+                "id" to member.id,
+                "name" to member.name,
+                "photoUrl" to member.profilePhotoPath?.let { "/api/users/${member.id}/photo" },
+                "location" to member.location,
+                "intro" to member.intro,
+                "joinedAt" to member.joinedAt,
+            )
+        },
+    )
+    val translations = view.want.translations ?: return payload
+    return payload + (
+        "translations" to mapOf(
+            "status" to translations.status,
+            "en" to translations.locales["en"].orEmpty(),
+            "vi" to translations.locales["vi"].orEmpty(),
         )
-    },
-)
+    )
+}
 
 private fun memberPayload(member: quest.saigon.town.CommunityMember, includeLatestPost: Boolean = false) = mapOf(
     "id" to member.id,

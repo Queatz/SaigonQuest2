@@ -102,6 +102,7 @@ interface TownRepository {
     fun communityFeed(communityId: String, cursor: String?, limit: Int, viewerId: String? = null): FeedPage
     fun insertWant(want: WantRecord): WantRecord
     fun findWant(id: String): WantRecord?
+    fun updateWant(want: WantRecord): WantRecord?
     fun findWantBySlug(slug: String): WantRecord?
     fun deleteWant(id: String): WantRecord?
     fun allWants(): List<WantRecord>

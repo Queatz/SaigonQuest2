@@ -1579,6 +1579,14 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     override fun findWant(id: String): WantRecord? =
         db.collection(WANTS).getDocument(id, BaseDocument::class.java)?.let(::wantFrom)
 
+    override fun updateWant(want: WantRecord): WantRecord? {
+        if (!db.collection(WANTS).documentExists(want.id)) return null
+        val patch = BaseDocument(want.id)
+        patch.addAttribute("translations", want.translations?.let(::translationBlobMap))
+        db.collection(WANTS).updateDocument(want.id, patch)
+        return findWant(want.id)
+    }
+
     override fun findWantBySlug(slug: String): WantRecord? = first(
         "FOR w IN $WANTS FILTER w.slug == @slug LIMIT 1 RETURN w",
         mapOf("slug" to slug),
@@ -3854,6 +3862,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         memberCount = long(doc, "memberCount"),
         photoPath = doc.getAttribute("photoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
         photoBlocked = boolean(doc, "photoBlocked"),
+        translations = translationBlobFrom(doc),
     )
 
     private fun first(query: String, bind: Map<String, Any?>): BaseDocument? =
@@ -4048,6 +4057,14 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             locales = locales,
         )
     }
+
+    private fun translationBlobMap(translations: TranslationBlob): Map<String, Any?> = mapOf(
+        "sourceHash" to translations.sourceHash,
+        "status" to translations.status,
+        "error" to translations.error,
+        "updatedAt" to translations.updatedAt,
+        "locales" to translations.locales,
+    )
 
     private fun objectProperties(value: Any?): Map<*, *>? = when (value) {
         is Map<*, *> -> value

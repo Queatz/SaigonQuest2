@@ -44,6 +44,7 @@ import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.network.ApiResult
+import quest.saigon.shared.store.WantsStore
 
 @Composable
 fun WantSheet(
@@ -72,7 +73,7 @@ fun WantSheet(
         loading = false
     }
 
-    val title = want?.name ?: Copy.text(language, "wantAttachment")
+    val title = want?.let { WantsStore.localizedName(it, language) } ?: Copy.text(language, "wantAttachment")
     val coverUrl = want?.photoUrl ?: initialPhotoUrl
     SaigonBottomSheet(title = title, onDismiss = onDismiss) {
         Column(

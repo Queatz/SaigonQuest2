@@ -91,6 +91,14 @@ data class WantDto(
     val memberCount: Long = 0L,
     val joined: Boolean = false,
     val members: List<WantMemberDto> = emptyList(),
+    val translations: WantTranslationsDto? = null,
+)
+
+@Serializable
+data class WantTranslationsDto(
+    val status: String = "",
+    val en: Map<String, String> = emptyMap(),
+    val vi: Map<String, String> = emptyMap(),
 )
 
 @Serializable

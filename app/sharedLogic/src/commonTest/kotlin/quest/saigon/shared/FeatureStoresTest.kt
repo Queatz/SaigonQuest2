@@ -534,7 +534,7 @@ class FeatureStoresTest {
                 val path = req.url.encodedPath
                 when {
                     path == "/api/wants" && req.method == HttpMethod.Get -> respond(
-                        """{"wants":[{"id":"w1","name":"Go hiking","photoUrl":"/media/wants/hike.jpg","memberCount":2,"joined":false,"members":[{"id":"u1","name":"Linh"}]},{"id":"w2","name":"Learn pottery","photoUrl":null,"memberCount":1,"joined":true}]}""",
+                        """{"wants":[{"id":"w1","name":"Go hiking","photoUrl":"/media/wants/hike.jpg","memberCount":2,"joined":false,"members":[{"id":"u1","name":"Linh"}],"translations":{"status":"ready","en":{"name":"Hiking"},"vi":{"name":"Đi leo núi"}}},{"id":"w2","name":"Learn pottery","photoUrl":null,"memberCount":1,"joined":true}]}""",
                         HttpStatusCode.OK,
                         jsonHeaders,
                     )
@@ -561,6 +561,8 @@ class FeatureStoresTest {
         assertEquals(2, wants.state.value.wants.size)
         assertEquals(1L, wants.state.value.loadGeneration)
         assertEquals("https://saigon.town/media/wants/hike.jpg", wants.state.value.wants[0].photoUrl)
+        assertEquals("Hiking", WantsStore.localizedName(wants.state.value.wants[0], Language.EN))
+        assertEquals("Đi leo núi", WantsStore.localizedName(wants.state.value.wants[0], Language.VI))
         assertNull(wants.state.value.wants[1].photoUrl)
 
         val joined = wants.toggleJoin("w1", currentlyJoined = false)

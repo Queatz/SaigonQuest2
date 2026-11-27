@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import quest.saigon.Language
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
@@ -78,5 +79,12 @@ class WantsStore(
 
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    companion object {
+        fun localizedName(want: WantDto, language: Language): String {
+            val map = if (language == Language.VI) want.translations?.vi else want.translations?.en
+            return map?.get("name")?.takeIf { it.isNotBlank() } ?: want.name
+        }
     }
 }
