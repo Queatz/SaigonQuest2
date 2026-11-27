@@ -381,6 +381,24 @@ object NotificationType {
         type == CHAT_REMOVED || type == CHAT_DELETED
 }
 
+data class CurrentStatusRecord(
+    val id: String,
+    val userId: String,
+    val text: String,
+    val createdAt: Long,
+    val expiresAt: Long? = null,
+)
+
+data class CurrentStatusView(
+    val id: String,
+    val userId: String,
+    val userName: String,
+    val profilePhotoPath: String?,
+    val text: String,
+    val createdAt: Long,
+    val expiresAt: Long? = null,
+)
+
 object ChatType {
     const val DIRECT = "direct"
     const val GROUP = "group"
@@ -431,10 +449,13 @@ data class ChatAttachment(
     val activityDescription: String = "",
     val wantId: String = "",
     val wantName: String = "",
+    val statusId: String = "",
+    val statusText: String = "",
 ) {
     fun preview(): String = when (type) {
         "activity" -> listOf(activityEmoji, activityName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "🎯" }
         "want" -> wantName.ifBlank { "💭" }
+        "status" -> statusText.ifBlank { "💬" }
         else -> productName.ifBlank { "📷" }
     }
 }

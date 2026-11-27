@@ -19,7 +19,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
-            CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS,
+            CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS, CURRENT_STATUSES,
         ).forEach { name ->
             val collection = db.collection(name)
             if (!collection.exists()) collection.create()
@@ -85,6 +85,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(CHAT_REACTIONS).ensurePersistentIndex(listOf("messageKey"), PersistentIndexOptions())
         db.collection(LOCATIONS).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
         db.collection(LOCATIONS).ensurePersistentIndex(listOf("name"), PersistentIndexOptions())
+        db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
+        db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
+        db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("expiresAt"), PersistentIndexOptions())
     }
 
     override fun createUser(phone: String, passwordHash: String, name: String, createdAt: Long): UserRecord {
@@ -3312,6 +3315,47 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         mapOf("userKey" to userId),
     ).map(::fcmFrom)
 
+    override fun insertCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("userKey", status.userId)
+        doc.addAttribute("text", status.text)
+        doc.addAttribute("createdAt", status.createdAt)
+        doc.addAttribute("expiresAt", status.expiresAt)
+        val key = db.collection(CURRENT_STATUSES).insertDocument(doc).key
+        return status.copy(id = key)
+    }
+
+    override fun currentStatuses(now: Long, limit: Int): List<CurrentStatusView> = queryList(
+        """
+        FOR s IN $CURRENT_STATUSES
+          FILTER !HAS(s, "expiresAt") OR s.expiresAt == null OR s.expiresAt > @now
+          SORT s.createdAt DESC, s._key DESC
+          LIMIT @limit
+          RETURN s
+        """.trimIndent(),
+        mapOf("now" to now, "limit" to limit.coerceAtLeast(0)),
+    ).mapNotNull { statusViewFrom(currentStatusFrom(it)) }
+
+    override fun currentStatusesForUser(userId: String, now: Long): List<CurrentStatusView> = queryList(
+        """
+        FOR s IN $CURRENT_STATUSES
+          FILTER s.userKey == @userKey
+          FILTER !HAS(s, "expiresAt") OR s.expiresAt == null OR s.expiresAt > @now
+          SORT s.createdAt DESC, s._key DESC
+          RETURN s
+        """.trimIndent(),
+        mapOf("userKey" to userId, "now" to now),
+    ).mapNotNull { statusViewFrom(currentStatusFrom(it)) }
+
+    override fun findCurrentStatus(id: String): CurrentStatusRecord? =
+        db.collection(CURRENT_STATUSES).getDocument(id, BaseDocument::class.java)?.let(::currentStatusFrom)
+
+    override fun deleteCurrentStatus(id: String): CurrentStatusRecord? {
+        val status = findCurrentStatus(id) ?: return null
+        db.collection(CURRENT_STATUSES).deleteDocument(id)
+        return status
+    }
+
     override fun insertChat(chat: ChatRecord): ChatRecord {
         val doc = chatDocument(null, chat)
         val key = db.collection(CHATS).insertDocument(doc).key
@@ -3491,6 +3535,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             doc.addAttribute("attachmentActivityDescription", attachment.activityDescription)
             doc.addAttribute("attachmentWantId", attachment.wantId)
             doc.addAttribute("attachmentWantName", attachment.wantName)
+            doc.addAttribute("attachmentStatusId", attachment.statusId)
+            doc.addAttribute("attachmentStatusText", attachment.statusText)
         }
         val key = db.collection(CHAT_MESSAGES).insertDocument(doc).key
         return message.copy(id = key)
@@ -3735,6 +3781,27 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         language = string(doc, "language").ifBlank { "en" },
         createdAt = long(doc, "createdAt"),
     )
+
+    private fun currentStatusFrom(doc: BaseDocument) = CurrentStatusRecord(
+        id = doc.key,
+        userId = string(doc, "userKey"),
+        text = string(doc, "text"),
+        createdAt = long(doc, "createdAt"),
+        expiresAt = longOrNull(doc, "expiresAt"),
+    )
+
+    private fun statusViewFrom(status: CurrentStatusRecord): CurrentStatusView? {
+        val user = findUser(status.userId) ?: return null
+        return CurrentStatusView(
+            id = status.id,
+            userId = user.id,
+            userName = user.name,
+            profilePhotoPath = user.profilePhotoPath,
+            text = status.text,
+            createdAt = status.createdAt,
+            expiresAt = status.expiresAt,
+        )
+    }
 
     private fun joinedIds(userId: String?): Set<String> {
         if (userId.isNullOrBlank()) return emptySet()
@@ -4357,6 +4424,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 activityDescription = string(doc, "attachmentActivityDescription"),
                 wantId = string(doc, "attachmentWantId"),
                 wantName = string(doc, "attachmentWantName"),
+                statusId = string(doc, "attachmentStatusId"),
+                statusText = string(doc, "attachmentStatusText"),
             )
         },
     )
@@ -4495,6 +4564,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val NOTIFICATIONS = "notifications"
         private const val PUSH_SUBSCRIPTIONS = "pushSubscriptions"
         private const val FCM_TOKENS = "fcmTokens"
+        private const val CURRENT_STATUSES = "currentStatuses"
         private const val ADMINS = "admins"
         private const val DAY_STATS = "dayStats"
         private const val COMMUNITIES = "communities"

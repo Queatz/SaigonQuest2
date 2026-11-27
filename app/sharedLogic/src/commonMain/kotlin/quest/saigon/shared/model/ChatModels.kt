@@ -46,6 +46,8 @@ data class ChatAttachmentDto(
     val activityDescription: String? = null,
     val wantId: String? = null,
     val wantName: String? = null,
+    val statusId: String? = null,
+    val statusText: String? = null,
 )
 
 @Serializable

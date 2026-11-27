@@ -2856,7 +2856,11 @@ button.busy .avatar-spinner {
     pointer-events: auto;
 }
 
-.topbar.community-top .icon-btn { grid-area: back; }
+.topbar.community-top .icon-btn {
+    grid-area: back;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .85), 0 1px 8px rgba(0, 0, 0, .45);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .28);
+}
 .community-brand { grid-area: brand; }
 .community-actions { grid-area: actions; }
 .topbar.community-top .profile-btn { grid-area: profile; }
@@ -5751,6 +5755,7 @@ span.event-face {
 }
 
 .feed-shell.is-exploding-to-wants > .check-in-bubbles,
+.feed-shell.is-exploding-to-wants > .feed-status-section,
 .feed-shell.is-exploding-to-wants > .android-app-peek,
 .feed-shell.is-exploding-to-wants > .swipe-hint {
     transform: scale(1.38);
@@ -5761,6 +5766,7 @@ span.event-face {
 .feed-shell.wants-feed-hidden > .topbar,
 .feed-shell.wants-feed-hidden > .stage,
 .feed-shell.wants-feed-hidden > .check-in-bubbles,
+.feed-shell.wants-feed-hidden > .feed-status-section,
 .feed-shell.wants-feed-hidden > .android-app-peek,
 .feed-shell.wants-feed-hidden > .swipe-hint {
     visibility: hidden;
@@ -5771,6 +5777,7 @@ span.event-face {
 .feed-shell.wants-feed-returning > .topbar,
 .feed-shell.wants-feed-returning > .stage,
 .feed-shell.wants-feed-returning > .check-in-bubbles,
+.feed-shell.wants-feed-returning > .feed-status-section,
 .feed-shell.wants-feed-returning > .android-app-peek,
 .feed-shell.wants-feed-returning > .swipe-hint {
     transition: transform 280ms cubic-bezier(.22, .85, .36, 1), opacity 260ms ease, filter 260ms ease;
@@ -5978,4 +5985,145 @@ span.event-face {
     .want-floating-inner {
         transition-duration: 10ms;
     }
+}
+
+.feed-status-section {
+    position: absolute;
+    top: calc(76px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    pointer-events: auto;
+}
+
+.current-status-scroll {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    touch-action: pan-x;
+}
+
+.current-status-scroll::-webkit-scrollbar { display: none; }
+
+.current-status-track {
+    display: flex;
+    width: max-content;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 4px;
+}
+
+.current-status-pill {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: min(72vw, 360px);
+    height: 42px;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 13px 4px 5px;
+    border: 0;
+    border-radius: 24px;
+    background: #fff;
+    color: #24211f;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.current-status-copy {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.current-status-avatar {
+    display: grid;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    overflow: hidden;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 900;
+}
+
+.current-status-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.current-status-add {
+    border: 1px dashed rgba(255, 255, 255, .9);
+    background: rgba(25, 22, 20, .36);
+    color: #fff;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, .2);
+}
+
+.current-status-add-icon {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 21px;
+    line-height: 1;
+}
+
+.current-status-clone { pointer-events: auto; }
+
+.feed-status-section .events-summary {
+    position: static;
+    left: auto;
+    top: auto;
+    max-width: 100%;
+    margin: 0;
+}
+
+.has-current-status-row .check-in-bubbles {
+    --check-in-top: calc(164px + env(safe-area-inset-top));
+}
+
+.current-status-settings { margin: 14px 0; }
+
+.current-status-settings-list { display: grid; gap: 8px; }
+
+.current-status-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+}
+
+.current-status-setting-copy { min-width: 0; overflow-wrap: anywhere; }
+
+.current-status-duration-label { display: block; margin: 14px 0 5px; color: var(--muted); font-weight: 700; }
+
+.current-status-dialog select,
+.current-status-dialog textarea,
+.current-status-message-dialog textarea {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.chat-status-attachment {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
 }

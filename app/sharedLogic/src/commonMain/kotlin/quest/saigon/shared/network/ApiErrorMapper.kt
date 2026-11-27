@@ -86,6 +86,8 @@ object ApiErrorMapper {
         "invalid_cta_url" -> "invalidCallToActionUrl"
         "invalid_open_chat" -> "invalidOpenChat"
         "invalid_check_in" -> "invalidCheckIn"
+        "invalid_status" -> "invalidStatus"
+        "invalid_status_duration" -> "invalidStatusDuration"
         "open_chat_expired" -> "openChatExpired"
         "open_chat_full" -> "openChatFull"
         "invalid_chat_message" -> "invalidChatMessage"

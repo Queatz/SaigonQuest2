@@ -84,6 +84,9 @@ class TownRulesTest {
         assertEquals("Cập nhật check-in", Copy.text(Language.VI, "updateCheckIn"))
         assertEquals("Check out", Copy.text(Language.EN, "checkOut"))
         assertEquals("Rời khỏi đây", Copy.text(Language.VI, "checkOut"))
+        assertEquals("Add current status", Copy.text(Language.EN, "currentStatusAdd"))
+        assertEquals("Thêm trạng thái hiện tại", Copy.text(Language.VI, "currentStatusAdd"))
+        assertEquals(140, Limits.STATUS_TEXT_MAX)
     }
 
     @Test
@@ -249,6 +252,12 @@ class TownRulesTest {
         assertNull(CallToAction.parse("", "Show a product", "product", ""))
         assertNull(CallToAction.parse("", "Open", "website", "javascript:alert(1)"))
         assertNull(CallToAction.parse("", "Open", "email", ""))
+    }
+
+    @Test
+    fun commentPlaceholderCopyIsLocalized() {
+        assertEquals("Add a comment", Copy.text(Language.EN, "addComment"))
+        assertEquals("Thêm bình luận", Copy.text(Language.VI, "addComment"))
     }
 
     @Test

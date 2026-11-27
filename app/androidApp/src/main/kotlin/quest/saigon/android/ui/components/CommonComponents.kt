@@ -2548,6 +2548,7 @@ fun FirstDirectMessageDialog(
     language: Language,
     onSend: suspend (String) -> Unit,
     onDismiss: () -> Unit,
+    attachmentPreview: String? = null,
 ) {
     val tokens = LocalSaigonTokens.current
     val scope = rememberCoroutineScope()
@@ -2567,6 +2568,18 @@ fun FirstDirectMessageDialog(
                 color = tokens.muted,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (!attachmentPreview.isNullOrBlank()) {
+                Text(
+                    text = attachmentPreview,
+                    color = tokens.text,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.bg)
+                        .padding(12.dp),
+                )
+            }
             SaigonTextField(
                 value = text,
                 onValueChange = { if (it.length <= Limits.CHAT_MESSAGE_MAX) text = it },

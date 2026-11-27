@@ -81,6 +81,74 @@ class FeatureStoresTest {
     }
 
     @Test
+    fun currentStatusStoreLoadsCreatesDeletesAndMessagesStatuses() = runTest {
+        val requests = mutableListOf<Pair<HttpMethod, String>>()
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val path = req.url.encodedPath
+                requests += req.method to path
+                when {
+                    req.method == HttpMethod.Get && path == "/api/statuses" -> respond(
+                        """{"statuses":[{"id":"s1","userId":"u2","userName":"Minh","photoUrl":"/api/users/u2/photo","text":"At the cafe","createdAt":10}]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Get && path == "/api/me/statuses" -> respond(
+                        """{"statuses":[{"id":"s2","userId":"u1","userName":"Linh","text":"Running","createdAt":20}]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && path == "/api/statuses" -> respond(
+                        """{"id":"s3","userId":"u1","userName":"Linh","text":"Coffee time","createdAt":30,"expiresAt":40}""",
+                        HttpStatusCode.Created,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Delete && path == "/api/statuses/s3" -> respond(
+                        """{"ok":true}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && path == "/api/statuses/s1/message" -> respond(
+                        """{"id":"chat1","type":"direct","peerId":"u2"}""",
+                        HttpStatusCode.Created,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val store = CurrentStatusStore(api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        store.loadFeed()
+        advanceUntilIdle()
+        assertEquals("Minh", store.state.value.statuses.single().userName)
+        assertEquals("https://saigon.town/api/users/u2/photo", store.state.value.statuses.single().photoUrl)
+
+        store.loadMine()
+        advanceUntilIdle()
+        assertEquals("s2", store.state.value.myStatuses.single().id)
+
+        val created = store.create("Coffee time", "today")
+        assertEquals("s3", created?.id)
+        assertEquals("s3", store.state.value.myStatuses.first().id)
+        assertTrue(store.delete("s3"))
+        assertEquals(listOf("s2"), store.state.value.myStatuses.map { it.id })
+        assertEquals("chat1", store.message("s1", "Hi")?.id)
+        assertEquals(
+            listOf(
+                HttpMethod.Get to "/api/statuses",
+                HttpMethod.Get to "/api/me/statuses",
+                HttpMethod.Post to "/api/statuses",
+                HttpMethod.Delete to "/api/statuses/s3",
+                HttpMethod.Post to "/api/statuses/s1/message",
+            ),
+            requests,
+        )
+    }
+
+    @Test
     fun discoverSearchesUpdateOnlyTheirListsAndActivitiesSendQuery() = runTest {
         val requests = mutableListOf<Pair<String, String?>>()
         val engine = MockEngine(MockEngineConfig().apply {

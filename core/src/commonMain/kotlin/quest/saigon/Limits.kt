@@ -57,6 +57,7 @@ object Limits {
     const val CHAT_MESSAGE_MAX = 2000
     const val CHAT_MESSAGE_PAGE_SIZE = 50
     const val CHAT_REACTION_MAX = 8
+    const val STATUS_TEXT_MAX = 140
     const val COMMENT_CYCLE_MILLIS = 2000
     const val QUICK_REPLY_COUNT = 5
     const val CHECK_IN_END_QUANTUM_MILLIS = 15 * 60 * 1000L

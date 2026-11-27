@@ -517,6 +517,8 @@ class ChatService(
                     "activityDescription" to attachment.activityDescription.takeIf { it.isNotBlank() },
                     "wantId" to attachment.wantId.takeIf { it.isNotBlank() },
                     "wantName" to attachment.wantName.takeIf { it.isNotBlank() },
+                    "statusId" to attachment.statusId.takeIf { it.isNotBlank() },
+                    "statusText" to attachment.statusText.takeIf { it.isNotBlank() },
                 )
             },
             "createdAt" to item.createdAt,

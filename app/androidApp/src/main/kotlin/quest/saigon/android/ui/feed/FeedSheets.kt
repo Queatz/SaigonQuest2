@@ -92,16 +92,9 @@ fun CommentsSheet(
     val replies = remember(post.id, post.quickReplies, language) {
         post.quickReplies.ifEmpty { Copy.quickReplies(language) }
     }
-    var placeholderIndex by remember(post.id, replies) { mutableIntStateOf(0) }
-    LaunchedEffect(post.id, replies) {
-        if (replies.size > 1) {
-            while (true) {
-                delay(Limits.COMMENT_CYCLE_MILLIS.toLong())
-                placeholderIndex = (placeholderIndex + 1) % replies.size
-            }
-        }
-    }
-    val cyclingPlaceholder = replies.getOrElse(placeholderIndex) { Copy.text(language, "emptyComments") }
+    val commentPlaceholder = Copy.text(language, "addComment")
+    val hasComments = state.commentsTotal > 0L || state.comments.isNotEmpty() ||
+        (state.isLoadingComments && post.commentCount > 0)
 
     LaunchedEffect(post.id) {
         detailStore.bindPost(post)
@@ -225,7 +218,7 @@ fun CommentsSheet(
                     )
                 }
 
-                if (replyTarget == null && replies.isNotEmpty()) {
+                if (replyTarget == null && !hasComments && replies.isNotEmpty()) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
@@ -266,7 +259,7 @@ fun CommentsSheet(
                     SaigonTextField(
                         value = inputText,
                         onValueChange = { if (it.length <= Limits.COMMENT_MAX) inputText = it },
-                        placeholder = cyclingPlaceholder,
+                        placeholder = commentPlaceholder,
                         containerColor = tokens.bg,
                         borderWidth = 1.dp,
                         cornerRadius = 12.dp,

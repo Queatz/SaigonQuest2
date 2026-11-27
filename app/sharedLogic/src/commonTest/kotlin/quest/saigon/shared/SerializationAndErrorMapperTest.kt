@@ -101,6 +101,28 @@ class SerializationAndErrorMapperTest {
 
         val unknown = ApiErrorMapper.toFailure(500, "unexpected", Language.EN)
         assertEquals("errorGeneric", unknown.copyKey)
+
+        val invalidStatus = ApiErrorMapper.toFailure(400, """{"error":"invalid_status"}""", Language.VI)
+        assertEquals("invalidStatus", invalidStatus.copyKey)
+        assertEquals(Copy.text(Language.VI, "invalidStatus"), invalidStatus.message)
+    }
+
+    @Test
+    fun deserializesCurrentStatusesAndStatusChatAttachments() {
+        val statuses = json.decodeFromString(
+            CurrentStatusesResponse.serializer(),
+            """{"statuses":[{"id":"s1","userId":"u2","userName":"Minh","photoUrl":"/api/users/u2/photo","text":"At the cafe","createdAt":10,"expiresAt":20}]}""",
+        )
+        assertEquals("At the cafe", statuses.statuses.single().text)
+        assertEquals(20L, statuses.statuses.single().expiresAt)
+
+        val message = json.decodeFromString(
+            ChatMessageDto.serializer(),
+            """{"id":"m1","chatId":"c1","userId":"u1","text":"Hi","attachment":{"type":"status","statusId":"s1","statusText":"At the cafe"}}""",
+        )
+        assertEquals("s1", message.attachment?.statusId)
+        assertEquals("At the cafe", message.attachment?.statusText)
+        assertTrue(json.encodeToString(ChatMessageDto.serializer(), message).contains("\"statusId\":\"s1\""))
     }
 
     @Test

@@ -221,4 +221,9 @@ interface TownRepository {
     fun markChatNotificationsRead(userId: String, chatId: String, readAt: Long)
     fun markChatNoticeTypesRead(userId: String, types: Collection<String>, readAt: Long)
     fun unreadChatNotificationCount(userId: String): Long
+    fun insertCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord
+    fun currentStatuses(now: Long, limit: Int): List<CurrentStatusView>
+    fun currentStatusesForUser(userId: String, now: Long): List<CurrentStatusView>
+    fun findCurrentStatus(id: String): CurrentStatusRecord?
+    fun deleteCurrentStatus(id: String): CurrentStatusRecord?
 }

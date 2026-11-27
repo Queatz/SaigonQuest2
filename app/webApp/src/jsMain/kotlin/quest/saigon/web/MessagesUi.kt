@@ -1117,6 +1117,14 @@ private fun messageBubble(
                 event.stopPropagation()
                 openWantSheet(host, attachment.wantId, router)
             })
+        } else if (attachment.type == "status") {
+            card.setAttribute("aria-label", Town.t("statusAttachment"))
+            card.appendChild(el("span", "activity-emoji", text = "💬"))
+            val copy = el("span", "chat-product-attachment-copy")
+            copy.appendChild(el("small", text = Town.t("statusAttachment")))
+            copy.appendChild(el("strong", text = attachment.statusText.orEmpty()))
+            card.appendChild(copy)
+            card.asDynamic().classList.add("chat-status-attachment")
         } else {
             card.setAttribute("aria-label", Town.t("viewProduct"))
             if (!attachment.photoUrl.isNullOrBlank()) {
@@ -1411,6 +1419,7 @@ private data class ChatAttachmentCard(
     val emoji: String = "",
     val description: String = "",
     val wantId: String = "",
+    val statusText: String = "",
 )
 
 private data class ReactionChip(val emoji: String, val count: Int, val mine: Boolean)
@@ -1485,6 +1494,10 @@ private fun chatAttachmentFrom(node: dynamic): ChatAttachmentCard? {
             name = (node.productName as? String).orEmpty(),
             price = num(node.price).toLong(),
             photoUrl = (node.photoUrl as? String)?.let(::prefixServerOrigin),
+        )
+        "status" -> ChatAttachmentCard(
+            type = type,
+            statusText = (node.statusText as? String).orEmpty(),
         )
         else -> null
     }

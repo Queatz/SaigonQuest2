@@ -791,6 +791,24 @@ private fun ChatMessageBubble(
                                 }
                             }
                         }
+                    } else if (att.type == "status") {
+                        Surface(
+                            color = tokens.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, tokens.line),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(10.dp),
+                            ) {
+                                Text("💬", color = tokens.accent, fontSize = 18.sp)
+                                Column {
+                                    Text(Copy.text(language, "statusAttachment"), color = tokens.muted, fontSize = 12.sp)
+                                    Text(att.statusText.orEmpty(), color = tokens.text, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
                     }
                 }
 

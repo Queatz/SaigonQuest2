@@ -166,6 +166,7 @@ internal fun profileScreen(router: HistoryRouter): HTMLElement {
     body.appendChild(musicStudio(shell, router))
     body.appendChild(postsPreview(shell, router))
     body.appendChild(el("h3", text = Town.t("settings")))
+    body.appendChild(currentStatusesSettings(shell))
     body.appendChild(languageSelect)
     val legalLinks = el("div", "legal-settings-links")
     listOf(

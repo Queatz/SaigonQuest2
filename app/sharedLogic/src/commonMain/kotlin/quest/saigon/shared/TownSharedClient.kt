@@ -13,6 +13,7 @@ import quest.saigon.shared.platform.defaultServerOrigin
 import quest.saigon.shared.store.ActivityStore
 import quest.saigon.shared.store.AdminStore
 import quest.saigon.shared.store.ComposerStore
+import quest.saigon.shared.store.CurrentStatusStore
 import quest.saigon.shared.store.DiscoverStore
 import quest.saigon.shared.store.FeedStore
 import quest.saigon.shared.store.MessagesStore
@@ -55,6 +56,7 @@ class TownSharedClient(
     val activity: ActivityStore = ActivityStore(api, scope)
     val composer: ComposerStore = ComposerStore(api, feed, scope)
     val messages: MessagesStore = MessagesStore(api, scope)
+    val currentStatuses: CurrentStatusStore = CurrentStatusStore(api, scope)
     val profile: ProfileStore = ProfileStore(api, scope)
     val stats: StatsStore = StatsStore(api, scope)
     val admin: AdminStore = AdminStore(api, scope)

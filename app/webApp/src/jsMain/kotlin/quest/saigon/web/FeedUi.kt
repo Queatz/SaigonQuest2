@@ -37,6 +37,7 @@ internal fun clearFeedKeys() {
     feedCheckInBubbles = null
     feedWantsOverlay?.destroyForRouteChange()
     feedWantsOverlay = null
+    clearCurrentStatusFeed()
     stopFeedAudio()
     clearChatTimers()
 }
@@ -93,7 +94,6 @@ internal fun feedScreen(
         val brand = el("div", "feed-brand")
         brand.appendChild(location)
         brand.appendChild(el("div", "feed-app-name", text = Town.t("appName")))
-        if (onBack == null) brand.appendChild(eventsSummaryButton(router))
         top.appendChild(brand)
         if (onBack == null) {
             val actions = el("div", "top-actions")
@@ -122,6 +122,12 @@ internal fun feedScreen(
     }
     shell.appendChild(stage)
     shell.appendChild(top)
+    if (communityId == null && onBack == null && searchQuery.isNullOrBlank()) {
+        shell.asDynamic().classList.add("has-current-status-row")
+        val statusSection = currentStatusRow(shell, router)
+        statusSection.appendChild(eventsSummaryButton(router))
+        shell.appendChild(statusSection)
+    }
     if (
         communityId == null && onBack == null && Town.meKnown &&
         Town.me?.hasAndroidApp != true && !androidAppPeekDismissed()

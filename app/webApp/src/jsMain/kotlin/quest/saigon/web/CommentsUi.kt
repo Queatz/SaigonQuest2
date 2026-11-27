@@ -17,6 +17,8 @@ internal fun clearChatTimers() {
 internal fun repliesFor(post: PostCard): List<String> =
     post.quickReplies.filter { it.isNotBlank() }.ifEmpty { Copy.quickReplies(Town.language) }.take(Limits.QUICK_REPLY_COUNT)
 
+private fun PostCard.hasComments(): Boolean = commentCount > 0 || previewComments.isNotEmpty()
+
 internal fun collapsedChat(
     post: PostCard,
     host: HTMLElement,
@@ -91,13 +93,12 @@ internal fun collapsedChat(
         window.asDynamic().setTimeout({ apply() }, 160)
     }
 
-    fun paintPlaceholder(index: Int) {
+    fun paintPlaceholder() {
         if (draft.isNotBlank()) {
             input.textContent = draft
             return
         }
-        val replies = repliesFor(current)
-        input.textContent = replies[index % replies.size]
+        input.textContent = Town.t("addComment")
     }
 
     var paintChips: () -> Unit = {}
@@ -122,35 +123,32 @@ internal fun collapsedChat(
     }
     paintChips = {
         chips.clear()
-        repliesFor(current).forEach { reply ->
-            chips.appendChild(el("button", "quick-chip", text = reply) { chip ->
-                chip.setAttribute("type", "button")
-                chip.onClick {
-                    draft = reply
-                    input.textContent = reply
-                    openComments(focusInput = true)
-                }
-            })
+        if (current.hasComments()) {
+            chips.setAttribute("hidden", "hidden")
+        } else {
+            chips.removeAttribute("hidden")
+            repliesFor(current).forEach { reply ->
+                chips.appendChild(el("button", "quick-chip", text = reply) { chip ->
+                    chip.setAttribute("type", "button")
+                    chip.onClick {
+                        draft = reply
+                        input.textContent = reply
+                        openComments(focusInput = true)
+                    }
+                })
+            }
         }
     }
 
     var commentIndex = 0
-    var replyIndex = 0
     paintPreview(0, false)
-    paintPlaceholder(0)
+    paintPlaceholder()
     paintChips()
     val timer = window.asDynamic().setInterval({
         val comments = current.previewComments
         if (comments.size > 1) {
             commentIndex = (commentIndex + 1) % comments.size
             paintPreview(commentIndex, true)
-        }
-        if (draft.isBlank()) {
-            val replies = repliesFor(current)
-            if (replies.isNotEmpty()) {
-                replyIndex = (replyIndex + 1) % replies.size
-                paintPlaceholder(replyIndex)
-            }
         }
     }, Limits.COMMENT_CYCLE_MILLIS)
     chatTimers.add(timer)
@@ -175,16 +173,8 @@ internal fun openCommentsSheet(
     var done = false
     var draft = initialDraft
     var replyTo: CommentCard? = initialReply
-    var placeholderIndex = 0
-    var placeholderTimer: dynamic = null
     val comments = current.previewComments.toMutableList()
-    fun stopPlaceholder() {
-        if (placeholderTimer != null) {
-            window.asDynamic().clearInterval(placeholderTimer)
-            placeholderTimer = null
-        }
-    }
-    val chrome = SheetChrome("comment-sheet", Town.t("comments")) { stopPlaceholder() }
+    val chrome = SheetChrome("comment-sheet", Town.t("comments")) {}
     val sheet = chrome.sheet
     val list = el("div", "comment-list")
     val composer = el("div", "comment-composer")
@@ -206,24 +196,25 @@ internal fun openCommentsSheet(
     sheet.appendChild(list)
     sheet.appendChild(composer)
 
-    fun paintPlaceholder() {
-        val typed = (field.asDynamic().value as? String).orEmpty()
-        if (typed.isNotBlank() || field.asDynamic() == window.asDynamic().document.activeElement) return
-        val replies = repliesFor(current)
-        if (replies.isEmpty()) return
-        field.setAttribute("placeholder", replies[placeholderIndex % replies.size])
-    }
+    field.setAttribute("placeholder", Town.t("addComment"))
 
-    fun startPlaceholder() {
-        stopPlaceholder()
-        paintPlaceholder()
-        placeholderTimer = window.asDynamic().setInterval({
-            val replies = repliesFor(current)
-            if (replies.isNotEmpty()) {
-                placeholderIndex = (placeholderIndex + 1) % replies.size
-                paintPlaceholder()
-            }
-        }, Limits.COMMENT_CYCLE_MILLIS)
+    fun paintChips() {
+        chips.clear()
+        if (replyTo != null || current.hasComments() || comments.isNotEmpty()) {
+            chips.setAttribute("hidden", "hidden")
+            return
+        }
+        chips.removeAttribute("hidden")
+        repliesFor(current).forEach { reply ->
+            chips.appendChild(el("button", "quick-chip", text = reply) { chip ->
+                chip.setAttribute("type", "button")
+                chip.onClick {
+                    field.asDynamic().value = reply
+                    draft = reply
+                    field.asDynamic().focus()
+                }
+            })
+        }
     }
 
     fun paintReplyTarget() {
@@ -231,10 +222,10 @@ internal fun openCommentsSheet(
         val target = replyTo
         if (target == null) {
             replyBar.setAttribute("hidden", "hidden")
-            chips.removeAttribute("hidden")
+            paintChips()
             return
         }
-        chips.setAttribute("hidden", "hidden")
+        paintChips()
         replyBar.removeAttribute("hidden")
         val quote = el("div", "reply-target-quote")
         quote.appendChild(el("strong", text = Town.t("replyingTo", mapOf("name" to target.authorName))))
@@ -273,6 +264,7 @@ internal fun openCommentsSheet(
             previewComments = comments.take(Limits.COMMENT_PREVIEW),
         )
         onUpdate(current)
+        paintChips()
         list.asDynamic().querySelector("[data-comment='$commentId']")?.remove()
         paintEmpty()
         if (replyTo?.id == commentId) {
@@ -368,6 +360,7 @@ internal fun openCommentsSheet(
             previewComments = comments.take(Limits.COMMENT_PREVIEW),
         )
         onUpdate(current)
+        paintChips()
     }
 
     fun sendText(text: String) {
@@ -396,7 +389,6 @@ internal fun openCommentsSheet(
                 draft = ""
                 replyTo = null
                 paintReplyTarget()
-                startPlaceholder()
             } else {
                 toast(host, errorText(body, status))
             }
@@ -420,6 +412,7 @@ internal fun openCommentsSheet(
                     previewComments = comments.take(Limits.COMMENT_PREVIEW),
                 )
                 onUpdate(current)
+                paintChips()
                 paintList(true)
             } else {
                 page.forEach { comment ->
@@ -436,16 +429,7 @@ internal fun openCommentsSheet(
         }
     }
 
-    repliesFor(current).forEach { reply ->
-        chips.appendChild(el("button", "quick-chip", text = reply) { chip ->
-            chip.setAttribute("type", "button")
-            chip.onClick {
-                field.asDynamic().value = reply
-                draft = reply
-                field.asDynamic().focus()
-            }
-        })
-    }
+    paintChips()
     send.onClick {
         sendText((field.asDynamic().value as? String).orEmpty())
     }
@@ -459,11 +443,8 @@ internal fun openCommentsSheet(
         if (Town.me == null) {
             field.asDynamic().blur()
             showAuthDialog(host, onSuccess = { field.asDynamic().focus() })
-        } else {
-            stopPlaceholder()
         }
     })
-    field.asDynamic().addEventListener("blur", { startPlaceholder() })
     list.asDynamic().addEventListener("scroll", {
         val top = num(list.asDynamic().scrollTop)
         val height = num(list.asDynamic().clientHeight)
@@ -474,7 +455,6 @@ internal fun openCommentsSheet(
     paintList(true)
     paintReplyTarget()
     loadPage()
-    startPlaceholder()
     chrome.open(host) {
         if (focusInput) window.asDynamic().setTimeout({ field.asDynamic().focus() }, 80)
     }

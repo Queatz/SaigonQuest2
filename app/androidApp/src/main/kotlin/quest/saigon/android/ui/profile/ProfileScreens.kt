@@ -65,6 +65,7 @@ import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.LocationInputRow
 import quest.saigon.android.ui.components.LocationPickerDialog
+import quest.saigon.android.ui.components.CurrentStatusDeleteDialog
 import quest.saigon.android.ui.components.PhotoViewerDialog
 import quest.saigon.android.ui.components.ProfileCoverPhoto
 import quest.saigon.android.ui.components.PostGridRows
@@ -109,6 +110,7 @@ fun ProfileScreen(
     val sessionState by shared.session.state.collectAsState()
     val profileState by shared.profile.state.collectAsState()
     val composerState by shared.composer.state.collectAsState()
+    val statusState by shared.currentStatuses.state.collectAsState()
     val me = sessionState.me
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
@@ -140,12 +142,14 @@ fun ProfileScreen(
     var wantSheetId by remember { mutableStateOf<String?>(null) }
     var savedMessage by remember { mutableStateOf<String?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
+    var statusToDelete by remember { mutableStateOf<quest.saigon.shared.model.CurrentStatusDto?>(null) }
 
     LaunchedEffect(me?.id) {
         shared.composer.searchPlaces("")
         if (me != null) {
             shared.profile.loadMyOrders()
             shared.profile.loadMyWants()
+            shared.currentStatuses.loadMine()
         }
     }
 
@@ -380,6 +384,36 @@ fun ProfileScreen(
 
             HorizontalDivider(color = tokens.line, thickness = 1.dp)
 
+            Text(Copy.text(lang, "currentStatusTitle"), color = tokens.text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            if (statusState.myStatuses.isEmpty()) {
+                Text(Copy.text(lang, "noCurrentStatuses"), color = tokens.muted, fontSize = 13.sp)
+            } else {
+                statusState.myStatuses.forEach { status ->
+                    SaigonCard(
+                        onClick = {},
+                        borderWidth = 1.dp,
+                        cornerRadius = 14.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                status.text,
+                                color = tokens.text,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SaigonIconButton(
+                                onClick = { statusToDelete = status },
+                                overlay = false,
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
+                            }
+                        }
+                    }
+                }
+            }
+
             val ordersLabel = if (profileState.openOrdersCount > 0) {
                 Copy.text(lang, "productOrdersCount", mapOf("count" to profileState.openOrdersCount.toString()))
             } else {
@@ -475,6 +509,20 @@ fun ProfileScreen(
                 showLocationDialog = false
             },
             onDismiss = { showLocationDialog = false },
+        )
+    }
+
+    statusToDelete?.let { status ->
+        CurrentStatusDeleteDialog(
+            statusText = status.text,
+            language = lang,
+            loading = statusState.isMutating,
+            onConfirm = {
+                scope.launch {
+                    if (shared.currentStatuses.delete(status.id)) statusToDelete = null
+                }
+            },
+            onDismiss = { statusToDelete = null },
         )
     }
 }

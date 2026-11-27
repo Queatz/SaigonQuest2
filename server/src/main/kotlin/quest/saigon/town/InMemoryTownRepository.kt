@@ -19,6 +19,7 @@ class InMemoryTownRepository : TownRepository {
     private val notifications = ConcurrentHashMap<String, NotificationRecord>()
     private val pushSubscriptions = ConcurrentHashMap<String, PushSubscriptionRecord>()
     private val fcmTokens = ConcurrentHashMap<String, FcmTokenRecord>()
+    private val currentStatuses = ConcurrentHashMap<String, CurrentStatusRecord>()
     private val admins = ConcurrentHashMap<String, AdminRecord>()
     private val communities = ConcurrentHashMap<String, CommunityRecord>()
     private val memberships = ConcurrentHashMap<String, Membership>()
@@ -1653,6 +1654,27 @@ class InMemoryTownRepository : TownRepository {
     override fun fcmTokensFor(userId: String): List<FcmTokenRecord> =
         fcmTokens.values.filter { it.userId == userId }
 
+    override fun insertCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord {
+        val stored = if (status.id.isBlank()) status.copy(id = newId()) else status
+        currentStatuses[stored.id] = stored
+        return stored
+    }
+
+    override fun currentStatuses(now: Long, limit: Int): List<CurrentStatusView> = currentStatuses.values
+        .filter { it.expiresAt == null || it.expiresAt > now }
+        .sortedWith(compareByDescending<CurrentStatusRecord> { it.createdAt }.thenByDescending { it.id })
+        .take(limit.coerceAtLeast(0))
+        .mapNotNull(::currentStatusView)
+
+    override fun currentStatusesForUser(userId: String, now: Long): List<CurrentStatusView> = currentStatuses.values
+        .filter { it.userId == userId && (it.expiresAt == null || it.expiresAt > now) }
+        .sortedWith(compareByDescending<CurrentStatusRecord> { it.createdAt }.thenByDescending { it.id })
+        .mapNotNull(::currentStatusView)
+
+    override fun findCurrentStatus(id: String): CurrentStatusRecord? = currentStatuses[id]
+
+    override fun deleteCurrentStatus(id: String): CurrentStatusRecord? = currentStatuses.remove(id)
+
     override fun insertChat(chat: ChatRecord): ChatRecord {
         val stored = if (chat.id.isBlank()) chat.copy(id = newId()) else chat
         chats[stored.id] = stored
@@ -1974,6 +1996,19 @@ class InMemoryTownRepository : TownRepository {
     }
 
     private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private fun currentStatusView(status: CurrentStatusRecord): CurrentStatusView? {
+        val user = users[status.userId] ?: return null
+        return CurrentStatusView(
+            id = status.id,
+            userId = user.id,
+            userName = user.name,
+            profilePhotoPath = user.profilePhotoPath,
+            text = status.text,
+            createdAt = status.createdAt,
+            expiresAt = status.expiresAt,
+        )
+    }
 
     private class Membership(val communityId: String, val userId: String, val joinedAt: Long)
 

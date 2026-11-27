@@ -50,6 +50,7 @@ import quest.saigon.town.ChatType
 import quest.saigon.town.CheckInView
 import quest.saigon.town.CommentItem
 import quest.saigon.town.CommentService
+import quest.saigon.town.CurrentStatusView
 import quest.saigon.town.FcmTokenRecord
 import quest.saigon.town.FeatureSuggestionView
 import quest.saigon.town.FeedItem
@@ -2057,6 +2058,51 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("ok" to true))
     }
 
+    get("/statuses") {
+        call.respondJson(mapOf("statuses" to services.currentStatuses.list().map(::currentStatusPayload)))
+    }
+
+    post("/statuses") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val status = try {
+            services.currentStatuses.create(
+                user,
+                Jsons.text(body, "text"),
+                Jsons.text(body, "duration").takeIf { it.isNotBlank() },
+            )
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(currentStatusPayload(status), HttpStatusCode.Created)
+    }
+
+    get("/me/statuses") {
+        val user = call.user(services) ?: return@get call.fail("unauthorized")
+        call.respondJson(mapOf("statuses" to services.currentStatuses.mine(user).map(::currentStatusPayload)))
+    }
+
+    delete("/statuses/{id}") {
+        val user = call.user(services) ?: return@delete call.fail("unauthorized")
+        try {
+            services.currentStatuses.delete(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
+    post("/statuses/{id}/message") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val chat = try {
+            services.currentStatuses.message(user, call.parameters["id"].orEmpty(), Jsons.text(body, "text"))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(ChatService.chatPayload(chat), HttpStatusCode.Created)
+    }
+
     get("/chats") {
         val user = call.user(services) ?: return@get call.fail("unauthorized")
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 50
@@ -2409,6 +2455,16 @@ private suspend fun ApplicationCall.fail(code: String) {
 private suspend fun ApplicationCall.respondJson(value: Any?, status: HttpStatusCode = HttpStatusCode.OK) {
     respondText(Jsons.write(value), ContentType.Application.Json, status)
 }
+
+private fun currentStatusPayload(status: CurrentStatusView) = mapOf(
+    "id" to status.id,
+    "userId" to status.userId,
+    "userName" to status.userName,
+    "photoUrl" to status.profilePhotoPath?.let { "/api/users/${status.userId}/photo" },
+    "text" to status.text,
+    "createdAt" to status.createdAt,
+    "expiresAt" to status.expiresAt,
+)
 
 private fun statusFor(code: String): HttpStatusCode = when (code) {
     "unauthorized", "bad_credentials" -> HttpStatusCode.Unauthorized

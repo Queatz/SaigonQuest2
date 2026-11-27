@@ -751,6 +751,31 @@ class TownApiClient(
             ChatsPageDto.serializer(),
         ).map { page -> page.copy(chats = page.chats.map(::normalizeChatUrls)) }
 
+    suspend fun getCurrentStatuses(): ApiResult<CurrentStatusesResponse> =
+        get("/api/statuses", CurrentStatusesResponse.serializer()).map(::normalizeCurrentStatusUrls)
+
+    suspend fun getMyCurrentStatuses(): ApiResult<CurrentStatusesResponse> =
+        get("/api/me/statuses", CurrentStatusesResponse.serializer()).map(::normalizeCurrentStatusUrls)
+
+    suspend fun createCurrentStatus(text: String, duration: String?): ApiResult<CurrentStatusDto> =
+        postJson(
+            "/api/statuses",
+            CurrentStatusDto.serializer(),
+            CreateCurrentStatusRequest(text, duration),
+            CreateCurrentStatusRequest.serializer(),
+        ).map(::normalizeCurrentStatusUrl)
+
+    suspend fun deleteCurrentStatus(statusId: String): ApiResult<OkResponse> =
+        delete("/api/statuses/$statusId", OkResponse.serializer())
+
+    suspend fun messageCurrentStatus(statusId: String, text: String): ApiResult<ChatDto> =
+        postJson(
+            "/api/statuses/$statusId/message",
+            ChatDto.serializer(),
+            MessageCurrentStatusRequest(text),
+            MessageCurrentStatusRequest.serializer(),
+        ).map(::normalizeChatUrls)
+
     suspend fun getDirectChat(userId: String): ApiResult<ChatDto> =
         get("/api/chats/direct/$userId", ChatDto.serializer()).map(::normalizeChatUrls)
 
@@ -974,6 +999,12 @@ class TownApiClient(
     private fun normalizeChatUrls(chat: ChatDto): ChatDto = chat.copy(
         photos = chat.photos.map { it.copy(photoUrl = it.photoUrl?.let(::resolveUrl)) },
     )
+
+    private fun normalizeCurrentStatusUrls(response: CurrentStatusesResponse): CurrentStatusesResponse =
+        response.copy(statuses = response.statuses.map(::normalizeCurrentStatusUrl))
+
+    private fun normalizeCurrentStatusUrl(status: CurrentStatusDto): CurrentStatusDto =
+        status.copy(photoUrl = status.photoUrl?.let(::resolveUrl))
 
     private fun normalizeChatMessageUrls(msg: ChatMessageDto): ChatMessageDto = msg.copy(
         authorPhotoUrl = msg.authorPhotoUrl?.let(::resolveUrl),

@@ -124,7 +124,11 @@ import quest.saigon.android.theme.SaigonColors
 import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.CheckInBubbleItem
 import quest.saigon.android.ui.components.CheckInDetailDialog
+import quest.saigon.android.ui.components.CurrentStatusCreateDialog
+import quest.saigon.android.ui.components.CurrentStatusDeleteDialog
+import quest.saigon.android.ui.components.CurrentStatusRow
 import quest.saigon.android.ui.components.FirstPostBubble
+import quest.saigon.android.ui.components.FirstDirectMessageDialog
 import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.MiniProfileDialog
 import quest.saigon.android.ui.components.NotificationBellButton
@@ -148,6 +152,7 @@ import quest.saigon.previewPostMessage
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.CommunityDto
 import quest.saigon.shared.model.CheckInDto
+import quest.saigon.shared.model.CurrentStatusDto
 import quest.saigon.shared.model.PostCardDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.platform.currentTimeMillis
@@ -198,6 +203,7 @@ fun FeedScreen(
     val notifState by shared.notifications.state.collectAsState()
     val msgState by shared.messages.state.collectAsState()
     val discoverState by shared.discover.state.collectAsState()
+    val statusState by shared.currentStatuses.state.collectAsState()
     val audioState by audioPlayer.state.collectAsState()
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
@@ -216,6 +222,9 @@ fun FeedScreen(
     var fullMessagePost by remember { mutableStateOf<PostCardDto?>(null) }
     var zoomPhotoUrl by remember { mutableStateOf<String?>(null) }
     var selectedPerson by remember { mutableStateOf<SelectedPersonModal?>(null) }
+    var statusToDelete by remember { mutableStateOf<CurrentStatusDto?>(null) }
+    var statusToMessage by remember { mutableStateOf<CurrentStatusDto?>(null) }
+    var showAddStatus by remember { mutableStateOf(false) }
     var miniProfileCoverPhoto by remember { mutableStateOf<String?>(null) }
     var miniProfileCommunities by remember { mutableStateOf<List<CommunityDto>>(emptyList()) }
     var miniProfileWants by remember { mutableStateOf<List<WantDto>>(emptyList()) }
@@ -298,6 +307,10 @@ fun FeedScreen(
             shared.discover.refreshCheckIns()
             shared.discover.loadSummary()
         }
+    }
+
+    LaunchedEffect(communityId, onBack, focusPostId) {
+        if (communityId == null && onBack == null && focusPostId == null) shared.currentStatuses.loadFeed()
     }
 
     LaunchedEffect(focusPostId, feedState.posts) {
@@ -946,6 +959,35 @@ fun FeedScreen(
                         }
                     }
 
+                    if (communityId == null && onBack == null && focusPostId == null) {
+                        CurrentStatusRow(
+                            statuses = statusState.statuses,
+                            language = lang,
+                            onAdd = {
+                                if (sessionState.me == null) onRequireAuth() else showAddStatus = true
+                            },
+                            onStatusClick = { status ->
+                                if (status.userId == sessionState.me?.id) {
+                                    statusToDelete = status
+                                } else if (sessionState.me == null) {
+                                    onRequireAuth()
+                                } else {
+                                    scope.launch {
+                                        when (val result = shared.messages.checkDirectChat(status.userId)) {
+                                            is quest.saigon.shared.store.DirectChatCheckResult.Existing -> {
+                                                val chat = shared.currentStatuses.message(status.id, "")
+                                                if (chat != null) onNavigate(AppRoute.Chat(chat.id))
+                                            }
+                                            quest.saigon.shared.store.DirectChatCheckResult.NeedsFirstMessage -> statusToMessage = status
+                                            is quest.saigon.shared.store.DirectChatCheckResult.Error -> Unit
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+
                     if (communityId == null) {
                         EventsSummaryRotatingButton(
                             today = discoverState.summary.today,
@@ -995,6 +1037,44 @@ fun FeedScreen(
             language = lang,
             onDismiss = { showNotifications = false },
             onNavigatePath = onNavigatePath,
+        )
+    }
+
+    if (showAddStatus) {
+        CurrentStatusCreateDialog(
+            language = lang,
+            onDismiss = { showAddStatus = false },
+            onCreate = { text, duration -> shared.currentStatuses.create(text, duration) != null },
+        )
+    }
+
+    statusToDelete?.let { status ->
+        CurrentStatusDeleteDialog(
+            statusText = status.text,
+            language = lang,
+            loading = statusState.isMutating,
+            onConfirm = {
+                scope.launch {
+                    if (shared.currentStatuses.delete(status.id)) statusToDelete = null
+                }
+            },
+            onDismiss = { statusToDelete = null },
+        )
+    }
+
+    statusToMessage?.let { status ->
+        FirstDirectMessageDialog(
+            name = status.userName,
+            language = lang,
+            attachmentPreview = status.text,
+            onSend = { text ->
+                val chat = shared.currentStatuses.message(status.id, text)
+                if (chat != null) {
+                    statusToMessage = null
+                    onNavigate(AppRoute.Chat(chat.id))
+                }
+            },
+            onDismiss = { statusToMessage = null },
         )
     }
 
@@ -1880,7 +1960,7 @@ private fun FeedPostSlide(
                                     }
 
                                     // Quick replies (.quick-replies -> .quick-chip)
-                                    if (quickReplies.isNotEmpty()) {
+                                    if (post.commentCount <= 0 && post.comments.isEmpty() && quickReplies.isNotEmpty()) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             modifier = Modifier
@@ -1908,10 +1988,8 @@ private fun FeedPostSlide(
                                         }
                                     }
 
-                                    // .card-actions row (.comment-input with rotating placeholder, NO count; Message author + Share)
-                                    val commentPlaceholder = quickReplies.getOrElse(cycleIdx % quickReplies.size) {
-                                        Copy.text(language, "comments")
-                                    }
+                                    // .card-actions row (.comment-input with placeholder, NO count; Message author + Share)
+                                    val commentPlaceholder = Copy.text(language, "addComment")
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
