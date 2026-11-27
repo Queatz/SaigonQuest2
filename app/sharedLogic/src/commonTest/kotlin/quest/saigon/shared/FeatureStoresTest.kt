@@ -90,7 +90,7 @@ class FeatureStoresTest {
                 requests += req.method to path
                 when {
                     req.method == HttpMethod.Get && path == "/api/statuses" -> respond(
-                        """{"statuses":[{"id":"s1","userId":"u2","userName":"Minh","photoUrl":"/api/users/u2/photo","text":"At the cafe","createdAt":10}]}""",
+                        """{"statuses":[{"id":"s1","userId":"u2","userName":"Minh","photoUrl":"/api/users/u2/photo","text":"At the cafe","createdAt":10,"translations":{"status":"ready","en":{"text":"At the cafe"},"vi":{"text":"Ở quán cà phê"}}}]}""",
                         HttpStatusCode.OK,
                         jsonHeaders,
                     )
@@ -125,6 +125,8 @@ class FeatureStoresTest {
         advanceUntilIdle()
         assertEquals("Minh", store.state.value.statuses.single().userName)
         assertEquals("https://saigon.town/api/users/u2/photo", store.state.value.statuses.single().photoUrl)
+        assertEquals("At the cafe", CurrentStatusStore.localizedText(store.state.value.statuses.single(), Language.EN))
+        assertEquals("Minh đang Ở quán cà phê", CurrentStatusStore.chipLabel(store.state.value.statuses.single(), Language.VI))
 
         store.loadMine()
         advanceUntilIdle()
@@ -132,6 +134,7 @@ class FeatureStoresTest {
 
         val created = store.create("Coffee time", "today")
         assertEquals("s3", created?.id)
+        assertEquals(listOf("s3", "s1"), store.state.value.statuses.map { it.id })
         assertEquals("s3", store.state.value.myStatuses.first().id)
         assertTrue(store.delete("s3"))
         assertEquals(listOf("s2"), store.state.value.myStatuses.map { it.id })

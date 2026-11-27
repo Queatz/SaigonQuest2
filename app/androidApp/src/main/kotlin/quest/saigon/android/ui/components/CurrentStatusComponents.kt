@@ -7,12 +7,13 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,8 +44,10 @@ import quest.saigon.Copy
 import quest.saigon.CurrentStatusDuration
 import quest.saigon.Language
 import quest.saigon.Limits
+import quest.saigon.balancedTwoLineText
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.shared.model.CurrentStatusDto
+import quest.saigon.shared.store.CurrentStatusStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,27 +62,29 @@ fun CurrentStatusRow(
     val listState = rememberLazyListState()
     var pauseUntil by remember { mutableLongStateOf(0L) }
     var viewportWidth by remember { mutableLongStateOf(0L) }
-    var hasOverflow by remember(statuses.size) { mutableStateOf(false) }
+    val statusIds = statuses.map { it.id }
+    var hasOverflow by remember(statusIds, viewportWidth) { mutableStateOf(false) }
     val baseCount = statuses.size + 1
 
-    LaunchedEffect(listState, baseCount, viewportWidth, hasOverflow) {
+    LaunchedEffect(statusIds) {
+        listState.scrollToItem(0)
+    }
+
+    LaunchedEffect(listState, statusIds, viewportWidth, hasOverflow) {
         while (true) {
             delay(100L)
             if (System.currentTimeMillis() < pauseUntil || viewportWidth <= 0L) continue
             if (!hasOverflow) {
-                if (listState.layoutInfo.totalItemsCount > 0 && listState.canScrollForward) hasOverflow = true
+                if (listState.layoutInfo.visibleItemsInfo.isNotEmpty() && listState.canScrollForward) hasOverflow = true
                 continue
             }
-            listState.scrollBy(viewportWidth.toFloat() / 600f)
-            val first = listState.firstVisibleItemIndex
-            if (first >= baseCount) {
-                listState.scrollToItem(first - baseCount, listState.firstVisibleItemScrollOffset)
-            }
+            if (listState.canScrollForward) listState.scrollBy(viewportWidth.toFloat() / 600f)
         }
     }
 
     LazyRow(
         state = listState,
+        contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -95,13 +99,12 @@ fun CurrentStatusRow(
                 }
             },
     ) {
-        items(if (hasOverflow) baseCount * 2 else baseCount) { index ->
-            val localIndex = index % baseCount
-            if (localIndex == 0) {
+        items(baseCount, key = { index -> if (index == 0) "current-status-add" else statuses[index - 1].id }) { index ->
+            if (index == 0) {
                 CurrentStatusAddPill(language, onAdd)
             } else {
-                val status = statuses[localIndex - 1]
-                CurrentStatusPill(status, onClick = { onStatusClick(status) })
+                val status = statuses[index - 1]
+                CurrentStatusPill(status, language, onClick = { onStatusClick(status) })
             }
         }
     }
@@ -125,9 +128,7 @@ private fun CurrentStatusAddPill(language: Language, onClick: () -> Unit) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f)),
+                    .size(32.dp),
             ) {
                 Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Normal)
             }
@@ -143,12 +144,13 @@ private fun CurrentStatusAddPill(language: Language, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CurrentStatusPill(status: CurrentStatusDto, onClick: () -> Unit) {
+private fun CurrentStatusPill(status: CurrentStatusDto, language: Language, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = Color.White,
         modifier = Modifier
-            .height(42.dp)
+            .heightIn(min = 42.dp)
+            .widthIn(max = 360.dp)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -163,13 +165,10 @@ private fun CurrentStatusPill(status: CurrentStatusDto, onClick: () -> Unit) {
                 borderWidth = 0.dp,
             )
             Text(
-                text = status.text,
+                text = balancedTwoLineText(CurrentStatusStore.chipLabel(status, language)),
                 color = Color(0xFF24211F),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 280.dp),
             )
         }
     }

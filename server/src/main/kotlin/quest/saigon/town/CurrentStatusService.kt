@@ -11,10 +11,11 @@ class CurrentStatusService(
     private val repo: TownRepository,
     private val chats: ChatService,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val translations: TranslationService = TranslationService(),
 ) {
-    fun list(): List<CurrentStatusView> = repo.currentStatuses(clock(), FEED_LIMIT)
+    fun list(): List<CurrentStatusView> = repo.currentStatuses(clock(), FEED_LIMIT).map(::ensureTranslations)
 
-    fun mine(actor: UserRecord): List<CurrentStatusView> = repo.currentStatusesForUser(actor.id, clock())
+    fun mine(actor: UserRecord): List<CurrentStatusView> = repo.currentStatusesForUser(actor.id, clock()).map(::ensureTranslations)
 
     fun create(actor: UserRecord, rawText: String, rawDuration: String?): CurrentStatusView {
         ensureAvailable(actor)
@@ -31,7 +32,7 @@ class CurrentStatusService(
                 expiresAt = expiryAt(now, duration),
             ),
         )
-        return record.view(actor)
+        return ensureTranslations(record.view(actor))
     }
 
     fun delete(actor: UserRecord, statusId: String) {
@@ -90,7 +91,30 @@ class CurrentStatusService(
         text = text,
         createdAt = createdAt,
         expiresAt = expiresAt,
+        translations = translations,
     )
+
+    private fun ensureTranslations(status: CurrentStatusView): CurrentStatusView {
+        val fields = mapOf("text" to status.text)
+        val blob = translations.ensure(
+            id = "status:${status.id}",
+            fields = fields,
+            current = status.translations,
+            persist = { next ->
+                val live = repo.findCurrentStatus(status.id) ?: return@ensure
+                if (TranslationService.sourceHash(mapOf("text" to live.text)) != next.sourceHash) return@ensure
+                if (live.translations?.let {
+                        it.sourceHash == next.sourceHash && it.status == TranslationService.STATUS_READY
+                    } == true
+                ) {
+                    return@ensure
+                }
+                repo.updateCurrentStatus(live.copy(translations = next))
+            },
+            maxLengths = mapOf("text" to Limits.STATUS_TEXT_MAX),
+        )
+        return if (blob == null || blob == status.translations) status else status.copy(translations = blob)
+    }
 
     companion object {
         const val FEED_LIMIT = 200

@@ -11,6 +11,14 @@ data class CurrentStatusDto(
     val text: String = "",
     val createdAt: Long = 0L,
     val expiresAt: Long? = null,
+    val translations: CurrentStatusTranslationsDto? = null,
+)
+
+@Serializable
+data class CurrentStatusTranslationsDto(
+    val status: String = "",
+    val en: Map<String, String> = emptyMap(),
+    val vi: Map<String, String> = emptyMap(),
 )
 
 @Serializable

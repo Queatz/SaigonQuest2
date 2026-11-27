@@ -2456,15 +2456,25 @@ private suspend fun ApplicationCall.respondJson(value: Any?, status: HttpStatusC
     respondText(Jsons.write(value), ContentType.Application.Json, status)
 }
 
-private fun currentStatusPayload(status: CurrentStatusView) = mapOf(
-    "id" to status.id,
-    "userId" to status.userId,
-    "userName" to status.userName,
-    "photoUrl" to status.profilePhotoPath?.let { "/api/users/${status.userId}/photo" },
-    "text" to status.text,
-    "createdAt" to status.createdAt,
-    "expiresAt" to status.expiresAt,
-)
+private fun currentStatusPayload(status: CurrentStatusView): Map<String, Any?> {
+    val payload = mapOf(
+        "id" to status.id,
+        "userId" to status.userId,
+        "userName" to status.userName,
+        "photoUrl" to status.profilePhotoPath?.let { "/api/users/${status.userId}/photo" },
+        "text" to status.text,
+        "createdAt" to status.createdAt,
+        "expiresAt" to status.expiresAt,
+    )
+    val translations = status.translations ?: return payload
+    return payload + (
+        "translations" to mapOf(
+            "status" to translations.status,
+            "en" to translations.locales["en"].orEmpty(),
+            "vi" to translations.locales["vi"].orEmpty(),
+        )
+    )
+}
 
 private fun statusFor(code: String): HttpStatusCode = when (code) {
     "unauthorized", "bad_credentials" -> HttpStatusCode.Unauthorized

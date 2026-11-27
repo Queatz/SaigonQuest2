@@ -90,6 +90,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -984,7 +985,23 @@ fun FeedScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier
+                                .layout { measurable, constraints ->
+                                    val inset = 16.dp.roundToPx()
+                                    val extraWidth = inset * 2
+                                    val expandedConstraints = constraints.copy(
+                                        minWidth = constraints.minWidth + extraWidth,
+                                        maxWidth = constraints.maxWidth + extraWidth,
+                                    )
+                                    val placeable = measurable.measure(expandedConstraints)
+                                    layout(
+                                        (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth),
+                                        placeable.height,
+                                    ) {
+                                        placeable.place(-inset, 0)
+                                    }
+                                }
+                                .padding(top = 8.dp),
                         )
                     }
 

@@ -86,7 +86,16 @@ class TownRulesTest {
         assertEquals("Rời khỏi đây", Copy.text(Language.VI, "checkOut"))
         assertEquals("Add current status", Copy.text(Language.EN, "currentStatusAdd"))
         assertEquals("Thêm trạng thái hiện tại", Copy.text(Language.VI, "currentStatusAdd"))
+        assertEquals("Linh is having coffee", Copy.text(Language.EN, "currentStatusChip", mapOf("name" to "Linh", "status" to "having coffee")))
+        assertEquals("Linh đang uống cà phê", Copy.text(Language.VI, "currentStatusChip", mapOf("name" to "Linh", "status" to "uống cà phê")))
         assertEquals(140, Limits.STATUS_TEXT_MAX)
+    }
+
+    @Test
+    fun currentStatusTextSplitsAtTheMostBalancedWordBoundary() {
+        assertEquals("Linh is\nhaving coffee", balancedTwoLineText("  Linh   is\t having coffee "))
+        assertEquals("coffee", balancedTwoLineText("coffee"))
+        assertEquals("", balancedTwoLineText("  \t "))
     }
 
     @Test

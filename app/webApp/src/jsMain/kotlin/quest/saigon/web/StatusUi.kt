@@ -2,10 +2,12 @@ package quest.saigon.web
 
 import quest.saigon.CurrentStatusDuration
 import quest.saigon.Limits
+import quest.saigon.balancedTwoLineText
 import quest.saigon.shared.js.JsSharedHolder
 import quest.saigon.shared.js.launchAction
 import quest.saigon.shared.js.observeState
 import quest.saigon.shared.model.CurrentStatusDto
+import quest.saigon.shared.store.CurrentStatusStore
 import web.html.HTMLElement
 import web.window.window
 
@@ -35,28 +37,14 @@ internal fun currentStatusRow(host: HTMLElement, router: HistoryRouter): HTMLEle
         track.clear()
         track.appendChild(addCurrentStatusPill(host))
         statuses.forEach { status -> track.appendChild(currentStatusPill(host, router, status)) }
-        val firstWidth = num(track.asDynamic().scrollWidth)
-        if (firstWidth > num(viewport.asDynamic().clientWidth)) {
-            val addClone = addCurrentStatusPill(host)
-            addClone.setAttribute("aria-hidden", "true")
-            addClone.asDynamic().classList.add("current-status-clone")
-            track.appendChild(addClone)
-            statuses.forEach { status ->
-                val clone = currentStatusPill(host, router, status)
-                clone.setAttribute("aria-hidden", "true")
-                clone.asDynamic().classList.add("current-status-clone")
-                track.appendChild(clone)
-            }
-        }
         if (statusScrollTimer != null) window.asDynamic().clearInterval(statusScrollTimer)
         statusScrollTimer = window.asDynamic().setInterval({
             if (paused) return@setInterval
             val page = num(viewport.asDynamic().clientWidth)
-            val baseWidth = firstWidth
-            if (page <= 0.0 || baseWidth <= page) return@setInterval
+            val maxScroll = num(viewport.asDynamic().scrollWidth) - page
+            if (page <= 0.0 || maxScroll <= 0.0) return@setInterval
             val next = num(viewport.asDynamic().scrollLeft) + page / 600.0
-            if (next >= baseWidth) viewport.asDynamic().scrollLeft = next - baseWidth
-            else viewport.asDynamic().scrollLeft = next
+            viewport.asDynamic().scrollLeft = minOf(next, maxScroll)
         }, 100)
     }
 
@@ -127,8 +115,9 @@ private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", 
 
 private fun currentStatusPill(host: HTMLElement, router: HistoryRouter, status: CurrentStatusDto): HTMLElement =
     el("button", "current-status-pill") { button ->
+        val label = CurrentStatusStore.chipLabel(status, Town.language)
         button.setAttribute("type", "button")
-        button.setAttribute("aria-label", "${status.userName}: ${status.text}")
+        button.setAttribute("aria-label", label)
         val avatar = el("span", "current-status-avatar")
         val photoUrl = status.photoUrl
         if (!photoUrl.isNullOrBlank()) {
@@ -140,7 +129,7 @@ private fun currentStatusPill(host: HTMLElement, router: HistoryRouter, status: 
             avatar.textContent = status.userName.take(1).uppercase()
         }
         button.appendChild(avatar)
-        button.appendChild(el("span", "current-status-copy", text = status.text))
+        button.appendChild(el("span", "current-status-copy", text = balancedTwoLineText(label)))
         button.onClick {
             if (status.userId == Town.me?.id) confirmCurrentStatusDelete(host, status.text) {
                 launchAction(JsSharedHolder.scope) {

@@ -3316,13 +3316,14 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     ).map(::fcmFrom)
 
     override fun insertCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord {
-        val doc = BaseDocument()
-        doc.addAttribute("userKey", status.userId)
-        doc.addAttribute("text", status.text)
-        doc.addAttribute("createdAt", status.createdAt)
-        doc.addAttribute("expiresAt", status.expiresAt)
-        val key = db.collection(CURRENT_STATUSES).insertDocument(doc).key
+        val key = db.collection(CURRENT_STATUSES).insertDocument(currentStatusDocument(null, status)).key
         return status.copy(id = key)
+    }
+
+    override fun updateCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord? {
+        if (!db.collection(CURRENT_STATUSES).documentExists(status.id)) return null
+        db.collection(CURRENT_STATUSES).replaceDocument(status.id, currentStatusDocument(status.id, status))
+        return status
     }
 
     override fun currentStatuses(now: Long, limit: Int): List<CurrentStatusView> = queryList(
@@ -3782,12 +3783,34 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         createdAt = long(doc, "createdAt"),
     )
 
+    private fun currentStatusDocument(key: String?, status: CurrentStatusRecord): BaseDocument {
+        val doc = if (key == null) BaseDocument() else BaseDocument(key)
+        doc.addAttribute("userKey", status.userId)
+        doc.addAttribute("text", status.text)
+        doc.addAttribute("createdAt", status.createdAt)
+        doc.addAttribute("expiresAt", status.expiresAt)
+        status.translations?.let { translations ->
+            doc.addAttribute(
+                "translations",
+                mapOf(
+                    "sourceHash" to translations.sourceHash,
+                    "status" to translations.status,
+                    "error" to translations.error,
+                    "updatedAt" to translations.updatedAt,
+                    "locales" to translations.locales,
+                ),
+            )
+        }
+        return doc
+    }
+
     private fun currentStatusFrom(doc: BaseDocument) = CurrentStatusRecord(
         id = doc.key,
         userId = string(doc, "userKey"),
         text = string(doc, "text"),
         createdAt = long(doc, "createdAt"),
         expiresAt = longOrNull(doc, "expiresAt"),
+        translations = translationBlobFrom(doc),
     )
 
     private fun statusViewFrom(status: CurrentStatusRecord): CurrentStatusView? {
@@ -3800,6 +3823,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             text = status.text,
             createdAt = status.createdAt,
             expiresAt = status.expiresAt,
+            translations = status.translations,
         )
     }
 

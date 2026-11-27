@@ -5990,8 +5990,8 @@ span.event-face {
 .feed-status-section {
     position: absolute;
     top: calc(76px + env(safe-area-inset-top));
-    left: 12px;
-    right: 12px;
+    left: 0;
+    right: 0;
     z-index: 6;
     display: flex;
     flex-direction: column;
@@ -6002,6 +6002,8 @@ span.event-face {
 
 .current-status-scroll {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -6012,10 +6014,11 @@ span.event-face {
 
 .current-status-track {
     display: flex;
+    flex-wrap: nowrap;
     width: max-content;
     align-items: center;
     gap: 8px;
-    padding: 2px 2px 4px;
+    padding: 2px 16px 4px;
 }
 
 .current-status-pill {
@@ -6023,7 +6026,7 @@ span.event-face {
     flex: 0 0 auto;
     min-width: 0;
     max-width: min(72vw, 360px);
-    height: 42px;
+    min-height: 42px;
     align-items: center;
     gap: 8px;
     padding: 4px 13px 4px 5px;
@@ -6036,12 +6039,13 @@ span.event-face {
     font-weight: 800;
     box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
     cursor: pointer;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .current-status-copy {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+    white-space: pre-line;
+    line-height: 1.15;
 }
 
 .current-status-avatar {
@@ -6077,18 +6081,29 @@ span.event-face {
     line-height: 1;
 }
 
-.current-status-clone { pointer-events: auto; }
-
 .feed-status-section .events-summary {
-    position: static;
-    left: auto;
-    top: auto;
-    max-width: 100%;
+    position: absolute;
+    left: 16px;
+    top: -64px;
+    max-width: 42%;
     margin: 0;
 }
 
 .has-current-status-row .check-in-bubbles {
-    --check-in-top: calc(164px + env(safe-area-inset-top));
+    --check-in-top: calc(124px + env(safe-area-inset-top));
+}
+
+@media (max-width: 720px) {
+    .feed-status-section .events-summary {
+        position: static;
+        left: auto;
+        top: auto;
+        max-width: 100%;
+    }
+
+    .has-current-status-row .check-in-bubbles {
+        --check-in-top: calc(164px + env(safe-area-inset-top));
+    }
 }
 
 .current-status-settings { margin: 14px 0; }

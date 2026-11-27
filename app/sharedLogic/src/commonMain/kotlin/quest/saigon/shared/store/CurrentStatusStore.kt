@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import quest.saigon.Copy
+import quest.saigon.Language
 import quest.saigon.shared.model.ChatDto
 import quest.saigon.shared.model.CurrentStatusDto
 import quest.saigon.shared.network.ApiResult
@@ -92,5 +94,18 @@ class CurrentStatusStore(
             _state.update { it.copy(error = result.message) }
             null
         }
+    }
+
+    companion object {
+        fun localizedText(status: CurrentStatusDto, language: Language): String {
+            val map = if (language == Language.VI) status.translations?.vi else status.translations?.en
+            return map?.get("text")?.takeIf { it.isNotBlank() } ?: status.text
+        }
+
+        fun chipLabel(status: CurrentStatusDto, language: Language): String = Copy.text(
+            language,
+            "currentStatusChip",
+            mapOf("name" to status.userName, "status" to localizedText(status, language)),
+        )
     }
 }

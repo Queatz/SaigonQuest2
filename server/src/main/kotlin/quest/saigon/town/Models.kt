@@ -387,6 +387,7 @@ data class CurrentStatusRecord(
     val text: String,
     val createdAt: Long,
     val expiresAt: Long? = null,
+    val translations: TranslationBlob? = null,
 )
 
 data class CurrentStatusView(
@@ -397,6 +398,7 @@ data class CurrentStatusView(
     val text: String,
     val createdAt: Long,
     val expiresAt: Long? = null,
+    val translations: TranslationBlob? = null,
 )
 
 object ChatType {

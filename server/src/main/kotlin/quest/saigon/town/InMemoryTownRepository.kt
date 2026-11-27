@@ -1660,6 +1660,12 @@ class InMemoryTownRepository : TownRepository {
         return stored
     }
 
+    override fun updateCurrentStatus(status: CurrentStatusRecord): CurrentStatusRecord? {
+        if (!currentStatuses.containsKey(status.id)) return null
+        currentStatuses[status.id] = status
+        return status
+    }
+
     override fun currentStatuses(now: Long, limit: Int): List<CurrentStatusView> = currentStatuses.values
         .filter { it.expiresAt == null || it.expiresAt > now }
         .sortedWith(compareByDescending<CurrentStatusRecord> { it.createdAt }.thenByDescending { it.id })
@@ -2007,6 +2013,7 @@ class InMemoryTownRepository : TownRepository {
             text = status.text,
             createdAt = status.createdAt,
             expiresAt = status.expiresAt,
+            translations = status.translations,
         )
     }
 
