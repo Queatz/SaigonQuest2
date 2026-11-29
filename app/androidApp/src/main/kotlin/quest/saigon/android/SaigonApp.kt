@@ -103,6 +103,20 @@ fun SaigonApp(
             )
         }
         composable(
+            route = "/want/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+        ) { entry ->
+            FeedScreen(
+                shared = shared,
+                audioPlayer = audioPlayer,
+                initialWantId = entry.arguments?.getString("id"),
+                onNavigate = ::navigateTo,
+                onNavigatePath = ::navigatePath,
+                onRequireAuth = { authPromptVisible = true },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
             route = "/p/{id}",
             arguments = listOf(navArgument("id") { type = NavType.StringType }),
         ) { entry ->

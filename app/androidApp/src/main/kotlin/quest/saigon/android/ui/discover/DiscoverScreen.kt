@@ -74,6 +74,7 @@ import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextButton
 import quest.saigon.android.ui.components.SaigonTextField
+import quest.saigon.android.ui.components.UpdatesSection
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.dashedBorder
@@ -1347,6 +1348,17 @@ fun LocationDetailScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    UpdatesSection(
+                        targetKey = "location:${detail.name}:${detail.placeId.orEmpty()}:${detail.locationId.orEmpty()}",
+                        currentUserId = sessionState.me?.id,
+                        language = lang,
+                        onRequireAuth = onRequireAuth,
+                        loadUpdates = { shared.api.getLocationUpdates(detail.name, detail.placeId, detail.locationId) },
+                        sendUpdate = { shared.api.addLocationUpdate(detail.name, detail.placeId, detail.locationId, it) },
+                    )
                 }
 
                 // 4. Photos (.user-photos-row)

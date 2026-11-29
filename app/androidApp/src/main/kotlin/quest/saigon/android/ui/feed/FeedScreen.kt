@@ -186,6 +186,7 @@ fun FeedScreen(
     focusPostId: String? = null,
     communityId: String? = null,
     startInWants: Boolean = false,
+    initialWantId: String? = null,
     onNavigate: (AppRoute) -> Unit,
     onNavigatePath: (String) -> Unit,
     onRequireAuth: () -> Unit,
@@ -244,6 +245,10 @@ fun FeedScreen(
             delay(5_000L)
             checkInBubblesHidden = false
         }
+    }
+
+    LaunchedEffect(initialWantId) {
+        if (!initialWantId.isNullOrBlank()) wantSheetId = initialWantId
     }
 
     DisposableEffect(Unit) {
@@ -1296,6 +1301,7 @@ fun FeedScreen(
             onDismiss = {
                 wantSheetId = null
                 wantSheetSeed = null
+                if (!initialWantId.isNullOrBlank()) onBack?.invoke()
             },
         )
     }

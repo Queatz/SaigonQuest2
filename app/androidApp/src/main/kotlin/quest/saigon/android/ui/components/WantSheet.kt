@@ -92,6 +92,14 @@ fun WantSheet(
                         .background(tokens.line),
                 )
             }
+            UpdatesSection(
+                targetKey = "want:$wantId",
+                currentUserId = sessionState.me?.id,
+                language = language,
+                onRequireAuth = onRequireAuth,
+                loadUpdates = { shared.api.getWantUpdates(wantId) },
+                sendUpdate = { shared.api.addWantUpdate(wantId, it) },
+            )
             Text(Copy.text(language, "peopleWantThis"), color = tokens.text, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
             when {
                 loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SaigonSpinner() }

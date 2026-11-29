@@ -748,6 +748,7 @@ private fun showActivitySheet(host: HTMLElement, router: HistoryRouter, activity
         schedule.appendChild(table)
         body.appendChild(schedule)
     }
+    body.appendChild(updatesSection(host, "/api/activities/$activityId/updates"))
     body.appendChild(el("h3", "activity-section-title", text = Town.t("peopleInterested")))
     val interest = interestButton(activity, regularSize = true)
     body.appendChild(interest)

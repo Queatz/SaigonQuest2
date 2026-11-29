@@ -5034,6 +5034,49 @@ span.event-face {
     flex-direction: column;
 }
 
+.updates-section {
+    display: grid;
+    gap: 8px;
+}
+
+.updates-thread {
+    height: 220px;
+    min-height: 220px;
+    overflow: auto;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--bg);
+}
+
+.updates-empty {
+    margin: auto;
+}
+
+.updates-author {
+    font-size: 12px;
+}
+
+.updates-composer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.updates-input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 10px 14px;
+    color: var(--text);
+    background: var(--surface);
+    font: inherit;
+}
+
 .chat-thread {
     flex: 1 1 auto;
     min-height: 0;
@@ -5729,6 +5772,18 @@ span.event-face {
     background: var(--line);
     aspect-ratio: 16 / 9;
     max-height: 196px;
+    height: 196px;
+    flex: 0 0 auto;
+}
+
+.want-sheet .activity-sheet-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.want-sheet .updates-section {
+    flex: 0 0 auto;
+    min-width: 0;
 }
 
 .want-sheet-cover[hidden] {

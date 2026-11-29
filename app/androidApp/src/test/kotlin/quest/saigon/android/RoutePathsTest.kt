@@ -37,6 +37,7 @@ class RoutePathsTest {
             AppRoute.User("u1"),
             AppRoute.Product("pr1"),
             AppRoute.Activity("a1"),
+            AppRoute.Want("w1"),
             AppRoute.Location("loc1"),
         )
         routes.forEach { route ->
@@ -56,6 +57,7 @@ class RoutePathsTest {
         assertFalse(RoutePaths.requiresAuth(AppRoute.Shop))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Wants))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Post("p1")))
+        assertFalse(RoutePaths.requiresAuth(AppRoute.Want("w1")))
     }
 
     @Test

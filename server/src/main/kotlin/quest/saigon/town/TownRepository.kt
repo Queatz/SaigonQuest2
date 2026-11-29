@@ -69,6 +69,8 @@ interface TownRepository {
     fun commentItem(id: String): CommentItem?
     fun commentsForPost(postId: String, cursor: String?, limit: Int): CommentPage
     fun latestComments(postId: String, limit: Int): List<CommentItem>
+    fun insertUpdate(update: UpdateRecord): UpdateRecord
+    fun updatesFor(targetType: String, targetKey: String, limit: Int): UpdatePage
     fun armCommentWatch(postId: String, userId: String)
     fun disarmCommentWatch(postId: String, userId: String)
     fun armedWatchers(postId: String): List<String>

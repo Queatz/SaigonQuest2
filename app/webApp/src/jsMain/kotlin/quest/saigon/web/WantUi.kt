@@ -167,6 +167,7 @@ internal fun openWantSheet(
     }
     setCover(initialPhotoUrl)
 
+    body.appendChild(updatesSection(host, "/api/wants/${encodeQuery(wantId)}/updates"))
     body.appendChild(el("h3", "activity-section-title", text = Town.t("peopleWantThis")))
     val people = el("div", "member-list activity-people")
     body.appendChild(people)

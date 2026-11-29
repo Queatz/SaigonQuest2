@@ -31,6 +31,7 @@ object RoutePaths {
         is AppRoute.User -> "/u/${route.id}"
         is AppRoute.Product -> "/product/${route.id}"
         is AppRoute.Activity -> "/activity/${route.id}"
+        is AppRoute.Want -> "/want/${route.id}"
         is AppRoute.Location -> "/l/${route.id}"
         is AppRoute.NotFound -> route.path
     }

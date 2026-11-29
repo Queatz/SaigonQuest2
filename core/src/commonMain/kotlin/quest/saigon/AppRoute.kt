@@ -25,6 +25,7 @@ sealed class AppRoute {
     data class User(val id: String) : AppRoute()
     data class Product(val id: String) : AppRoute()
     data class Activity(val id: String) : AppRoute()
+    data class Want(val id: String) : AppRoute()
     data class Location(val id: String) : AppRoute()
     data class NotFound(val path: String) : AppRoute()
 }
@@ -39,6 +40,7 @@ fun matchAppRoute(path: String): AppRoute {
     val user = USER_PATH.matchEntire(normalized)
     val product = PRODUCT_PATH.matchEntire(normalized)
     val activity = ACTIVITY_PATH.matchEntire(normalized)
+    val want = WANT_PATH.matchEntire(normalized)
     val location = LOCATION_PATH.matchEntire(normalized)
     return when {
         normalized == "/" || normalized.isEmpty() -> AppRoute.Home
@@ -65,6 +67,7 @@ fun matchAppRoute(path: String): AppRoute {
         user != null -> AppRoute.User(user.groupValues[1])
         product != null -> AppRoute.Product(product.groupValues[1])
         activity != null -> AppRoute.Activity(activity.groupValues[1])
+        want != null -> AppRoute.Want(want.groupValues[1])
         location != null -> AppRoute.Location(location.groupValues[1])
         else -> AppRoute.NotFound(path)
     }
@@ -76,4 +79,5 @@ private val CHAT_PATH = Regex("^/messages/([A-Za-z0-9_-]+)$")
 private val USER_PATH = Regex("^/u/([A-Za-z0-9_-]+)$")
 private val PRODUCT_PATH = Regex("^/product/([A-Za-z0-9_-]+)$")
 private val ACTIVITY_PATH = Regex("^/activity/([A-Za-z0-9_-]+)$")
+private val WANT_PATH = Regex("^/want/([A-Za-z0-9_-]+)$")
 private val LOCATION_PATH = Regex("^/l/([A-Za-z0-9_-]+)$")

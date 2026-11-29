@@ -15,6 +15,7 @@ class InMemoryTownRepository : TownRepository {
     private val music = ConcurrentHashMap<String, MusicRecord>()
     private val posts = ConcurrentHashMap<String, PostRecord>()
     private val comments = ConcurrentHashMap<String, CommentRecord>()
+    private val updates = ConcurrentHashMap<String, UpdateRecord>()
     private val watches = ConcurrentHashMap<String, Boolean>()
     private val notifications = ConcurrentHashMap<String, NotificationRecord>()
     private val pushSubscriptions = ConcurrentHashMap<String, PushSubscriptionRecord>()
@@ -393,6 +394,34 @@ class InMemoryTownRepository : TownRepository {
             .sortedWith(compareByDescending<CommentRecord> { it.createdAt }.thenByDescending { it.id })
             .take(limit)
             .map(::toCommentItem)
+
+    override fun insertUpdate(update: UpdateRecord): UpdateRecord {
+        val stored = if (update.id.isBlank()) update.copy(id = newId()) else update
+        updates[stored.id] = stored
+        return stored
+    }
+
+    override fun updatesFor(targetType: String, targetKey: String, limit: Int): UpdatePage {
+        val items = updates.values
+            .filter { it.targetType == targetType && it.targetKey == targetKey }
+            .sortedWith(compareByDescending<UpdateRecord> { it.createdAt }.thenByDescending { it.id })
+            .take(limit.coerceAtLeast(0))
+            .mapNotNull { update ->
+                val user = users[update.userId] ?: return@mapNotNull null
+                UpdateItem(
+                    id = update.id,
+                    targetType = update.targetType,
+                    targetKey = update.targetKey,
+                    userId = update.userId,
+                    authorName = user.name,
+                    authorPhotoPath = user.profilePhotoPath,
+                    text = update.text,
+                    createdAt = update.createdAt,
+                )
+            }
+            .asReversed()
+        return UpdatePage(items)
+    }
 
     override fun armCommentWatch(postId: String, userId: String) {
         watches["$postId:$userId"] = true
@@ -803,6 +832,7 @@ class InMemoryTownRepository : TownRepository {
     override fun deleteWant(id: String): WantRecord? = synchronized(this) {
         val removed = wants.remove(id) ?: return@synchronized null
         wantMemberships.entries.removeIf { it.value.wantId == id }
+        updates.entries.removeIf { it.value.targetType == UpdateTargetType.WANT && it.value.targetKey == id }
         removed
     }
 
@@ -1234,6 +1264,7 @@ class InMemoryTownRepository : TownRepository {
     override fun deleteActivity(id: String): ActivityRecord? {
         val removed = activities.remove(id) ?: return null
         activityInterests.keys.filter { it.startsWith("${id}_") }.forEach { activityInterests.remove(it) }
+        updates.entries.removeIf { it.value.targetType == UpdateTargetType.ACTIVITY && it.value.targetKey == id }
         return removed
     }
 

@@ -117,6 +117,12 @@ class TownApiClient(
     private fun normalizeCommentUrls(comment: CommentCardDto): CommentCardDto =
         comment.copy(authorPhotoUrl = comment.authorPhotoUrl?.let(::resolveUrl))
 
+    private fun normalizeUpdate(update: UpdateDto): UpdateDto =
+        update.copy(authorPhotoUrl = update.authorPhotoUrl?.let(::resolveUrl))
+
+    private fun normalizeUpdates(updates: UpdatesResponse): UpdatesResponse =
+        updates.copy(updates = updates.updates.map(::normalizeUpdate))
+
     private fun normalizePersonUrls(person: EventPersonDto): EventPersonDto = person.copy(
         photoUrl = person.photoUrl?.let(::resolveUrl),
         latestPostPhotoUrl = person.latestPostPhotoUrl?.let(::resolveUrl),
@@ -582,6 +588,17 @@ class TownApiClient(
     suspend fun getWant(id: String): ApiResult<WantDto> =
         get("/api/wants/$id", WantDto.serializer()).map(::normalizeWantUrls)
 
+    suspend fun getWantUpdates(id: String): ApiResult<UpdatesResponse> =
+        get("/api/wants/$id/updates", UpdatesResponse.serializer()).map(::normalizeUpdates)
+
+    suspend fun addWantUpdate(id: String, text: String): ApiResult<UpdateDto> =
+        postJson(
+            "/api/wants/$id/updates",
+            UpdateDto.serializer(),
+            CreateUpdateRequest(text),
+            CreateUpdateRequest.serializer(),
+        ).map(::normalizeUpdate)
+
     suspend fun startWantChat(id: String, userIds: List<String>): ApiResult<ChatDto> =
         postJson("/api/wants/$id/chat", ChatDto.serializer(), WantStartChatRequest(userIds), WantStartChatRequest.serializer())
             .map(::normalizeChatUrls)
@@ -706,6 +723,31 @@ class TownApiClient(
 
     suspend fun getActivity(id: String): ApiResult<ActivityDto> =
         get("/api/activities/$id", ActivityDto.serializer()).map(::normalizeActivityUrls)
+
+    suspend fun getActivityUpdates(id: String): ApiResult<UpdatesResponse> =
+        get("/api/activities/$id/updates", UpdatesResponse.serializer()).map(::normalizeUpdates)
+
+    suspend fun addActivityUpdate(id: String, text: String): ApiResult<UpdateDto> =
+        postJson(
+            "/api/activities/$id/updates",
+            UpdateDto.serializer(),
+            CreateUpdateRequest(text),
+            CreateUpdateRequest.serializer(),
+        ).map(::normalizeUpdate)
+
+    suspend fun getLocationUpdates(name: String, placeId: String?, locationId: String?): ApiResult<UpdatesResponse> =
+        get(
+            buildQuery("/api/places/updates", mapOf("name" to name, "placeId" to placeId, "locationId" to locationId)),
+            UpdatesResponse.serializer(),
+        ).map(::normalizeUpdates)
+
+    suspend fun addLocationUpdate(name: String, placeId: String?, locationId: String?, text: String): ApiResult<UpdateDto> =
+        postJson(
+            buildQuery("/api/places/updates", mapOf("name" to name, "placeId" to placeId, "locationId" to locationId)),
+            UpdateDto.serializer(),
+            CreateUpdateRequest(text),
+            CreateUpdateRequest.serializer(),
+        ).map(::normalizeUpdate)
 
     suspend fun createActivity(request: CreateActivityRequest): ApiResult<ActivityDto> =
         postJson("/api/activities", ActivityDto.serializer(), request, CreateActivityRequest.serializer()).map(::normalizeActivityUrls)

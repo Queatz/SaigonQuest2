@@ -53,6 +53,8 @@ object Limits {
     const val COMMENT_MAX = 280
     const val COMMENT_PAGE_SIZE = 50
     const val COMMENT_PREVIEW = 12
+    const val UPDATE_MAX = 280
+    const val UPDATE_PAGE_SIZE = 50
     const val CHAT_NAME_MAX = 40
     const val CHAT_MESSAGE_MAX = 2000
     const val CHAT_MESSAGE_PAGE_SIZE = 50

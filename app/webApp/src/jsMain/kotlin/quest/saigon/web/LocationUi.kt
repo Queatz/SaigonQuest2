@@ -50,6 +50,12 @@ internal fun openLocationSheet(
         else if (galleryPlaceId != null) put("placeId", galleryPlaceId)
     }
     body.appendChild(locationDescriptionSection(host, place, galleryPlaceId, galleryLocationId))
+    val updateQuery = listOfNotNull(
+        "name=${encodeQuery(place)}",
+        placeId?.takeIf { it.isNotBlank() }?.let { "placeId=${encodeQuery(it)}" },
+        customLocationId?.takeIf { it.isNotBlank() }?.let { "locationId=${encodeQuery(it)}" },
+    ).joinToString("&")
+    body.appendChild(updatesSection(host, "/api/places/updates?$updateQuery"))
     body.appendChild(
         userPhotosSection(
             host,

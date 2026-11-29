@@ -51,6 +51,7 @@ class TownServices(
     val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads),
 ) {
     val comments: CommentService = CommentService(repo, hub, clock, pusher)
+    val updates: UpdateService = UpdateService(repo, hub, clock, pusher)
     private val photoTimestampLock = Any()
     private var lastPhotoTimestamp = Long.MIN_VALUE
 

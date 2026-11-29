@@ -339,6 +339,36 @@ data class CommentPage(
     val total: Long,
 )
 
+data class UpdateRecord(
+    val id: String,
+    val targetType: String,
+    val targetKey: String,
+    val userId: String,
+    val text: String,
+    val createdAt: Long,
+)
+
+data class UpdateItem(
+    val id: String,
+    val targetType: String,
+    val targetKey: String,
+    val userId: String,
+    val authorName: String,
+    val authorPhotoPath: String?,
+    val text: String,
+    val createdAt: Long,
+)
+
+data class UpdatePage(
+    val items: List<UpdateItem>,
+)
+
+object UpdateTargetType {
+    const val ACTIVITY = "activity"
+    const val WANT = "want"
+    const val LOCATION = "location"
+}
+
 data class NotificationRecord(
     val id: String,
     val userId: String,
@@ -376,6 +406,8 @@ object NotificationType {
     const val CHAT_ADDED = "chat_added"
     const val CHAT_REMOVED = "chat_removed"
     const val CHAT_DELETED = "chat_deleted"
+    const val ACTIVITY_UPDATE = "activity_update"
+    const val WANT_UPDATE = "want_update"
 
     fun isChat(type: String): Boolean = type == CHAT_MESSAGE || type == CHAT_ADDED ||
         type == CHAT_REMOVED || type == CHAT_DELETED

@@ -15,7 +15,7 @@ import java.time.LocalDate
 class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     fun ensureSchema() {
         listOf(
-            USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, COMMENT_WATCHES,
+            USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES,
             NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
@@ -68,6 +68,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(MUSIC).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
         db.collection(MUSIC).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
         db.collection(COMMENTS).ensurePersistentIndex(listOf("postKey", "createdAt"), PersistentIndexOptions())
+        db.collection(UPDATES).ensurePersistentIndex(listOf("targetType", "targetKey", "createdAt"), PersistentIndexOptions())
         db.collection(COMMENT_WATCHES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(NOTIFICATIONS).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
         db.collection(NOTIFICATIONS).ensurePersistentIndex(listOf("userKey", "readAt"), PersistentIndexOptions())
@@ -941,6 +942,41 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             mapOf("postKey" to postId, "limit" to limit),
         ).mapNotNull(::commentFromAny)
 
+    override fun insertUpdate(update: UpdateRecord): UpdateRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("targetType", update.targetType)
+        doc.addAttribute("targetKey", update.targetKey)
+        doc.addAttribute("userKey", update.userId)
+        doc.addAttribute("text", update.text)
+        doc.addAttribute("createdAt", update.createdAt)
+        val key = db.collection(UPDATES).insertDocument(doc).key
+        return update.copy(id = key)
+    }
+
+    override fun updatesFor(targetType: String, targetKey: String, limit: Int): UpdatePage = UpdatePage(
+        queryList(
+            """
+            FOR u IN $UPDATES
+              FILTER u.targetType == @targetType AND u.targetKey == @targetKey
+              SORT u.createdAt DESC, u._key DESC
+              LIMIT @limit
+              LET author = DOCUMENT("$USERS", u.userKey)
+              FILTER author != null
+              RETURN {
+                id: u._key,
+                targetType: u.targetType,
+                targetKey: u.targetKey,
+                userId: u.userKey,
+                authorName: author.name,
+                authorPhotoPath: author.profilePhotoPath,
+                text: u.text,
+                createdAt: u.createdAt
+              }
+            """.trimIndent(),
+            mapOf("targetType" to targetType, "targetKey" to targetKey, "limit" to limit.coerceAtLeast(0)),
+        ).mapNotNull(::updateItemFromAny).asReversed(),
+    )
+
     override fun armCommentWatch(postId: String, userId: String) {
         exec(
             """
@@ -1594,6 +1630,10 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun deleteWant(id: String): WantRecord? {
         val existing = findWant(id) ?: return null
+        exec(
+            "FOR u IN $UPDATES FILTER u.targetType == @targetType AND u.targetKey == @targetKey REMOVE u IN $UPDATES RETURN OLD",
+            mapOf("targetType" to UpdateTargetType.WANT, "targetKey" to id),
+        )
         exec(
             "FOR m IN $WANT_MEMBERSHIPS FILTER m.wantKey == @wantKey REMOVE m IN $WANT_MEMBERSHIPS RETURN OLD",
             mapOf("wantKey" to id),
@@ -2298,6 +2338,10 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun deleteActivity(id: String): ActivityRecord? {
         val activity = findActivity(id) ?: return null
+        exec(
+            "FOR u IN $UPDATES FILTER u.targetType == @targetType AND u.targetKey == @targetKey REMOVE u IN $UPDATES RETURN OLD",
+            mapOf("targetType" to UpdateTargetType.ACTIVITY, "targetKey" to id),
+        )
         exec(
             """
             FOR i IN $ACTIVITY_INTERESTS FILTER i.activityKey == @id REMOVE i IN $ACTIVITY_INTERESTS RETURN OLD
@@ -4567,6 +4611,29 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         )
     }
 
+    private fun updateItemFromAny(row: Any?): UpdateItem? {
+        if (row == null) return null
+        fun read(name: String): Any? = when (row) {
+            is BaseDocument -> row.getAttribute(name)
+            is Map<*, *> -> row[name]
+            else -> null
+        }
+        fun str(name: String) = read(name)?.toString()?.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+        fun strOrNull(name: String) = read(name)?.toString()?.takeIf { it.isNotBlank() && it != "null" }
+        val id = str("id")
+        if (id.isBlank()) return null
+        return UpdateItem(
+            id = id,
+            targetType = str("targetType"),
+            targetKey = str("targetKey"),
+            userId = str("userId"),
+            authorName = str("authorName"),
+            authorPhotoPath = strOrNull("authorPhotoPath"),
+            text = str("text"),
+            createdAt = (read("createdAt") as? Number)?.toLong() ?: 0L,
+        )
+    }
+
     private fun string(doc: BaseDocument, name: String): String = doc.getAttribute(name)?.toString().orEmpty()
 
     private fun long(doc: BaseDocument?, name: String): Long =
@@ -4601,6 +4668,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val MUSIC = "music"
         private const val POSTS = "posts"
         private const val COMMENTS = "comments"
+        private const val UPDATES = "updates"
         private const val COMMENT_WATCHES = "commentWatches"
         private const val NOTIFICATIONS = "notifications"
         private const val PUSH_SUBSCRIPTIONS = "pushSubscriptions"

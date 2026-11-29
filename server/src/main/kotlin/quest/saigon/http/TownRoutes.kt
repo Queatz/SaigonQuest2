@@ -68,10 +68,13 @@ import quest.saigon.town.TownException
 import quest.saigon.town.SaigonDays
 import quest.saigon.town.TownServices
 import quest.saigon.town.TranslationService
+import quest.saigon.town.UpdateItem
+import quest.saigon.town.UpdateTargetType
 import quest.saigon.town.UserPhotoRecord
 import quest.saigon.town.UserRecord
 import quest.saigon.town.WantRecord
 import quest.saigon.town.WantView
+import quest.saigon.town.locationIdentityKey
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -1124,6 +1127,33 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(activityPayload(view))
     }
 
+    get("/activities/{id}/updates") {
+        val activityId = call.parameters["id"].orEmpty()
+        val page = try {
+            services.updates.list(UpdateTargetType.ACTIVITY, activityId)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(mapOf("updates" to page.items.map(::updatePayload)))
+    }
+
+    post("/activities/{id}/updates") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        if (user.paused) return@post call.fail("account_paused")
+        val body = Jsons.parse(call.receiveText())
+        val item = try {
+            services.updates.add(
+                user,
+                UpdateTargetType.ACTIVITY,
+                call.parameters["id"].orEmpty(),
+                Jsons.text(body, "text"),
+            )
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(updatePayload(item), HttpStatusCode.Created)
+    }
+
     get("/activities/{id}/photos") {
         val activityId = call.parameters["id"].orEmpty()
         if (services.repo.findActivity(activityId) == null) return@get call.fail("not_found")
@@ -1485,6 +1515,38 @@ fun Route.townApi(services: TownServices) {
                 "count" to services.repo.countPostsAtPlace(name, placeId, viewer?.id, locationId),
             ),
         )
+    }
+
+    get("/places/updates") {
+        val name = call.request.queryParameters["name"]?.trim().orEmpty()
+        if (name.isEmpty() || name.length > Limits.LOCATION_MAX) return@get call.fail("invalid_location")
+        val placeId = cleanPlaceId(call.request.queryParameters["placeId"].orEmpty())
+        val locationId = cleanLocationId(call.request.queryParameters["locationId"].orEmpty())
+        val targetKey = locationIdentityKey(name, placeId, locationId)
+        val page = try {
+            services.updates.list(UpdateTargetType.LOCATION, targetKey)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(mapOf("updates" to page.items.map(::updatePayload)))
+    }
+
+    post("/places/updates") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        if (user.paused) return@post call.fail("account_paused")
+        val body = Jsons.parse(call.receiveText())
+        val item = try {
+            services.updates.addLocation(
+                user,
+                call.request.queryParameters["name"].orEmpty(),
+                cleanPlaceId(call.request.queryParameters["placeId"].orEmpty()),
+                cleanLocationId(call.request.queryParameters["locationId"].orEmpty()),
+                Jsons.text(body, "text"),
+            )
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(updatePayload(item), HttpStatusCode.Created)
     }
 
     get("/posts/{id}/comments") {
@@ -1865,6 +1927,33 @@ fun Route.townApi(services: TownServices) {
             return@get call.fail(error.code)
         }
         call.respondJson(wantPayload(want))
+    }
+
+    get("/wants/{id}/updates") {
+        val wantId = call.parameters["id"].orEmpty()
+        val page = try {
+            services.updates.list(UpdateTargetType.WANT, wantId)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(mapOf("updates" to page.items.map(::updatePayload)))
+    }
+
+    post("/wants/{id}/updates") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        if (user.paused) return@post call.fail("account_paused")
+        val body = Jsons.parse(call.receiveText())
+        val item = try {
+            services.updates.add(
+                user,
+                UpdateTargetType.WANT,
+                call.parameters["id"].orEmpty(),
+                Jsons.text(body, "text"),
+            )
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(updatePayload(item), HttpStatusCode.Created)
     }
 
     post("/wants/{id}/chat") {
@@ -2882,6 +2971,17 @@ private fun commentPayload(item: CommentItem) = mapOf(
     "replyToAuthorName" to item.replyToAuthorName,
     "replyToText" to item.replyToText,
     "postText" to item.postText,
+)
+
+private fun updatePayload(item: UpdateItem) = mapOf(
+    "id" to item.id,
+    "targetType" to item.targetType,
+    "targetKey" to item.targetKey,
+    "userId" to item.userId,
+    "authorName" to item.authorName,
+    "authorPhotoUrl" to item.authorPhotoPath?.let { "/api/users/${item.userId}/photo" },
+    "text" to item.text,
+    "createdAt" to item.createdAt,
 )
 
 private fun adminUserPayload(item: AdminUser) = mapOf(

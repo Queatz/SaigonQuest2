@@ -57,6 +57,7 @@ import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonSecondaryButton
 import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTinyPill
+import quest.saigon.android.ui.components.UpdatesSection
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.dashedBorder
 import quest.saigon.android.ui.components.formatScheduleMinutes
@@ -390,6 +391,17 @@ fun ActivityDetailScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    UpdatesSection(
+                        targetKey = "activity:${act.id}",
+                        currentUserId = sessionState.me?.id,
+                        language = lang,
+                        onRequireAuth = onRequireAuth,
+                        loadUpdates = { shared.api.getActivityUpdates(act.id) },
+                        sendUpdate = { shared.api.addActivityUpdate(act.id, it) },
+                    )
                 }
 
                 // Interested CTA

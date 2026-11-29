@@ -425,11 +425,26 @@ class TownRulesTest {
             "Minh đã bình chọn trong Lunch?",
             NotificationCopy.title(Language.VI, "poll_voted", "Minh", "Lunch?"),
         )
+        assertEquals(
+            "Minh shared an update on an activity you're interested in",
+            NotificationCopy.title(Language.EN, "activity_update", "Minh", "Meet at 8"),
+        )
+        assertEquals(
+            "Minh đã chia sẻ cập nhật về hoạt động bạn quan tâm",
+            NotificationCopy.title(Language.VI, "activity_update", "Minh", "Gặp lúc 8 giờ"),
+        )
+        assertEquals(
+            "Minh shared an update on a want you joined",
+            NotificationCopy.title(Language.EN, "want_update", "Minh", "Trail is open"),
+        )
+        assertEquals("/activity/activity-123", NotificationCopy.path("activity_update", "activity-123"))
+        assertEquals("/want/want-123", NotificationCopy.path("want_update", "want-123"))
         assertEquals("I'm down", NotificationCopy.body("I'm down"))
         assertEquals("/p/abc123", NotificationCopy.path("abc123"))
         assertEquals("/profile/orders", NotificationCopy.path("product_order", "order123"))
         assertEquals("Mai requested Ceramic cup", NotificationCopy.title(Language.EN, "product_order", "Mai", "Ceramic cup"))
         assertEquals(AppRoute.Post("abc123"), matchAppRoute(NotificationCopy.path("abc123")))
+        assertEquals(AppRoute.Want("want-123"), matchAppRoute(NotificationCopy.path("want_update", "want-123")))
     }
 
     @Test
