@@ -9,11 +9,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import quest.saigon.Language
 import quest.saigon.shared.model.CreateActivityRequest
@@ -648,5 +650,59 @@ class FeatureStoresTest {
         assertEquals("https://saigon.town/media/rooms/owned.jpg", rooms.state.value.myRooms.single().photoUrl)
         assertTrue(rooms.deleteMyRoom("r4"))
         assertTrue(rooms.state.value.myRooms.isEmpty())
+    }
+
+    @Test
+    fun roomsStoreIgnoresOlderUnscopedLoadAfterOpeningRoom() = runTest {
+        val firstListStarted = CompletableDeferred<Unit>()
+        val releaseFirstList = CompletableDeferred<Unit>()
+        var firstPageCalls = 0
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val path = req.url.encodedPath
+                when {
+                    path == "/api/rooms" && req.method == HttpMethod.Get && req.url.parameters["cursor"] == null -> {
+                        firstPageCalls++
+                        if (firstPageCalls == 1) {
+                            firstListStarted.complete(Unit)
+                            releaseFirstList.await()
+                            respond(
+                                """{"rooms":[{"id":"stale","name":"Stale room"}],"nextCursor":null}""",
+                                HttpStatusCode.OK,
+                                jsonHeaders,
+                            )
+                        } else {
+                            respond(
+                                """{"rooms":[{"id":"other","name":"Other room"}],"nextCursor":null}""",
+                                HttpStatusCode.OK,
+                                jsonHeaders,
+                            )
+                        }
+                    }
+                    path == "/api/rooms/tapped" -> respond(
+                        """{"id":"tapped","name":"Tapped room"}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val rooms = RoomsStore(api, CoroutineScope(StandardTestDispatcher(testScheduler)))
+
+        rooms.loadFirst()
+        runCurrent()
+        assertTrue(firstListStarted.isCompleted)
+
+        rooms.loadFirst(openedRoomId = "tapped")
+        runCurrent()
+        assertEquals("tapped", rooms.state.value.rooms.first().id)
+
+        releaseFirstList.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("tapped", rooms.state.value.rooms.first().id)
+        assertEquals(listOf("tapped", "other"), rooms.state.value.rooms.map { it.id })
     }
 }

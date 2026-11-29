@@ -170,6 +170,7 @@ internal fun profileScreen(router: HistoryRouter): HTMLElement {
     body.appendChild(languageSelect)
     val legalLinks = el("div", "legal-settings-links")
     listOf(
+        "/profile/rooms" to "myRooms",
         "/privacy" to "privacyPolicy",
         "/CSAE" to "csaePolicy",
     ).forEach { (path, key) ->

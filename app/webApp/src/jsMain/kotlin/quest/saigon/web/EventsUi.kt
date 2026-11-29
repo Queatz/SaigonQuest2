@@ -228,6 +228,7 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
     mapPane.appendChild(mapBox)
     listPane.appendChild(lists)
     body.appendChild(checkInsRow)
+    body.appendChild(discoverRoomsRow(router))
     body.appendChild(mapPane)
     body.appendChild(listPane)
     shell.appendChild(body)
@@ -557,6 +558,7 @@ internal fun eventsSummaryButton(router: HistoryRouter): HTMLElement {
             "🫂 ${Town.t("joinACommunity")}",
             "🙆 ${Town.t("discoverNewPeople")}",
             "♥️ ${Town.t("findThingsToDo")}",
+            "🏠 ${Town.t("exploreRooms")}",
         )
         var index = 0
         fun show() {

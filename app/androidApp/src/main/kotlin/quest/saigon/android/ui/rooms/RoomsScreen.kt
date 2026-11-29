@@ -90,14 +90,30 @@ fun RoomsScreen(
     var selectedUserIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var startingChat by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf<String?>(null) }
+    var roomPositioned by remember(roomId) { mutableStateOf(roomId.isBlank()) }
 
-    val pagerState = rememberPagerState(pageCount = { roomsState.rooms.size.coerceAtLeast(1) })
+    val initialRoomPage = roomsState.rooms.indexOfFirst { it.id == roomId }.coerceAtLeast(0)
+    val pagerState = rememberPagerState(
+        initialPage = initialRoomPage,
+        pageCount = { roomsState.rooms.size.coerceAtLeast(1) },
+    )
     val currentRoom = roomsState.rooms.getOrNull(pagerState.currentPage)
 
     LaunchedEffect(roomId) {
         selectedUserIds = emptySet()
-        pagerState.scrollToPage(0)
-        shared.rooms.loadFirst(roomId)
+        shared.rooms.loadFirst(roomId.takeIf { it.isNotBlank() })
+    }
+
+    LaunchedEffect(roomId, roomsState.rooms.map { it.id }) {
+        if (roomId.isBlank()) {
+            roomPositioned = true
+            return@LaunchedEffect
+        }
+        val targetPage = roomsState.rooms.indexOfFirst { it.id == roomId }
+        if (targetPage >= 0) {
+            if (pagerState.currentPage != targetPage) pagerState.scrollToPage(targetPage)
+            roomPositioned = true
+        }
     }
 
     LaunchedEffect(currentRoom?.id) {
@@ -121,7 +137,7 @@ fun RoomsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (roomsState.rooms.isNotEmpty()) {
+        if (roomsState.rooms.isNotEmpty() && roomPositioned) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -141,7 +157,7 @@ fun RoomsScreen(
                     )
                 }
             }
-        } else if (roomsState.isLoading) {
+        } else if (roomsState.isLoading || !roomPositioned) {
             androidx.compose.material3.CircularProgressIndicator(
                 modifier = Modifier.align(Alignment.Center),
                 color = Color.White,

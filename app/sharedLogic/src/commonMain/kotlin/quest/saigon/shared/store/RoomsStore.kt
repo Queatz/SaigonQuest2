@@ -31,10 +31,19 @@ class RoomsStore(
 ) {
     private val _state = MutableStateFlow(RoomsUiState())
     val state: StateFlow<RoomsUiState> = _state.asStateFlow()
+    private var latestLoadRequest = 0L
 
     fun loadFirst(openedRoomId: String? = null) {
+        val requestId = ++latestLoadRequest
+        _state.update { prev ->
+            val opened = openedRoomId?.let { id -> prev.rooms.firstOrNull { it.id == id } }
+            prev.copy(
+                rooms = if (opened == null) prev.rooms else mergeRooms(opened, prev.rooms),
+                isLoading = true,
+                error = null,
+            )
+        }
         scope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
             when (val result = api.getRooms()) {
                 is ApiResult.Success -> {
                     val pageRooms = result.value.rooms
@@ -45,6 +54,7 @@ class RoomsStore(
                         }
                     }
                     _state.update { prev ->
+                        if (requestId != latestLoadRequest) return@update prev
                         prev.copy(
                             rooms = mergeRooms(opened, pageRooms),
                             nextCursor = result.value.nextCursor,
@@ -55,7 +65,9 @@ class RoomsStore(
                         )
                     }
                 }
-                is ApiResult.Failure -> _state.update { it.copy(isLoading = false, error = result.message) }
+                is ApiResult.Failure -> _state.update { prev ->
+                    if (requestId != latestLoadRequest) prev else prev.copy(isLoading = false, error = result.message)
+                }
             }
         }
     }

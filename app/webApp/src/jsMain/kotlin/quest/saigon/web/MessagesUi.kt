@@ -1125,6 +1125,17 @@ private fun messageBubble(
             copy.appendChild(el("strong", text = attachment.statusText.orEmpty()))
             card.appendChild(copy)
             card.asDynamic().classList.add("chat-status-attachment")
+        } else if (attachment.type == "room") {
+            card.setAttribute("aria-label", Town.t("roomAttachment"))
+            card.appendChild(el("span", "activity-emoji", text = "🏠"))
+            val copy = el("span", "chat-product-attachment-copy")
+            copy.appendChild(el("small", text = Town.t("roomAttachment")))
+            copy.appendChild(el("strong", text = attachment.roomName.orEmpty()))
+            card.appendChild(copy)
+            card.asDynamic().addEventListener("click", { event: dynamic ->
+                event.stopPropagation()
+                attachment.roomId.takeIf { it.isNotBlank() }?.let { roomId -> router.navigate("/rooms/${encodeQuery(roomId)}") }
+            })
         } else {
             card.setAttribute("aria-label", Town.t("viewProduct"))
             if (!attachment.photoUrl.isNullOrBlank()) {
@@ -1419,6 +1430,8 @@ private data class ChatAttachmentCard(
     val emoji: String = "",
     val description: String = "",
     val wantId: String = "",
+    val roomId: String = "",
+    val roomName: String = "",
     val statusText: String = "",
 )
 
@@ -1487,6 +1500,12 @@ private fun chatAttachmentFrom(node: dynamic): ChatAttachmentCard? {
             type = type,
             name = (node.wantName as? String).orEmpty(),
             wantId = (node.wantId as? String).orEmpty(),
+        )
+        "room" -> ChatAttachmentCard(
+            type = type,
+            name = (node.roomName as? String).orEmpty(),
+            roomId = (node.roomId as? String).orEmpty(),
+            roomName = (node.roomName as? String).orEmpty(),
         )
         "product" -> ChatAttachmentCard(
             type = type,

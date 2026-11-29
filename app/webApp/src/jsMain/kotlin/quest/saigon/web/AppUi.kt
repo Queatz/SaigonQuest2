@@ -10,6 +10,7 @@ internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute
         selectMessagesChat((route as? AppRoute.Chat)?.id)
         return
     }
+    clearRoomsUiEffects()
     clearFeedKeys()
     clearChatScreen()
     stopMusicPreview()
@@ -24,6 +25,7 @@ internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute
         route == AppRoute.NewPost || route == AppRoute.Profile || route == AppRoute.MyPosts ||
             route == AppRoute.MyCommunities || route == AppRoute.MyMusic ||
             route == AppRoute.MyProducts || route == AppRoute.MyActivities || route == AppRoute.MyOrders ||
+            route == AppRoute.MyRooms ||
             route == AppRoute.FeatureSuggestions ||
             route == AppRoute.Messages || route is AppRoute.Chat
         )
@@ -41,11 +43,14 @@ internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute
         route == AppRoute.MyMusic -> myMusicScreen(router)
         route == AppRoute.MyProducts -> myProductsScreen(router)
         route == AppRoute.MyActivities -> myActivitiesScreen(router)
+        route == AppRoute.MyRooms -> myRoomsScreen(router)
         route == AppRoute.MyOrders -> myOrdersScreen(router)
         route == AppRoute.FeatureSuggestions -> featureSuggestionsScreen(router)
         route == AppRoute.Stats -> statsScreen(router)
         route == AppRoute.Admin -> adminScreen(router)
         route == AppRoute.Discover -> eventsScreen(router)
+        route == AppRoute.Rooms -> roomsScreen(router)
+        route is AppRoute.Room -> roomsScreen(router, route.id)
         route == AppRoute.Shop -> eventsScreen(router)
         route == AppRoute.Messages -> messagesScreen(router)
         route is AppRoute.Chat -> messagesScreen(router, route.id)
@@ -61,6 +66,7 @@ internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute
             AppRoute.MyMusic -> "/profile/music"
             AppRoute.MyProducts -> "/profile/products"
             AppRoute.MyActivities -> "/profile/activities"
+            AppRoute.MyRooms -> "/profile/rooms"
             AppRoute.MyOrders -> "/profile/orders"
             AppRoute.FeatureSuggestions -> "/profile/features"
             AppRoute.Messages -> "/messages"
