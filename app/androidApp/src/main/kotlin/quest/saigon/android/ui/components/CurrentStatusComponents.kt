@@ -2,6 +2,7 @@ package quest.saigon.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -33,10 +34,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow as DrawShadow
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,6 +61,45 @@ import quest.saigon.shared.model.CurrentStatusDto
 import quest.saigon.shared.store.CurrentStatusStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val FeedChromeBrush = Brush.verticalGradient(
+    colors = listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.75f)),
+)
+
+internal fun Modifier.embossedChrome(shape: Shape, background: Brush = FeedChromeBrush): Modifier =
+    dropShadow(
+        shape = shape,
+        shadow = DrawShadow(
+            radius = 4.dp,
+            spread = 0.dp,
+            color = Color.Black.copy(alpha = 0.25f),
+            offset = DpOffset(0.dp, 2.dp),
+        ),
+    )
+        .background(background, shape)
+        .innerShadow(
+            shape = shape,
+            shadow = DrawShadow(
+                radius = 4.dp,
+                spread = 0.dp,
+                color = Color.Black.copy(alpha = 0.25f),
+                offset = DpOffset(0.dp, (-2).dp),
+            ),
+        )
+        .innerShadow(
+            shape = shape,
+            shadow = DrawShadow(
+                radius = 1.dp,
+                spread = 1.dp,
+                color = Color.White.copy(alpha = 0.92f),
+                offset = DpOffset(0.dp, (-1).dp),
+            ),
+        )
+        .clip(shape)
+
+internal fun Modifier.pillBtnChrome(shape: Shape): Modifier =
+    embossedChrome(shape, SolidColor(Color.White.copy(alpha = 0.4f)))
+        .border(2.dp, Color.White, shape)
 
 @Composable
 fun CurrentStatusRow(
@@ -86,6 +136,7 @@ fun CurrentStatusRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { viewportWidth = it.width.toLong() }
@@ -112,45 +163,39 @@ fun CurrentStatusRow(
 
 @Composable
 private fun CurrentStatusAddPill(language: Language, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.82f)),
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-            .height(42.dp)
-            .clickable(onClick = onClick),
+            .pillBtnChrome(shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(start = 5.dp, end = 13.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(32.dp),
-            ) {
-                Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Normal)
-            }
-            Text(
-                Copy.text(language, "currentStatusAdd"),
+        Text(
+            text = Copy.text(language, "currentStatusAdd"),
+            style = TextStyle(
                 color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.85f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 8f,
+                ),
+            ),
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 private fun CurrentStatusPill(status: CurrentStatusDto, language: Language, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = Color.White,
+    val shape = RoundedCornerShape(999.dp)
+    Box(
         modifier = Modifier
             .heightIn(min = 42.dp)
             .widthIn(max = 360.dp)
+            .embossedChrome(shape)
             .clickable(onClick = onClick),
     ) {
         Row(

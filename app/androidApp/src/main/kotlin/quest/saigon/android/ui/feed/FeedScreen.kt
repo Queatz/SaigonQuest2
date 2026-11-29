@@ -142,6 +142,8 @@ import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.WantSheet
+import quest.saigon.android.ui.components.embossedChrome
+import quest.saigon.android.ui.components.pillBtnChrome
 import quest.saigon.android.ui.wants.WantsOverlayScreen
 import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.formatVnd
@@ -1435,8 +1437,8 @@ private fun EventsSummaryRotatingButton(
         FeedOverlayPill(
             label = messages[idx],
             onClick = onClick,
-            horizontalPadding = 18.dp,
-            verticalPadding = 9.dp,
+            horizontalPadding = 12.dp,
+            verticalPadding = 8.dp,
             fontSize = 14.sp,
         )
     }
@@ -1456,10 +1458,7 @@ private fun FeedOverlayPill(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .then(if (height != null) Modifier.height(height) else Modifier)
-            .shadow(4.dp, shape)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(2.dp, Color.White, shape)
+            .pillBtnChrome(shape)
             .clickable(onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
     ) {
@@ -1799,7 +1798,7 @@ private fun FeedPostSlide(
                                             radius = 6.dp,
                                             spread = 0.dp,
                                             color = Color.White.copy(alpha = 0.24f),
-                                            offset = DpOffset.Zero,
+                                            offset = DpOffset(0.dp, 2.dp),
                                         ),
                                     ),
                             )
@@ -1985,12 +1984,10 @@ private fun FeedPostSlide(
                                                 .horizontalScroll(rememberScrollState()),
                                         ) {
                                             quickReplies.forEach { reply ->
-                                                Surface(
-                                                    color = Color.White,
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    border = BorderStroke(1.dp, SaigonColors.LightLine),
+                                                val chipShape = RoundedCornerShape(999.dp)
+                                                Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .embossedChrome(chipShape)
                                                         .clickable { onQuickReply(reply) },
                                                 ) {
                                                     Text(
@@ -2012,14 +2009,12 @@ private fun FeedPostSlide(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Surface(
-                                            color = Color.White,
-                                            shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, SaigonColors.LightLine),
+                                        val commentInputShape = RoundedCornerShape(12.dp)
+                                        Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .defaultMinSize(minHeight = 44.dp)
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .embossedChrome(commentInputShape)
                                                 .clickable { onOpenComments(true) },
                                         ) {
                                             Row(
@@ -2123,11 +2118,10 @@ private fun PostAddonsColumn(
     ) {
         if (post.hasEvent) {
             val eventStart = post.eventStartAt ?: 0L
-            Surface(
-                color = SaigonColors.EmbeddedCardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SaigonColors.Ink),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .embossedChrome(RoundedCornerShape(16.dp)),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2245,11 +2239,10 @@ private fun PostAddonsColumn(
 
         if (post.hasPoll) {
             val totalVotes = post.pollOptions.sumOf { it.voteCount }.coerceAtLeast(1)
-            Surface(
-                color = SaigonColors.EmbeddedCardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SaigonColors.Ink),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .embossedChrome(RoundedCornerShape(16.dp)),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2324,11 +2317,10 @@ private fun PostAddonsColumn(
         if (post.hasQuestion) {
             val isOwner = viewerId != null && viewerId == post.authorId
             var questionDraft by remember(post.id) { mutableStateOf("") }
-            Surface(
-                color = SaigonColors.EmbeddedCardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SaigonColors.Ink),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .embossedChrome(RoundedCornerShape(16.dp)),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2431,11 +2423,10 @@ private fun PostAddonsColumn(
         }
 
         if (post.hasCta) {
-            Surface(
-                color = SaigonColors.EmbeddedCardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SaigonColors.Ink),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .embossedChrome(RoundedCornerShape(16.dp)),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2474,11 +2465,10 @@ private fun PostAddonsColumn(
         }
 
         if (post.hasOpenChat) {
-            Surface(
-                color = SaigonColors.EmbeddedCardBg,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SaigonColors.Ink),
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .embossedChrome(RoundedCornerShape(16.dp)),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2547,23 +2537,20 @@ private fun CardSquareActionButton(
     contentDescription: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
-    Surface(
-        color = Color.White,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, SaigonColors.LightLine),
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .embossedChrome(shape)
             .clickable(onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                icon,
-                contentDescription = contentDescription,
-                tint = SaigonColors.Accent,
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = SaigonColors.Accent,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 

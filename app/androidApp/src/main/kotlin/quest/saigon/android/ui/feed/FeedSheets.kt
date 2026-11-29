@@ -108,7 +108,7 @@ fun CommentsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f),
+                .fillMaxHeight(0.5f),
         ) {
             when {
                 state.isLoadingComments && state.comments.isEmpty() -> {

@@ -929,10 +929,11 @@ fun SaigonBottomSheet(
     title: String,
     onDismiss: () -> Unit,
     trailingHeader: (@Composable () -> Unit)? = null,
+    skipPartiallyExpanded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = LocalSaigonTokens.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     val scope = rememberCoroutineScope()
     var dismissing by remember { mutableStateOf(false) }
     val animatedDismiss: () -> Unit = {
@@ -965,10 +966,7 @@ fun SaigonBottomSheet(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(
-                    WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom),
-                ),
+                .fillMaxWidth(),
         ) {
             Box(
                 modifier = Modifier
