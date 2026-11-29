@@ -45,8 +45,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow as DrawShadow
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -209,11 +212,24 @@ private fun CurrentStatusPill(status: CurrentStatusDto, language: Language, onCl
                 size = 32.dp,
                 borderWidth = 0.dp,
             )
+            val label = balancedTwoLineText(CurrentStatusStore.chipLabel(status, language))
+            val nameStart = label.indexOf(status.userName).takeIf { status.userName.isNotBlank() && it >= 0 }
             Text(
-                text = balancedTwoLineText(CurrentStatusStore.chipLabel(status, language)),
+                text = buildAnnotatedString {
+                    if (nameStart == null) {
+                        append(label)
+                    } else {
+                        append(label.substring(0, nameStart))
+                        pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                        append(status.userName)
+                        pop()
+                        append(label.substring(nameStart + status.userName.length))
+                    }
+                },
                 color = Color(0xFF24211F),
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Start,
             )
         }
     }

@@ -131,7 +131,6 @@ import quest.saigon.android.ui.components.CurrentStatusRow
 import quest.saigon.android.ui.components.FirstPostBubble
 import quest.saigon.android.ui.components.FirstDirectMessageDialog
 import quest.saigon.android.ui.components.LinkifiedText
-import quest.saigon.android.ui.components.MiniProfileDialog
 import quest.saigon.android.ui.components.NotificationBellButton
 import quest.saigon.android.ui.components.NotificationsSheet
 import quest.saigon.android.ui.components.PhotoViewerDialog
@@ -153,7 +152,6 @@ import quest.saigon.feedMotion
 import quest.saigon.postMessageNeedsMore
 import quest.saigon.previewPostMessage
 import quest.saigon.shared.TownSharedClient
-import quest.saigon.shared.model.CommunityDto
 import quest.saigon.shared.model.CheckInDto
 import quest.saigon.shared.model.CurrentStatusDto
 import quest.saigon.shared.model.PostCardDto
@@ -168,14 +166,6 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-
-private data class SelectedPersonModal(
-    val id: String,
-    val name: String,
-    val photoUrl: String?,
-    val location: String,
-    val intro: String,
-)
 
 private data class CommentsSheetRequest(
     val post: PostCardDto,
@@ -224,13 +214,9 @@ fun FeedScreen(
     var showCommunityMembers by remember { mutableStateOf(false) }
     var fullMessagePost by remember { mutableStateOf<PostCardDto?>(null) }
     var zoomPhotoUrl by remember { mutableStateOf<String?>(null) }
-    var selectedPerson by remember { mutableStateOf<SelectedPersonModal?>(null) }
     var statusToDelete by remember { mutableStateOf<CurrentStatusDto?>(null) }
     var statusToMessage by remember { mutableStateOf<CurrentStatusDto?>(null) }
     var showAddStatus by remember { mutableStateOf(false) }
-    var miniProfileCoverPhoto by remember { mutableStateOf<String?>(null) }
-    var miniProfileCommunities by remember { mutableStateOf<List<CommunityDto>>(emptyList()) }
-    var miniProfileWants by remember { mutableStateOf<List<WantDto>>(emptyList()) }
     var wantSheetId by remember { mutableStateOf<String?>(null) }
     var wantSheetSeed by remember { mutableStateOf<WantDto?>(null) }
     val canOpenWants = communityId == null && onBack == null
@@ -273,7 +259,6 @@ fun FeedScreen(
     }
 
     val noModalOpen = wantSheetId == null &&
-        selectedPerson == null &&
         !showNotifications &&
         commentsRequest == null &&
         attendeesPostId == null &&
@@ -323,24 +308,6 @@ fun FeedScreen(
         commentsRequest = CommentsSheetRequest(post)
     }
 
-    LaunchedEffect(selectedPerson?.id) {
-        miniProfileCoverPhoto = null
-        miniProfileCommunities = emptyList()
-        miniProfileWants = emptyList()
-        val userId = selectedPerson?.id?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        val result = shared.api.getUserCommunities(userId)
-        if (result is quest.saigon.shared.network.ApiResult.Success) {
-            miniProfileCommunities = result.value.communities
-        }
-        val wantsResult = shared.api.getUserWants(userId)
-        if (wantsResult is quest.saigon.shared.network.ApiResult.Success) {
-            miniProfileWants = wantsResult.value.wants
-        }
-        val postsResult = shared.api.getUserPosts(userId, limit = 1)
-        if (postsResult is quest.saigon.shared.network.ApiResult.Success) {
-            miniProfileCoverPhoto = postsResult.value.posts.firstOrNull()?.allPhotoUrls()?.firstOrNull()
-        }
-    }
 
     val feedHiddenAlpha by animateFloatAsState(
         targetValue = if (showWantsScreen) 0f else 1f,
@@ -570,13 +537,7 @@ fun FeedScreen(
                         },
                         onSelectAuthor = {
                             if (post.authorId.isNotBlank()) {
-                                selectedPerson = SelectedPersonModal(
-                                    id = post.authorId,
-                                    name = post.authorName,
-                                    photoUrl = post.authorPhotoUrl,
-                                    location = post.authorLocation,
-                                    intro = post.authorIntro,
-                                )
+                                onNavigate(AppRoute.User(post.authorId))
                             }
                         },
                         onOpenLocation = {
@@ -1107,8 +1068,8 @@ fun FeedScreen(
             initialDraft = req.initialDraft,
             focusInput = req.focusInput,
             onRequireAuth = onRequireAuth,
-            onSelectPerson = { id, name, photoUrl, location, intro ->
-                selectedPerson = SelectedPersonModal(id, name, photoUrl, location, intro)
+            onSelectPerson = { id, _, _, _, _ ->
+                if (id.isNotBlank()) onNavigate(AppRoute.User(id))
             },
             onDismiss = { commentsRequest = null },
         )
@@ -1121,13 +1082,7 @@ fun FeedScreen(
             language = lang,
             onSelectPerson = { person ->
                 if (person.id.isNotBlank()) {
-                    selectedPerson = SelectedPersonModal(
-                        id = person.id,
-                        name = person.name,
-                        photoUrl = person.photoUrl,
-                        location = person.location,
-                        intro = person.intro,
-                    )
+                    onNavigate(AppRoute.User(person.id))
                 }
             },
             onDismiss = { attendeesPostId = null },
@@ -1141,13 +1096,7 @@ fun FeedScreen(
             language = lang,
             onSelectPerson = { person ->
                 if (person.id.isNotBlank()) {
-                    selectedPerson = SelectedPersonModal(
-                        id = person.id,
-                        name = person.name,
-                        photoUrl = person.photoUrl,
-                        location = person.location,
-                        intro = person.intro,
-                    )
+                    onNavigate(AppRoute.User(person.id))
                 }
             },
             onDismiss = { pollVotersPostId = null },
@@ -1160,8 +1109,8 @@ fun FeedScreen(
             detailStore = shared.postDetail,
             viewerId = sessionState.me?.id,
             language = lang,
-            onSelectPerson = { id, name, photoUrl, location, intro ->
-                selectedPerson = SelectedPersonModal(id, name, photoUrl, location, intro)
+            onSelectPerson = { id, _, _, _, _ ->
+                if (id.isNotBlank()) onNavigate(AppRoute.User(id))
             },
             onMessageUser = { userId, name ->
                 questionPost = null
@@ -1202,13 +1151,7 @@ fun FeedScreen(
             onSelectMember = { member ->
                 showCommunityMembers = false
                 if (member.id.isNotBlank()) {
-                    selectedPerson = SelectedPersonModal(
-                        id = member.id,
-                        name = member.name,
-                        photoUrl = member.photoUrl,
-                        location = member.location,
-                        intro = member.intro,
-                    )
+                    onNavigate(AppRoute.User(member.id))
                 }
             },
             onDismiss = { showCommunityMembers = false },
@@ -1340,47 +1283,8 @@ fun FeedScreen(
         PhotoViewerDialog(photoUrl = url, onDismiss = { zoomPhotoUrl = null })
     }
 
-    selectedPerson?.let { person ->
-        val canMessage = person.id.isNotBlank() && person.id != sessionState.me?.id
-        MiniProfileDialog(
-            name = person.name,
-            photoUrl = person.photoUrl,
-            coverPhotoUrl = miniProfileCoverPhoto,
-            gradientKey = person.id,
-            location = person.location,
-            intro = person.intro,
-            communities = miniProfileCommunities,
-            wants = miniProfileWants,
-            onOpenWant = { wantId ->
-                selectedPerson = null
-                wantSheetId = wantId
-            },
-            onToggleWant = { wantId, joined ->
-                if (sessionState.me == null) {
-                    onRequireAuth()
-                } else {
-                    scope.launch {
-                        val result = if (joined) shared.api.leaveWant(wantId) else shared.api.joinWant(wantId)
-                        if (result is quest.saigon.shared.network.ApiResult.Success) {
-                            miniProfileWants = miniProfileWants.map { if (it.id == wantId) result.value else it }
-                        }
-                    }
-                }
-            },
-            language = lang,
-            onDismiss = { selectedPerson = null },
-            onOpenProfile = { onNavigate(AppRoute.User(person.id)) },
-            onOpenCommunity = { onNavigate(AppRoute.Community(it)) },
-            onMessage = if (canMessage) {
-                { openDirectMessage(person.id, person.name) }
-            } else {
-                null
-            },
-        )
-    }
     wantSheetId?.let { wantId ->
         val seedWant = wantSheetSeed
-            ?: miniProfileWants.firstOrNull { it.id == wantId }
             ?: shared.wants.state.value.wants.firstOrNull { it.id == wantId }
         WantSheet(
             wantId = wantId,

@@ -18,13 +18,11 @@ import org.junit.Test
 import quest.saigon.Copy
 import quest.saigon.Language
 import quest.saigon.android.theme.SaigonTheme
-import quest.saigon.android.ui.components.MiniProfileDialog
 import quest.saigon.android.ui.discover.DiscoverScreen
 import quest.saigon.android.ui.messages.MessagesListScreen
 import quest.saigon.android.ui.stats.StatsScreen
 import quest.saigon.android.ui.wants.WantsOverlayScreen
 import quest.saigon.shared.TownSharedClient
-import quest.saigon.shared.model.CommunityDto
 import quest.saigon.shared.platform.InMemoryTokenStorage
 
 class SaigonComposeTest {
@@ -57,30 +55,6 @@ class SaigonComposeTest {
         )
     }
 
-    @Test
-    fun miniProfileDialogDisplaysUserDetailsAndActions() {
-        composeRule.setContent {
-            SaigonTheme {
-                MiniProfileDialog(
-                    name = "Linh",
-                    photoUrl = null,
-                    location = "District 1",
-                    intro = "Coffee lover",
-                    language = Language.EN,
-                    onDismiss = {},
-                    onOpenProfile = {},
-                    onMessage = {},
-                    communities = listOf(CommunityDto(id = "c1", name = "Board games", emoji = "🎲")),
-                    onOpenCommunity = {},
-                )
-            }
-        }
-        composeRule.onNodeWithText("Linh").assertIsDisplayed()
-        composeRule.onNodeWithText("District 1").assertIsDisplayed()
-        composeRule.onNodeWithText("🎲 Board games").assertIsDisplayed()
-        composeRule.onNodeWithText(Copy.text(Language.EN, "messageUser", mapOf("name" to "Linh"))).assertIsDisplayed()
-        composeRule.onNodeWithText(Copy.text(Language.EN, "profile")).assertIsDisplayed()
-    }
 
     @Test
     fun discoverLearnMessagesAndStatsScreensRenderSharedStoreState() {

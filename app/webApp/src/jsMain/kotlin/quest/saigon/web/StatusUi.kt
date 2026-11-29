@@ -115,6 +115,7 @@ private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", 
 private fun currentStatusPill(host: HTMLElement, router: HistoryRouter, status: CurrentStatusDto): HTMLElement =
     el("button", "current-status-pill") { button ->
         val label = CurrentStatusStore.chipLabel(status, Town.language)
+        val copyText = balancedTwoLineText(label)
         button.setAttribute("type", "button")
         button.setAttribute("aria-label", label)
         val avatar = el("span", "current-status-avatar")
@@ -128,7 +129,17 @@ private fun currentStatusPill(host: HTMLElement, router: HistoryRouter, status: 
             avatar.textContent = status.userName.take(1).uppercase()
         }
         button.appendChild(avatar)
-        button.appendChild(el("span", "current-status-copy", text = balancedTwoLineText(label)))
+        val copy = el("span", "current-status-copy")
+        val nameStart = copyText.indexOf(status.userName).takeIf { status.userName.isNotBlank() && it >= 0 }
+        if (nameStart == null) {
+            copy.textContent = copyText
+        } else {
+            if (nameStart > 0) copy.appendChild(el("span", text = copyText.substring(0, nameStart)))
+            copy.appendChild(el("strong", text = status.userName))
+            val nameEnd = nameStart + status.userName.length
+            if (nameEnd < copyText.length) copy.appendChild(el("span", text = copyText.substring(nameEnd)))
+        }
+        button.appendChild(copy)
         button.onClick {
             if (status.userId == Town.me?.id) confirmCurrentStatusDelete(host, status.text) {
                 launchAction(JsSharedHolder.scope) {
