@@ -103,9 +103,8 @@ internal fun currentStatusesSettings(host: HTMLElement): HTMLElement {
     return section
 }
 
-private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", "current-status-pill current-status-add") { button ->
+private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", "pill-btn") { button ->
     button.setAttribute("type", "button")
-    button.appendChild(el("span", "current-status-add-icon", text = "+"))
     button.appendChild(el("span", text = Town.t("currentStatusAdd")))
     button.onClick {
         if (Town.me == null) showAuthDialog(host, onSuccess = { openCurrentStatusDialog(host) })
