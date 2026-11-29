@@ -843,7 +843,6 @@ fun CommunityMembersSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CheckInSheet(
     postId: String,
@@ -895,72 +894,6 @@ fun CheckInSheet(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-@Composable
-fun EditPostDialog(
-    post: PostCardDto,
-    detailStore: PostDetailStore,
-    language: Language,
-    onDismiss: () -> Unit,
-) {
-    val state by detailStore.state.collectAsState()
-    val tokens = LocalSaigonTokens.current
-    val scope = rememberCoroutineScope()
-    var message by remember(post.id) { mutableStateOf(post.message) }
-
-    SaigonDialog(onDismiss = onDismiss) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                Copy.text(language, "edit"),
-                color = tokens.text,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(end = 36.dp),
-            )
-            SaigonTextField(
-                value = message,
-                onValueChange = { if (it.length <= Limits.MESSAGE_MAX) message = it },
-                singleLine = false,
-                minLines = 3,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable {
-                        scope.launch {
-                            if (detailStore.deletePost(post.id)) onDismiss()
-                        }
-                    }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = tokens.danger, modifier = Modifier.size(18.dp))
-                Text(Copy.text(language, "delete"), color = tokens.danger, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            SaigonPrimaryButton(
-                text = Copy.text(language, "save"),
-                enabled = message.isNotBlank() && !state.isMutating,
-                loading = state.isMutating,
-                onClick = {
-                    scope.launch {
-                        if (detailStore.updatePostMessage(post.id, message.trim())) onDismiss()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SaigonTextButton(
-                text = Copy.text(language, "cancel"),
-                onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

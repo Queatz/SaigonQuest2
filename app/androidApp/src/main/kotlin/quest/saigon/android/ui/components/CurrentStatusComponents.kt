@@ -248,6 +248,7 @@ fun CurrentStatusCreateDialog(
                 onValueChange = { text = it.take(Limits.STATUS_TEXT_MAX); invalid = false },
                 placeholder = Copy.text(language, "currentStatusPlaceholder"),
                 singleLine = true,
+                autoFocus = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(Copy.text(language, "currentStatusDuration"), color = tokens.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
