@@ -26,6 +26,7 @@ import quest.saigon.android.ui.feed.FeedScreen
 import quest.saigon.android.ui.messages.ChatScreen
 import quest.saigon.android.ui.messages.MessagesListScreen
 import quest.saigon.android.ui.profile.*
+import quest.saigon.android.ui.rooms.RoomsScreen
 import quest.saigon.android.ui.shop.ProductDetailScreen
 import quest.saigon.android.ui.stats.StatsScreen
 import quest.saigon.matchAppRoute
@@ -237,6 +238,17 @@ fun SaigonApp(
                 MyActivitiesScreen(shared = shared, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
             }
         }
+        composable("/profile/rooms") {
+            AuthGuarded(
+                isSignedIn = sessionState.isSignedIn,
+                onRequireAuth = {
+                    pendingProtectedRoute = AppRoute.MyRooms
+                    authPromptVisible = true
+                },
+            ) {
+                MyRoomsScreen(shared = shared, onNavigate = ::navigateTo, onBack = { navController.popBackStack() })
+            }
+        }
         composable("/profile/orders") {
             AuthGuarded(
                 isSignedIn = sessionState.isSignedIn,
@@ -273,6 +285,18 @@ fun SaigonApp(
         }
         composable("/discover") {
             DiscoverScreen(
+                shared = shared,
+                onNavigate = ::navigateTo,
+                onRequireAuth = { authPromptVisible = true },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = "/rooms/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+        ) { entry ->
+            RoomsScreen(
+                roomId = entry.arguments?.getString("id").orEmpty(),
                 shared = shared,
                 onNavigate = ::navigateTo,
                 onRequireAuth = { authPromptVisible = true },

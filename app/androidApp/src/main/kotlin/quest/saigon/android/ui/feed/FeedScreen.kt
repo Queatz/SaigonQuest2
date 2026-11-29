@@ -1334,6 +1334,7 @@ private fun EventsSummaryRotatingButton(
             "🫂 ${Copy.text(language, "joinACommunity")}",
             "🙆 ${Copy.text(language, "discoverNewPeople")}",
             "♥️ ${Copy.text(language, "findThingsToDo")}",
+            "🏠 ${Copy.text(language, "exploreRooms")}",
         )
     }
     var idx by remember(messages) { mutableIntStateOf(0) }

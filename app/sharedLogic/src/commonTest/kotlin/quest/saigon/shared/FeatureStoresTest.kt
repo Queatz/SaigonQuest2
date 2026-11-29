@@ -574,4 +574,79 @@ class FeatureStoresTest {
         assertFalse(left?.joined == true)
         assertEquals(0L, wants.state.value.wants[1].memberCount)
     }
+
+    @Test
+    fun roomsStorePinsOpenedRoomPagesAndUpdatesMembershipWithoutReordering() = runTest {
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val path = req.url.encodedPath
+                when {
+                    path == "/api/rooms" && req.method == HttpMethod.Get && req.url.parameters["cursor"] == null -> respond(
+                        """{"rooms":[{"id":"r1","name":"Room one","photoUrl":"/media/rooms/one.jpg","members":[{"id":"u1","name":"Linh","photoUrl":"/api/users/u1/photo"}]},{"id":"r2","name":"Room two"}],"nextCursor":"cursor-1"}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms" && req.method == HttpMethod.Get -> respond(
+                        """{"rooms":[{"id":"r3","name":"Room three"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r0" && req.method == HttpMethod.Get -> respond(
+                        """{"id":"r0","name":"Cafe circle","description":"Meet to draw","photoUrl":"/media/rooms/cafe.jpg","joined":false,"members":[{"id":"u2","name":"Minh","photoUrl":"/api/users/u2/photo"}],"translations":{"status":"ready","en":{"name":"Cafe circle","description":"Meet to draw"},"vi":{"name":"Nhóm cà phê","description":"Gặp nhau để vẽ"}}}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r0/join" -> respond(
+                        """{"id":"r0","name":"Cafe circle","joined":true,"memberCount":3,"members":[]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r1/leave" -> respond(
+                        """{"id":"r1","name":"Room one","joined":false,"memberCount":0,"members":[]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/me/rooms" && req.method == HttpMethod.Get -> respond(
+                        """{"rooms":[{"id":"r4","name":"Owned room","photoUrl":"/media/rooms/owned.jpg"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r4" && req.method == HttpMethod.Delete -> respond(
+                        """{"ok":true}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val storeScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val rooms = RoomsStore(api, storeScope)
+
+        rooms.loadFirst(openedRoomId = "r0")
+        advanceUntilIdle()
+        assertEquals(listOf("r0", "r1", "r2"), rooms.state.value.rooms.map { it.id })
+        assertEquals("https://saigon.town/media/rooms/cafe.jpg", rooms.state.value.rooms.first().photoUrl)
+        assertEquals("https://saigon.town/api/users/u2/photo", rooms.state.value.rooms.first().members.first().photoUrl)
+        assertEquals("Nhóm cà phê", RoomsStore.localizedName(rooms.state.value.rooms.first(), Language.VI))
+        assertEquals("Meet to draw", RoomsStore.localizedDescription(rooms.state.value.rooms.first(), Language.EN))
+
+        rooms.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("r0", "r1", "r2", "r3"), rooms.state.value.rooms.map { it.id })
+        assertTrue(rooms.toggleMembership("r0", currentlyJoined = false)?.joined == true)
+        assertEquals("r0", rooms.state.value.rooms.first().id)
+        assertEquals(3L, rooms.state.value.rooms.first().memberCount)
+        assertFalse(rooms.toggleMembership("r1", currentlyJoined = true)?.joined == true)
+        assertEquals(listOf("r0", "r1", "r2", "r3"), rooms.state.value.rooms.map { it.id })
+
+        rooms.loadMine()
+        advanceUntilIdle()
+        assertEquals(listOf("r4"), rooms.state.value.myRooms.map { it.id })
+        assertEquals("https://saigon.town/media/rooms/owned.jpg", rooms.state.value.myRooms.single().photoUrl)
+        assertTrue(rooms.deleteMyRoom("r4"))
+        assertTrue(rooms.state.value.myRooms.isEmpty())
+    }
 }

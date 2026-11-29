@@ -23,6 +23,7 @@ class RoutePathsTest {
             AppRoute.MyMusic,
             AppRoute.MyProducts,
             AppRoute.MyActivities,
+            AppRoute.MyRooms,
             AppRoute.MyOrders,
             AppRoute.FeatureSuggestions,
             AppRoute.Stats,
@@ -30,6 +31,7 @@ class RoutePathsTest {
             AppRoute.Discover,
             AppRoute.Shop,
             AppRoute.Wants,
+            AppRoute.Rooms,
             AppRoute.Messages,
             AppRoute.Chat("c1"),
             AppRoute.Post("p1"),
@@ -38,6 +40,7 @@ class RoutePathsTest {
             AppRoute.Product("pr1"),
             AppRoute.Activity("a1"),
             AppRoute.Want("w1"),
+            AppRoute.Room("r1"),
             AppRoute.Location("loc1"),
         )
         routes.forEach { route ->
@@ -50,12 +53,15 @@ class RoutePathsTest {
         assertTrue(RoutePaths.requiresAuth(AppRoute.Messages))
         assertTrue(RoutePaths.requiresAuth(AppRoute.Chat("c1")))
         assertTrue(RoutePaths.requiresAuth(AppRoute.Admin))
+        assertTrue(RoutePaths.requiresAuth(AppRoute.MyRooms))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Home))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Privacy))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Csae))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Discover))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Shop))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Wants))
+        assertFalse(RoutePaths.requiresAuth(AppRoute.Rooms))
+        assertFalse(RoutePaths.requiresAuth(AppRoute.Room("r1")))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Post("p1")))
         assertFalse(RoutePaths.requiresAuth(AppRoute.Want("w1")))
     }

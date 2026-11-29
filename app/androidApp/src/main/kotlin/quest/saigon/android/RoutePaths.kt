@@ -17,6 +17,7 @@ object RoutePaths {
         AppRoute.MyMusic -> "/profile/music"
         AppRoute.MyProducts -> "/profile/products"
         AppRoute.MyActivities -> "/profile/activities"
+        AppRoute.MyRooms -> "/profile/rooms"
         AppRoute.MyOrders -> "/profile/orders"
         AppRoute.FeatureSuggestions -> "/profile/features"
         AppRoute.Stats -> "/stats"
@@ -24,6 +25,7 @@ object RoutePaths {
         AppRoute.Discover -> "/discover"
         AppRoute.Shop -> "/shop"
         AppRoute.Wants -> "/wants"
+        AppRoute.Rooms -> "/rooms"
         AppRoute.Messages -> "/messages"
         is AppRoute.Chat -> "/messages/${route.id}"
         is AppRoute.Post -> "/p/${route.id}"
@@ -32,6 +34,7 @@ object RoutePaths {
         is AppRoute.Product -> "/product/${route.id}"
         is AppRoute.Activity -> "/activity/${route.id}"
         is AppRoute.Want -> "/want/${route.id}"
+        is AppRoute.Room -> "/rooms/${route.id}"
         is AppRoute.Location -> "/l/${route.id}"
         is AppRoute.NotFound -> route.path
     }
@@ -44,6 +47,7 @@ object RoutePaths {
         AppRoute.MyMusic,
         AppRoute.MyProducts,
         AppRoute.MyActivities,
+        AppRoute.MyRooms,
         AppRoute.MyOrders,
         AppRoute.FeatureSuggestions,
         AppRoute.Admin,

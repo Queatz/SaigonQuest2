@@ -2,6 +2,7 @@ package quest.saigon.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -97,7 +98,14 @@ fun UpdatesSection(
                 if (loading) {
                     item { Text(Copy.text(language, "loading"), color = tokens.muted) }
                 } else if (updates.isEmpty()) {
-                    item { Text(error ?: Copy.text(language, "noUpdates"), color = tokens.muted) }
+                    item {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillParentMaxSize(),
+                        ) {
+                            Text(error ?: Copy.text(language, "noUpdates"), color = tokens.muted)
+                        }
+                    }
                 } else {
                     items(updates, key = { it.id }) { update ->
                         UpdateBubble(update, currentUserId == update.userId)

@@ -609,6 +609,39 @@ class TownApiClient(
     suspend fun getUserWants(userId: String): ApiResult<WantsResponse> =
         get("/api/users/$userId/wants", WantsResponse.serializer()).map(::normalizeWantsUrls)
 
+    suspend fun getMyRooms(): ApiResult<RoomsPageDto> =
+        get("/api/me/rooms", RoomsPageDto.serializer()).map(::normalizeRoomsUrls)
+
+    suspend fun getRooms(cursor: String? = null, limit: Int = 10): ApiResult<RoomsPageDto> =
+        get(
+            buildQuery("/api/rooms", mapOf("cursor" to cursor, "limit" to limit.toString())),
+            RoomsPageDto.serializer(),
+        ).map(::normalizeRoomsUrls)
+
+    suspend fun createRoom(name: String, description: String): ApiResult<RoomDto> =
+        postJson(
+            "/api/rooms",
+            RoomDto.serializer(),
+            CreateRoomRequest(name, description),
+            CreateRoomRequest.serializer(),
+        ).map(::normalizeRoomUrls)
+
+    suspend fun getRoom(id: String): ApiResult<RoomDto> =
+        get("/api/rooms/$id", RoomDto.serializer()).map(::normalizeRoomUrls)
+
+    suspend fun deleteRoom(id: String): ApiResult<OkResponse> =
+        delete("/api/rooms/$id", OkResponse.serializer())
+
+    suspend fun joinRoom(id: String): ApiResult<RoomDto> =
+        postJson("/api/rooms/$id/join", RoomDto.serializer(), Unit, EmptySerializer).map(::normalizeRoomUrls)
+
+    suspend fun leaveRoom(id: String): ApiResult<RoomDto> =
+        postJson("/api/rooms/$id/leave", RoomDto.serializer(), Unit, EmptySerializer).map(::normalizeRoomUrls)
+
+    suspend fun startRoomChat(id: String, userIds: List<String>): ApiResult<ChatDto> =
+        postJson("/api/rooms/$id/chat", ChatDto.serializer(), RoomStartChatRequest(userIds), RoomStartChatRequest.serializer())
+            .map(::normalizeChatUrls)
+
     // --- Shop & Products ---
 
     suspend fun searchProducts(query: String = "", cursor: String? = null, limit: Int = 50): ApiResult<ProductsPageDto> =
@@ -1024,6 +1057,15 @@ class TownApiClient(
 
     private fun normalizeWantsUrls(response: WantsResponse): WantsResponse = response.copy(
         wants = response.wants.map(::normalizeWantUrls),
+    )
+
+    private fun normalizeRoomUrls(room: RoomDto): RoomDto = room.copy(
+        photoUrl = room.photoUrl?.let(::resolveUrl),
+        members = room.members.map { member -> member.copy(photoUrl = member.photoUrl?.let(::resolveUrl)) },
+    )
+
+    private fun normalizeRoomsUrls(response: RoomsPageDto): RoomsPageDto = response.copy(
+        rooms = response.rooms.map(::normalizeRoomUrls),
     )
 
     private fun normalizeProductUrls(product: ProductDto): ProductDto = product.copy(

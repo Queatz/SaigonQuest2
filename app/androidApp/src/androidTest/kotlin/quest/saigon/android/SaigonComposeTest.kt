@@ -39,6 +39,7 @@ class SaigonComposeTest {
                 "/api/checkins" -> respond("""{"checkIns":[]}""", HttpStatusCode.OK, jsonHeaders)
                 "/api/communities" -> respond("""{"communities":[]}""", HttpStatusCode.OK, jsonHeaders)
                 "/api/activities" -> respond("""{"activities":[]}""", HttpStatusCode.OK, jsonHeaders)
+                "/api/rooms" -> respond("""{"rooms":[],"nextCursor":null}""", HttpStatusCode.OK, jsonHeaders)
                 "/api/products/search" -> respond("""{"products":[{"id":"pr1","name":"Ca phe sua da","price":35000,"photoUrls":[]}],"count":1}""", HttpStatusCode.OK, jsonHeaders)
                 "/api/chats" -> respond("""{"chats":[{"id":"c1","type":"direct","name":"Minh","lastMessageText":"Hello","unreadCount":1}],"unreadCount":1}""", HttpStatusCode.OK, jsonHeaders)
                 "/api/stats" -> respond("""{"timezone":"UTC+7","totalUsers":12,"totalPosts":34,"days":[]}""", HttpStatusCode.OK, jsonHeaders)

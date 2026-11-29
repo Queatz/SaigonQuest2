@@ -26,6 +26,8 @@ class InMemoryTownRepository : TownRepository {
     private val memberships = ConcurrentHashMap<String, Membership>()
     private val wants = ConcurrentHashMap<String, WantRecord>()
     private val wantMemberships = ConcurrentHashMap<String, WantMember>()
+    private val rooms = ConcurrentHashMap<String, RoomRecord>()
+    private val roomMemberships = ConcurrentHashMap<String, RoomMember>()
     private val attendances = ConcurrentHashMap<String, Attendance>()
     private val pollVotes = ConcurrentHashMap<String, PollVote>()
     private val questionAnswers = ConcurrentHashMap<String, QuestionAnswerRecord>()
@@ -897,6 +899,101 @@ class InMemoryTownRepository : TownRepository {
 
     override fun isWantMember(wantId: String, userId: String): Boolean =
         wantMemberships.containsKey(wantMembershipKey(wantId, userId))
+
+    override fun insertRoom(room: RoomRecord): RoomRecord = synchronized(this) {
+        val stored = if (room.id.isBlank()) room.copy(id = newId()) else room
+        rooms[stored.id] = stored
+        stored
+    }
+
+    override fun findRoom(id: String): RoomRecord? = rooms[id]
+
+    override fun updateRoom(room: RoomRecord): RoomRecord? = synchronized(this) {
+        val existing = rooms[room.id] ?: return@synchronized null
+        val updated = existing.copy(translations = room.translations)
+        rooms[room.id] = updated
+        updated
+    }
+
+    override fun roomsPage(cursor: String?, limit: Int): RoomPage = synchronized(this) {
+        val pageSize = limit.coerceAtLeast(1)
+        val parsed = Cursors.parse(cursor)
+        val rows = rooms.values
+            .filter { room ->
+                parsed == null || room.createdAt < parsed.first ||
+                    (room.createdAt == parsed.first && room.id < parsed.second)
+            }
+            .sortedWith(compareByDescending<RoomRecord> { it.createdAt }.thenByDescending { it.id })
+            .take(pageSize + 1)
+        val page = rows.take(pageSize)
+        val nextCursor = if (rows.size > pageSize) {
+            page.lastOrNull()?.let { Cursors.encode(it.createdAt, it.id) }
+        } else {
+            null
+        }
+        RoomPage(page, nextCursor)
+    }
+
+    override fun roomsCreatedBy(userId: String): List<RoomRecord> = synchronized(this) {
+        rooms.values.filter { it.createdBy == userId }
+            .sortedWith(compareByDescending<RoomRecord> { it.createdAt }.thenByDescending { it.id })
+    }
+
+    override fun deleteRoom(id: String): RoomRecord? = synchronized(this) {
+        val removed = rooms.remove(id) ?: return@synchronized null
+        roomMemberships.entries.removeIf { it.value.roomId == id }
+        removed
+    }
+
+    override fun roomsWithoutPhoto(): List<RoomRecord> = synchronized(this) {
+        rooms.values.filter { it.photoPath.isNullOrBlank() && !it.photoBlocked }.sortedBy { it.createdAt }
+    }
+
+    override fun updateRoomPhoto(roomId: String, photoPath: String?, photoBlocked: Boolean): RoomRecord? = synchronized(this) {
+        val existing = rooms[roomId] ?: return@synchronized null
+        val updated = existing.copy(photoPath = photoPath, photoBlocked = photoBlocked)
+        rooms[roomId] = updated
+        updated
+    }
+
+    override fun roomMembers(roomId: String): List<String> =
+        roomMemberships.values.filter { it.roomId == roomId }.map { it.userId }
+
+    override fun roomPeople(roomId: String, limit: Int): List<RoomMemberView> =
+        roomMemberships.values
+            .filter { it.roomId == roomId }
+            .sortedWith(compareByDescending<RoomMember> { it.joinedAt }.thenByDescending { it.userId })
+            .take(limit.coerceAtLeast(0))
+            .mapNotNull { membership ->
+                val user = users[membership.userId] ?: return@mapNotNull null
+                RoomMemberView(
+                    id = user.id,
+                    name = user.name,
+                    profilePhotoPath = user.profilePhotoPath,
+                    location = user.location,
+                    intro = user.intro,
+                    joinedAt = membership.joinedAt,
+                )
+            }
+
+    override fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean = synchronized(this) {
+        val room = rooms[roomId] ?: return@synchronized false
+        val key = roomMembershipKey(roomId, userId)
+        if (roomMemberships.containsKey(key)) return@synchronized false
+        roomMemberships[key] = RoomMember(roomId, userId, joinedAt)
+        rooms[roomId] = room.copy(memberCount = room.memberCount + 1)
+        true
+    }
+
+    override fun leaveRoom(roomId: String, userId: String): Boolean = synchronized(this) {
+        val room = rooms[roomId] ?: return@synchronized false
+        if (roomMemberships.remove(roomMembershipKey(roomId, userId)) == null) return@synchronized false
+        rooms[roomId] = room.copy(memberCount = (room.memberCount - 1).coerceAtLeast(0))
+        true
+    }
+
+    override fun isRoomMember(roomId: String, userId: String): Boolean =
+        roomMemberships.containsKey(roomMembershipKey(roomId, userId))
 
     override fun members(communityId: String, cursor: String?, limit: Int): CommunityMemberPage {
         val parsed = Cursors.parse(cursor)

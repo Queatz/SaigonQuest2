@@ -98,9 +98,11 @@ import quest.saigon.shared.model.MusicDto
 import quest.saigon.shared.model.OwnedPostDto
 import quest.saigon.shared.model.PlaceSuggestionDto
 import quest.saigon.shared.model.ProductDto
+import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.UpdateMeRequest
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.store.WantsStore
+import quest.saigon.shared.store.RoomsStore
 
 @Composable
 fun ProfileScreen(
@@ -427,6 +429,7 @@ fun ProfileScreen(
                 add(Copy.text(lang, "yourLessons") to AppRoute.MyProducts)
                 add(ordersLabel to AppRoute.MyOrders)
                 add(Copy.text(lang, "myActivities") to AppRoute.MyActivities)
+                add(Copy.text(lang, "myRooms") to AppRoute.MyRooms)
                 add(Copy.text(lang, "suggestFeature") to AppRoute.FeatureSuggestions)
                 add(Copy.text(lang, "stats") to AppRoute.Stats)
                 if (me?.admin == true) add(Copy.text(lang, "admin") to AppRoute.Admin)
@@ -1487,6 +1490,104 @@ fun MyProductsScreen(
                 }
             },
             onDismiss = { pendingDeleteProduct = null },
+        )
+    }
+}
+
+@Composable
+fun MyRoomsScreen(
+    shared: TownSharedClient,
+    onNavigate: (AppRoute) -> Unit,
+    onBack: () -> Unit,
+) {
+    val sessionState by shared.session.state.collectAsState()
+    val state by shared.rooms.state.collectAsState()
+    val lang = sessionState.language
+    val tokens = LocalSaigonTokens.current
+    val scope = rememberCoroutineScope()
+    var pendingDelete by remember { mutableStateOf<RoomDto?>(null) }
+
+    LaunchedEffect(Unit) { shared.rooms.loadMine() }
+
+    SaigonPageShell(
+        title = Copy.text(lang, "myRooms"),
+        onBack = onBack,
+    ) {
+        if (state.isLoadingMine && state.myRooms.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                SaigonSpinner()
+            }
+        } else if (state.myRooms.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(Copy.text(lang, "noMyRooms"), color = tokens.muted)
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+            ) {
+                items(state.myRooms, key = { it.id }) { room ->
+                    SaigonCard(
+                        onClick = { onNavigate(AppRoute.Room(room.id)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(SaigonBrushes.primaryGradient),
+                            ) {
+                                room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
+                                    AsyncImage(
+                                        model = photoUrl,
+                                        contentDescription = RoomsStore.localizedName(room, lang),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = RoomsStore.localizedName(room, lang),
+                                    color = tokens.text,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = RoomsStore.localizedDescription(room, lang).ifBlank { "${room.memberCount} ${Copy.text(lang, "roomPeople")}" },
+                                    color = tokens.muted,
+                                    fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            SaigonIconButton(onClick = { pendingDelete = room }, overlay = false) {
+                                Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { room ->
+        SaigonConfirmDialog(
+            title = Copy.text(lang, "deleteRoomAsk"),
+            hint = Copy.text(lang, "deleteRoomHint"),
+            confirmLabel = Copy.text(lang, "delete"),
+            cancelLabel = Copy.text(lang, "cancel"),
+            loading = room.id in state.deletingRoomIds,
+            onConfirm = {
+                scope.launch {
+                    if (shared.rooms.deleteMyRoom(room.id)) pendingDelete = null
+                }
+            },
+            onDismiss = { pendingDelete = null },
         )
     }
 }

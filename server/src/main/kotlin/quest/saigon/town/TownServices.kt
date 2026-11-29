@@ -12,6 +12,7 @@ import quest.saigon.ai.QuickReplyPipeline
 import quest.saigon.ai.QwenClient
 import quest.saigon.ai.TranslationPrompts
 import quest.saigon.ai.WantPipeline
+import quest.saigon.ai.WantPhotoRenderer
 import quest.saigon.auth.RateLimiter
 import quest.saigon.auth.SessionTokens
 import quest.saigon.maps.GooglePlaces
@@ -49,6 +50,7 @@ class TownServices(
     val wants: WantService = WantService(repo, hub, clock, pusher, chats, uploads, translations = translations),
     val products: ProductService = ProductService(repo, uploads, hub, clock, pusher, chats),
     val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads),
+    val rooms: RoomService = RoomService(repo, chats, uploads, translations = translations, clock = clock, hub = hub, pusher = pusher),
 ) {
     val comments: CommentService = CommentService(repo, hub, clock, pusher)
     val updates: UpdateService = UpdateService(repo, hub, clock, pusher)
@@ -101,6 +103,18 @@ class TownServices(
                 configured = config.qwenConfigured,
                 translations = translations,
             ).also { it.start() }
+            val roomPhotoRenderer = WantPipeline(qwen)
+            val rooms = RoomService(
+                repo = repo,
+                chats = chats,
+                uploads = uploads,
+                renderer = WantPhotoRenderer(roomPhotoRenderer::renderAtmospheric),
+                configured = config.qwenConfigured,
+                translations = translations,
+                clock = clock,
+                hub = hub,
+                pusher = pusher,
+            ).also { it.start() }
             return TownServices(
                 repo = repo,
                 uploads = uploads,
@@ -123,6 +137,7 @@ class TownServices(
                 chats = chats,
                 wants = wants,
                 translations = translations,
+                rooms = rooms,
             )
         }
     }

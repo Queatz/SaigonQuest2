@@ -117,6 +117,55 @@ data class WantStartChatRequest(
 )
 
 @Serializable
+data class RoomMemberDto(
+    val id: String,
+    val name: String = "",
+    val photoUrl: String? = null,
+    val location: String = "",
+    val intro: String = "",
+    val joinedAt: Long = 0L,
+)
+
+@Serializable
+data class RoomTranslationsDto(
+    val status: String = "",
+    val en: Map<String, String> = emptyMap(),
+    val vi: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class RoomDto(
+    val id: String,
+    val name: String = "",
+    val description: String = "",
+    val createdBy: String = "",
+    val createdAt: Long = 0L,
+    val photoUrl: String? = null,
+    val photoBlocked: Boolean = false,
+    val memberCount: Long = 0L,
+    val joined: Boolean = false,
+    val members: List<RoomMemberDto> = emptyList(),
+    val translations: RoomTranslationsDto? = null,
+)
+
+@Serializable
+data class RoomsPageDto(
+    val rooms: List<RoomDto> = emptyList(),
+    val nextCursor: String? = null,
+)
+
+@Serializable
+data class CreateRoomRequest(
+    val name: String,
+    val description: String = "",
+)
+
+@Serializable
+data class RoomStartChatRequest(
+    val userIds: List<String>,
+)
+
+@Serializable
 data class CreateCommunityRequest(
     val name: String,
     val emoji: String = "",

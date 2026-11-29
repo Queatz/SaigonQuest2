@@ -1,0 +1,255 @@
+package quest.saigon.android.ui.rooms
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import quest.saigon.Copy
+import quest.saigon.Language
+import quest.saigon.android.theme.LocalSaigonTokens
+import quest.saigon.android.theme.SaigonBrushes
+import quest.saigon.android.ui.components.SaigonDialog
+import quest.saigon.android.ui.components.SaigonPrimaryButton
+import quest.saigon.android.ui.components.SaigonTextButton
+import quest.saigon.android.ui.components.SaigonTextField
+import quest.saigon.shared.TownSharedClient
+import quest.saigon.shared.model.RoomDto
+import quest.saigon.shared.store.RoomsStore
+
+@Composable
+fun RoomCardsRow(
+    rooms: List<RoomDto>,
+    language: Language,
+    onCreateRoom: () -> Unit,
+    onRoomClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        ) {
+            CreateRoomCard(language = language, onClick = onCreateRoom)
+            rooms.forEach { room ->
+                RoomCard(room = room, language = language, onClick = { onRoomClick(room.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .width(136.dp)
+            .aspectRatio(3f / 4f)
+            .clip(shape)
+            .background(tokens.surface.copy(alpha = 0.6f), shape)
+            .border(1.5.dp, tokens.line, shape)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(tokens.accent.copy(alpha = 0.12f)),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = Copy.text(language, "createRoom"),
+            color = tokens.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(20.dp)
+    val title = RoomsStore.localizedName(room, language)
+    Box(
+        modifier = Modifier
+            .width(136.dp)
+            .aspectRatio(3f / 4f)
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .background(SaigonBrushes.primaryGradient)
+            .clickable(onClick = onClick),
+    ) {
+        room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.12f), Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                    ),
+                ),
+        )
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 19.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 2f), 5f)),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 10.dp),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy((-8).dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 11.dp, end = 8.dp, bottom = 10.dp),
+        ) {
+            room.members.take(5).forEach { member ->
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .shadow(2.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(tokens.surface)
+                        .border(1.5.dp, Color.White, CircleShape),
+                ) {
+                    if (!member.photoUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = member.photoUrl,
+                            contentDescription = member.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        )
+                    } else {
+                        Text(
+                            text = member.name.firstOrNull()?.uppercase() ?: "•",
+                            color = tokens.text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CreateRoomDialog(
+    shared: TownSharedClient,
+    language: Language,
+    onDismiss: () -> Unit,
+    onCreated: (RoomDto) -> Unit,
+) {
+    val state by shared.rooms.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var description by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val tokens = LocalSaigonTokens.current
+
+    SaigonDialog(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = Copy.text(language, "createRoomTitle"),
+                color = tokens.text,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(Copy.text(language, "createRoomPrompt"), color = tokens.muted, fontSize = 14.sp)
+            SaigonTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = Copy.text(language, "roomName"),
+                placeholder = Copy.text(language, "roomNameHint"),
+                singleLine = true,
+            )
+            SaigonTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = Copy.text(language, "roomDescription"),
+                placeholder = Copy.text(language, "roomDescriptionHint"),
+                singleLine = false,
+                minLines = 3,
+                maxLines = 5,
+            )
+            state.error?.let { Text(it, color = tokens.danger, fontSize = 13.sp) }
+            SaigonPrimaryButton(
+                text = Copy.text(language, "createRoom"),
+                enabled = name.isNotBlank() && !state.isCreating,
+                loading = state.isCreating,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    scope.launch {
+                        shared.rooms.createRoom(name, description)?.let(onCreated)
+                    }
+                },
+            )
+            SaigonTextButton(text = Copy.text(language, "cancel"), onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}

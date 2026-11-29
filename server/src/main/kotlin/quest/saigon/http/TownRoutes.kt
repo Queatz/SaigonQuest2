@@ -1900,6 +1900,81 @@ fun Route.townApi(services: TownServices) {
         )
     }
 
+    get("/rooms") {
+        val viewer = call.user(services)
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, Limits.ROOM_PAGE_SIZE)
+            ?: Limits.ROOM_PAGE_SIZE
+        val (items, next) = services.rooms.list(viewer?.id, call.request.queryParameters["cursor"], limit)
+        call.respondJson(mapOf("rooms" to items.map(::roomPayload), "nextCursor" to next))
+    }
+
+    get("/me/rooms") {
+        val user = call.user(services) ?: return@get call.fail("unauthorized")
+        call.respondJson(mapOf("rooms" to services.rooms.mine(user.id).map(::roomPayload), "nextCursor" to null))
+    }
+
+    post("/rooms") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val room = try {
+            services.rooms.create(user, Jsons.text(body, "name"), Jsons.text(body, "description"))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room), HttpStatusCode.Created)
+    }
+
+    get("/rooms/{id}") {
+        val viewer = call.user(services)
+        val room = try {
+            services.rooms.get(call.parameters["id"].orEmpty(), viewer?.id)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
+    post("/rooms/{id}/join") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val room = try {
+            services.rooms.join(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
+    post("/rooms/{id}/leave") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val room = try {
+            services.rooms.leave(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
+    post("/rooms/{id}/chat") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val chat = try {
+            services.rooms.startChat(user, call.parameters["id"].orEmpty(), parseUserIds(body))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(ChatService.chatPayload(chat), HttpStatusCode.Created)
+    }
+
+    delete("/rooms/{id}") {
+        val user = call.user(services) ?: return@delete call.fail("unauthorized")
+        try {
+            services.rooms.delete(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
     get("/wants") {
         val viewer = call.user(services)
         call.respondJson(mapOf("wants" to services.wants.listAll(viewer?.id).map(::wantPayload)))
@@ -2871,6 +2946,39 @@ private fun wantPayload(view: WantView): Map<String, Any?> {
         },
     )
     val translations = view.want.translations ?: return payload
+    return payload + (
+        "translations" to mapOf(
+            "status" to translations.status,
+            "en" to translations.locales["en"].orEmpty(),
+            "vi" to translations.locales["vi"].orEmpty(),
+        )
+    )
+}
+
+private fun roomPayload(view: quest.saigon.town.RoomView): Map<String, Any?> {
+    val room = view.room
+    val payload = mapOf(
+        "id" to room.id,
+        "name" to room.name,
+        "description" to room.description,
+        "createdBy" to room.createdBy,
+        "createdAt" to room.createdAt,
+        "photoUrl" to room.photoPath?.takeIf { it.isNotBlank() }?.let { "/media/$it" },
+        "photoBlocked" to room.photoBlocked,
+        "memberCount" to room.memberCount,
+        "joined" to view.joined,
+        "members" to view.members.map { member ->
+            mapOf(
+                "id" to member.id,
+                "name" to member.name,
+                "photoUrl" to member.profilePhotoPath?.let { "/api/users/${member.id}/photo" },
+                "location" to member.location,
+                "intro" to member.intro,
+                "joinedAt" to member.joinedAt,
+            )
+        },
+    )
+    val translations = room.translations ?: return payload
     return payload + (
         "translations" to mapOf(
             "status" to translations.status,

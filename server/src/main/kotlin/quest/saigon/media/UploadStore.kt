@@ -13,6 +13,7 @@ class UploadStore(val root: File) {
         File(root, "products").mkdirs()
         File(root, "photos").mkdirs()
         File(root, "wants").mkdirs()
+        File(root, "rooms").mkdirs()
     }
 
     fun writePost(jpeg: ByteArray): String = write("posts", "jpg", jpeg)
@@ -31,6 +32,8 @@ class UploadStore(val root: File) {
 
     fun writeWant(jpeg: ByteArray): String = write("wants", "jpg", jpeg)
 
+    fun writeRoom(jpeg: ByteArray): String = write("rooms", "jpg", jpeg)
+
     fun read(relative: String): ByteArray {
         val file = resolve(relative) ?: throw IllegalArgumentException("not_found")
         return file.readBytes()
@@ -41,7 +44,7 @@ class UploadStore(val root: File) {
     }
 
     fun publicFile(kind: String, name: String): File? {
-        if (kind != "posts" && kind != "avatars" && kind != "music" && kind != "products" && kind != "photos" && kind != "wants") return null
+        if (kind != "posts" && kind != "avatars" && kind != "music" && kind != "products" && kind != "photos" && kind != "wants" && kind != "rooms") return null
         if (!safeName(name)) return null
         return resolve("$kind/$name")
     }

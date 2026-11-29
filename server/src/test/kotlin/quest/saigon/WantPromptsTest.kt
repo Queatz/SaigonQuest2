@@ -26,6 +26,7 @@ class WantPromptsTest {
         assertTrue(WantPrompts.isLocallySafe("Đi uống cà phê sữa đá"))
         assertTrue(WantPrompts.isLocallySafe("Learn pottery on Sunday"))
         assertTrue(WantPrompts.isLocallySafe("Kill time at a cozy bookstore"))
+        assertTrue(WantPrompts.isLocallySafe("Dog park"))
 
         assertFalse(WantPrompts.isLocallySafe("   "))
         assertFalse(WantPrompts.isLocallySafe("nude photoshoot on the beach"))
@@ -119,6 +120,24 @@ class WantPromptsTest {
             assertTrue(imagePrompts.single().contains("Hand-drawn"))
             assertTrue(imagePrompts.single().contains("A cyclist riding past green tamarind trees"))
             assertFalse(imagePrompts.single().contains("Cycle around District 3"))
+
+            // Room images should read as atmospheric establishing views, not activity hero scenes.
+            screenDecision = """{"safe":true,"scene":"A broad green dog park with shady trees, open paths, and distant small dogs"}"""
+            val roomRendered = pipeline.renderAtmospheric("Dog park")
+            assertTrue(roomRendered.isNotEmpty())
+            assertEquals(3, chatRequests.size)
+            assertEquals(2, imagePrompts.size)
+            assertTrue(chatRequests.last().contains("wide establishing view"))
+            assertTrue(chatRequests.last().contains("prominent animals"))
+            assertTrue(chatRequests.last().contains("Room: Dog park"))
+            assertTrue(imagePrompts.last().contains("Wide-angle establishing shot"))
+            assertTrue(imagePrompts.last().contains("atmospheric environmental background"))
+            assertTrue(imagePrompts.last().contains("no main subject"))
+            assertTrue(imagePrompts.last().contains("distant small dogs"))
+            assertTrue(imagePrompts.last().contains("giant animal"))
+            assertTrue(imagePrompts.last().contains("dog filling the frame"))
+            assertFalse(imagePrompts.last().contains("depicting the friendly activity"))
+            assertFalse(imagePrompts.first().contains("wide-angle establishing shot"))
         } finally {
             server.stop(0)
         }

@@ -11,6 +11,7 @@ sealed class AppRoute {
     data object MyMusic : AppRoute()
     data object MyProducts : AppRoute()
     data object MyActivities : AppRoute()
+    data object MyRooms : AppRoute()
     data object MyOrders : AppRoute()
     data object FeatureSuggestions : AppRoute()
     data object Stats : AppRoute()
@@ -18,6 +19,7 @@ sealed class AppRoute {
     data object Discover : AppRoute()
     data object Shop : AppRoute()
     data object Wants : AppRoute()
+    data object Rooms : AppRoute()
     data object Messages : AppRoute()
     data class Chat(val id: String) : AppRoute()
     data class Post(val id: String) : AppRoute()
@@ -26,6 +28,7 @@ sealed class AppRoute {
     data class Product(val id: String) : AppRoute()
     data class Activity(val id: String) : AppRoute()
     data class Want(val id: String) : AppRoute()
+    data class Room(val id: String) : AppRoute()
     data class Location(val id: String) : AppRoute()
     data class NotFound(val path: String) : AppRoute()
 }
@@ -41,6 +44,7 @@ fun matchAppRoute(path: String): AppRoute {
     val product = PRODUCT_PATH.matchEntire(normalized)
     val activity = ACTIVITY_PATH.matchEntire(normalized)
     val want = WANT_PATH.matchEntire(normalized)
+    val room = ROOM_PATH.matchEntire(normalized)
     val location = LOCATION_PATH.matchEntire(normalized)
     return when {
         normalized == "/" || normalized.isEmpty() -> AppRoute.Home
@@ -53,6 +57,7 @@ fun matchAppRoute(path: String): AppRoute {
         normalized == "/profile/music" -> AppRoute.MyMusic
         normalized == "/profile/products" -> AppRoute.MyProducts
         normalized == "/profile/activities" -> AppRoute.MyActivities
+        normalized == "/profile/rooms" -> AppRoute.MyRooms
         normalized == "/profile/orders" -> AppRoute.MyOrders
         normalized == "/profile/features" -> AppRoute.FeatureSuggestions
         normalized == "/stats" -> AppRoute.Stats
@@ -60,6 +65,7 @@ fun matchAppRoute(path: String): AppRoute {
         normalized == "/discover" -> AppRoute.Discover
         normalized == "/shop" -> AppRoute.Shop
         normalized == "/wants" -> AppRoute.Wants
+        normalized == "/rooms" -> AppRoute.Rooms
         normalized == "/messages" -> AppRoute.Messages
         post != null -> AppRoute.Post(post.groupValues[1])
         community != null -> AppRoute.Community(community.groupValues[1])
@@ -68,6 +74,7 @@ fun matchAppRoute(path: String): AppRoute {
         product != null -> AppRoute.Product(product.groupValues[1])
         activity != null -> AppRoute.Activity(activity.groupValues[1])
         want != null -> AppRoute.Want(want.groupValues[1])
+        room != null -> AppRoute.Room(room.groupValues[1])
         location != null -> AppRoute.Location(location.groupValues[1])
         else -> AppRoute.NotFound(path)
     }
@@ -80,4 +87,5 @@ private val USER_PATH = Regex("^/u/([A-Za-z0-9_-]+)$")
 private val PRODUCT_PATH = Regex("^/product/([A-Za-z0-9_-]+)$")
 private val ACTIVITY_PATH = Regex("^/activity/([A-Za-z0-9_-]+)$")
 private val WANT_PATH = Regex("^/want/([A-Za-z0-9_-]+)$")
+private val ROOM_PATH = Regex("^/rooms/([A-Za-z0-9_-]+)$")
 private val LOCATION_PATH = Regex("^/l/([A-Za-z0-9_-]+)$")

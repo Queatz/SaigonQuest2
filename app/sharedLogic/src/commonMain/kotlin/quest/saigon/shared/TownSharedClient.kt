@@ -20,6 +20,7 @@ import quest.saigon.shared.store.MessagesStore
 import quest.saigon.shared.store.NotificationStore
 import quest.saigon.shared.store.PostDetailStore
 import quest.saigon.shared.store.ProfileStore
+import quest.saigon.shared.store.RoomsStore
 import quest.saigon.shared.store.ShopStore
 import quest.saigon.shared.store.StatsStore
 import quest.saigon.shared.store.TownSessionStore
@@ -61,6 +62,7 @@ class TownSharedClient(
     val stats: StatsStore = StatsStore(api, scope)
     val admin: AdminStore = AdminStore(api, scope)
     val wants: WantsStore = WantsStore(api, scope)
+    val rooms: RoomsStore = RoomsStore(api, scope)
 
     suspend fun bootstrap() {
         session.bootstrap()

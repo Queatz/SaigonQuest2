@@ -20,6 +20,7 @@ object NotificationCopy {
     fun path(type: String, postId: String, chatId: String = "", actorId: String = ""): String = when (type) {
         "product_order" -> "/profile/orders"
         "want_joined" -> actorId.takeIf { it.isNotBlank() }?.let { "/u/$it" } ?: "/profile"
+        "room_joined" -> "/rooms/$postId"
         "activity_update" -> "/activity/$postId"
         "want_update" -> "/want/$postId"
         "chat_removed", "chat_deleted" -> "/messages"
@@ -36,6 +37,7 @@ object NotificationCopy {
         "event_friend_joined" -> "notificationEventFriendJoined"
         "event_starting_soon" -> "notificationEventStartingSoon"
         "event_starting_now" -> "notificationEventStartingNow"
+        "room_joined" -> "notificationRoomJoined"
         "poll_voted" -> "notificationPollVoted"
         "question_answered" -> "notificationQuestionAnswered"
         "product_order" -> "notificationProductOrder"

@@ -80,6 +80,8 @@ import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.dashedBorder
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.components.openLocationDestination
+import quest.saigon.android.ui.rooms.CreateRoomDialog
+import quest.saigon.android.ui.rooms.RoomCardsRow
 import quest.saigon.encodeLocationToken
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.CheckInDto
@@ -116,6 +118,7 @@ fun DiscoverScreen(
     val discoverState by shared.discover.state.collectAsState()
     val activityState by shared.activity.state.collectAsState()
     val shopState by shared.shop.state.collectAsState()
+    val roomsState by shared.rooms.state.collectAsState()
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
     val scope = rememberCoroutineScope()
@@ -136,6 +139,7 @@ fun DiscoverScreen(
     var peopleSearchStarted by remember { mutableStateOf(false) }
     var communitySearchStarted by remember { mutableStateOf(false) }
     var showCreateCommunity by remember { mutableStateOf(false) }
+    var showCreateRoom by remember { mutableStateOf(false) }
     var showPlaceSearch by remember { mutableStateOf(false) }
     var showPostSearch by remember { mutableStateOf(false) }
     var showAddPlace by remember { mutableStateOf(false) }
@@ -148,6 +152,7 @@ fun DiscoverScreen(
         shared.discover.loadAll()
         shared.activity.loadActivities()
         shared.shop.loadInitial()
+        shared.rooms.loadFirst()
     }
 
     LaunchedEffect(selectedTab, eventSearchStarted, eventQuery) {
@@ -282,6 +287,17 @@ fun DiscoverScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                RoomCardsRow(
+                    rooms = roomsState.rooms.take(10),
+                    language = lang,
+                    onCreateRoom = {
+                        if (sessionState.me == null) onRequireAuth() else showCreateRoom = true
+                    },
+                    onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
+                )
             }
 
             // Interactive map (.events-map) with search toggle
@@ -883,6 +899,18 @@ fun DiscoverScreen(
             onRequireAuth = onRequireAuth,
             onChanged = { shared.discover.refreshCheckIns() },
             onDismiss = { activeCheckIn = null },
+        )
+    }
+
+    if (showCreateRoom) {
+        CreateRoomDialog(
+            shared = shared,
+            language = lang,
+            onDismiss = { showCreateRoom = false },
+            onCreated = { room ->
+                showCreateRoom = false
+                onNavigate(AppRoute.Room(room.id))
+            },
         )
     }
 }

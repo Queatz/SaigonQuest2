@@ -511,6 +511,7 @@ fun ChatScreen(
                     onOpenProduct = { id -> onNavigate(AppRoute.Product(id)) },
                     onOpenActivity = { id -> onNavigate(AppRoute.Activity(id)) },
                     onOpenWant = { id -> wantSheetId = id },
+                    onOpenRoom = { id -> onNavigate(AppRoute.Room(id)) },
                     onZoomPhoto = { zoomUrl = it },
                     onToggleReaction = { emoji, mine ->
                         scope.launch { shared.messages.toggleReaction(chatId, msg.id, emoji, mine) }
@@ -706,6 +707,7 @@ private fun ChatMessageBubble(
     onOpenProduct: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     onOpenWant: (String) -> Unit,
+    onOpenRoom: (String) -> Unit,
     onZoomPhoto: (String) -> Unit,
     onToggleReaction: (String, Boolean) -> Unit,
     onLongPress: () -> Unit,
@@ -788,6 +790,27 @@ private fun ChatMessageBubble(
                                 Column {
                                     Text(Copy.text(language, "wantAttachment"), color = tokens.muted, fontSize = 12.sp)
                                     Text(att.wantName.orEmpty(), color = tokens.text, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    } else if (att.type == "room" && !att.roomId.isNullOrBlank()) {
+                        Surface(
+                            color = tokens.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, tokens.line),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenRoom(att.roomId!!) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(10.dp),
+                            ) {
+                                Text("🏠", fontSize = 18.sp)
+                                Column {
+                                    Text(Copy.text(language, "roomAttachment"), color = tokens.muted, fontSize = 12.sp)
+                                    Text(att.roomName.orEmpty(), color = tokens.text, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }

@@ -37,6 +37,8 @@ class AppRouteTest {
         assertEquals(AppRoute.MyProducts, matchAppRoute("/profile/products/"))
         assertEquals(AppRoute.MyActivities, matchAppRoute("/profile/activities"))
         assertEquals(AppRoute.MyActivities, matchAppRoute("/profile/activities/"))
+        assertEquals(AppRoute.MyRooms, matchAppRoute("/profile/rooms"))
+        assertEquals(AppRoute.MyRooms, matchAppRoute("/profile/rooms/"))
         assertEquals(AppRoute.MyOrders, matchAppRoute("/profile/orders"))
         assertEquals(AppRoute.MyOrders, matchAppRoute("/profile/orders/"))
         assertEquals(AppRoute.FeatureSuggestions, matchAppRoute("/profile/features"))
@@ -49,10 +51,14 @@ class AppRouteTest {
         assertEquals(AppRoute.Discover, matchAppRoute("/discover/"))
         assertEquals(AppRoute.Wants, matchAppRoute("/wants"))
         assertEquals(AppRoute.Wants, matchAppRoute("/wants/"))
+        assertEquals(AppRoute.Rooms, matchAppRoute("/rooms"))
+        assertEquals(AppRoute.Rooms, matchAppRoute("/rooms/"))
         assertEquals(AppRoute.Messages, matchAppRoute("/messages"))
         assertEquals(AppRoute.Messages, matchAppRoute("/messages/"))
         assertEquals(AppRoute.Chat("abc123"), matchAppRoute("/messages/abc123"))
         assertEquals(AppRoute.Chat("abc123"), matchAppRoute("/messages/abc123/"))
+        assertEquals(AppRoute.Room("abc123"), matchAppRoute("/rooms/abc123"))
+        assertEquals(AppRoute.Room("abc123"), matchAppRoute("/rooms/abc123/"))
     }
 
     @Test

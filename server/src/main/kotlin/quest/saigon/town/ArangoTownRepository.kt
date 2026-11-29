@@ -16,7 +16,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     fun ensureSchema() {
         listOf(
             USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES,
-            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, EVENT_ATTENDANCES,
+            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, ROOMS, ROOM_MEMBERSHIPS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
             CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS, CURRENT_STATUSES,
@@ -42,6 +42,10 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("wantKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("userKey", "joinedAt"), PersistentIndexOptions())
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("wantKey", "joinedAt"), PersistentIndexOptions())
+        db.collection(ROOMS).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
+        db.collection(ROOMS).ensurePersistentIndex(listOf("createdBy", "createdAt"), PersistentIndexOptions())
+        db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "userKey"), PersistentIndexOptions().unique(true))
+        db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "joinedAt"), PersistentIndexOptions())
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "joinedAt"), PersistentIndexOptions())
         db.collection(POLL_VOTES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
@@ -1763,6 +1767,173 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun isWantMember(wantId: String, userId: String): Boolean =
         db.collection(WANT_MEMBERSHIPS).documentExists(wantMembershipKey(wantId, userId))
+
+    override fun insertRoom(room: RoomRecord): RoomRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("name", room.name)
+        doc.addAttribute("description", room.description)
+        doc.addAttribute("createdBy", room.createdBy)
+        doc.addAttribute("createdAt", room.createdAt)
+        doc.addAttribute("memberCount", room.memberCount)
+        doc.addAttribute("photoPath", room.photoPath)
+        doc.addAttribute("photoBlocked", room.photoBlocked)
+        val key = db.collection(ROOMS).insertDocument(doc).key
+        return room.copy(id = key)
+    }
+
+    override fun findRoom(id: String): RoomRecord? =
+        db.collection(ROOMS).getDocument(id, BaseDocument::class.java)?.let(::roomFrom)
+
+    override fun updateRoom(room: RoomRecord): RoomRecord? {
+        if (findRoom(room.id) == null) return null
+        val patch = BaseDocument(room.id)
+        patch.addAttribute("translations", room.translations?.let(::translationBlobMap))
+        db.collection(ROOMS).updateDocument(room.id, patch)
+        return findRoom(room.id)
+    }
+
+    override fun roomsPage(cursor: String?, limit: Int): RoomPage {
+        val parsed = Cursors.parse(cursor)
+        val pageSize = limit.coerceAtLeast(1)
+        val rows = queryList(
+            """
+            FOR r IN $ROOMS
+              FILTER @hasCursor == false OR r.createdAt < @cursorAt OR (r.createdAt == @cursorAt AND r._key < @cursorKey)
+              SORT r.createdAt DESC, r._key DESC
+              LIMIT @limit
+              RETURN r
+            """.trimIndent(),
+            mapOf(
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+                "limit" to (pageSize + 1),
+            ),
+        )
+        val page = rows.take(pageSize)
+        val nextCursor = if (rows.size > pageSize) {
+            page.lastOrNull()?.let { Cursors.encode(long(it, "createdAt"), it.key) }
+        } else {
+            null
+        }
+        return RoomPage(page.map(::roomFrom), nextCursor)
+    }
+
+    override fun roomsCreatedBy(userId: String): List<RoomRecord> = queryList(
+        "FOR r IN $ROOMS FILTER r.createdBy == @userId SORT r.createdAt DESC, r._key DESC RETURN r",
+        mapOf("userId" to userId),
+    ).map(::roomFrom)
+
+    override fun deleteRoom(id: String): RoomRecord? {
+        val existing = findRoom(id) ?: return null
+        exec(
+            "FOR m IN $ROOM_MEMBERSHIPS FILTER m.roomKey == @roomKey REMOVE m IN $ROOM_MEMBERSHIPS RETURN OLD",
+            mapOf("roomKey" to id),
+        )
+        db.collection(ROOMS).deleteDocument(id)
+        return existing
+    }
+
+    override fun roomsWithoutPhoto(): List<RoomRecord> = queryList(
+        """
+        FOR r IN $ROOMS
+          FILTER (r.photoPath == null OR r.photoPath == "") AND r.photoBlocked != true
+          SORT r.createdAt ASC
+          RETURN r
+        """.trimIndent(),
+        emptyMap(),
+    ).map(::roomFrom)
+
+    override fun updateRoomPhoto(roomId: String, photoPath: String?, photoBlocked: Boolean): RoomRecord? {
+        if (findRoom(roomId) == null) return null
+        val patch = BaseDocument(roomId)
+        patch.addAttribute("photoPath", photoPath)
+        patch.addAttribute("photoBlocked", photoBlocked)
+        db.collection(ROOMS).updateDocument(roomId, patch)
+        return findRoom(roomId)
+    }
+
+    override fun roomMembers(roomId: String): List<String> = queryList(
+        "FOR m IN $ROOM_MEMBERSHIPS FILTER m.roomKey == @roomKey RETURN m",
+        mapOf("roomKey" to roomId),
+    ).map { string(it, "userKey") }
+
+    override fun roomPeople(roomId: String, limit: Int): List<RoomMemberView> = queryList(
+        """
+        FOR m IN $ROOM_MEMBERSHIPS
+          FILTER m.roomKey == @roomKey
+          SORT m.joinedAt DESC, m._key DESC
+          LIMIT @limit
+          LET u = DOCUMENT("$USERS", m.userKey)
+          FILTER u != null
+          RETURN {
+            id: u._key,
+            name: u.name,
+            profilePhotoPath: u.profilePhotoPath,
+            location: u.location,
+            intro: u.intro,
+            joinedAt: m.joinedAt
+          }
+        """.trimIndent(),
+        mapOf("roomKey" to roomId, "limit" to limit.coerceAtLeast(0)),
+    ).map { row ->
+        RoomMemberView(
+            id = string(row, "id"),
+            name = string(row, "name"),
+            profilePhotoPath = row.getAttribute("profilePhotoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
+            location = string(row, "location"),
+            intro = string(row, "intro"),
+            joinedAt = long(row, "joinedAt"),
+        )
+    }
+
+    override fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean {
+        if (findRoom(roomId) == null) return false
+        val key = roomMembershipKey(roomId, userId)
+        val collection = db.collection(ROOM_MEMBERSHIPS)
+        if (collection.documentExists(key)) return false
+        val doc = BaseDocument(key)
+        doc.addAttribute("roomKey", roomId)
+        doc.addAttribute("userKey", userId)
+        doc.addAttribute("joinedAt", joinedAt)
+        try {
+            collection.insertDocument(doc)
+        } catch (error: ArangoDBException) {
+            if (error.errorNum == 1210) return false
+            throw error
+        }
+        exec(
+            """
+            FOR r IN $ROOMS
+              FILTER r._key == @id
+              UPDATE r WITH { memberCount: (r.memberCount == null ? 0 : r.memberCount) + 1 } IN $ROOMS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("id" to roomId),
+        )
+        return true
+    }
+
+    override fun leaveRoom(roomId: String, userId: String): Boolean {
+        if (findRoom(roomId) == null) return false
+        val key = roomMembershipKey(roomId, userId)
+        val collection = db.collection(ROOM_MEMBERSHIPS)
+        if (!collection.documentExists(key)) return false
+        collection.deleteDocument(key)
+        exec(
+            """
+            FOR r IN $ROOMS
+              FILTER r._key == @id
+              UPDATE r WITH { memberCount: MAX([(r.memberCount == null ? 0 : r.memberCount) - 1, 0]) } IN $ROOMS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("id" to roomId),
+        )
+        return true
+    }
+
+    override fun isRoomMember(roomId: String, userId: String): Boolean =
+        db.collection(ROOM_MEMBERSHIPS).documentExists(roomMembershipKey(roomId, userId))
 
     override fun members(communityId: String, cursor: String?, limit: Int): CommunityMemberPage {
         val parsed = Cursors.parse(cursor)
@@ -3588,6 +3759,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             doc.addAttribute("attachmentActivityDescription", attachment.activityDescription)
             doc.addAttribute("attachmentWantId", attachment.wantId)
             doc.addAttribute("attachmentWantName", attachment.wantName)
+            doc.addAttribute("attachmentRoomId", attachment.roomId)
+            doc.addAttribute("attachmentRoomName", attachment.roomName)
             doc.addAttribute("attachmentStatusId", attachment.statusId)
             doc.addAttribute("attachmentStatusText", attachment.statusText)
         }
@@ -3902,6 +4075,18 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         id = doc.key,
         name = string(doc, "name"),
         slug = string(doc, "slug"),
+        createdAt = long(doc, "createdAt"),
+        memberCount = long(doc, "memberCount"),
+        photoPath = doc.getAttribute("photoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
+        photoBlocked = boolean(doc, "photoBlocked"),
+        translations = translationBlobFrom(doc),
+    )
+
+    private fun roomFrom(doc: BaseDocument) = RoomRecord(
+        id = doc.key,
+        name = string(doc, "name"),
+        description = string(doc, "description"),
+        createdBy = string(doc, "createdBy"),
         createdAt = long(doc, "createdAt"),
         memberCount = long(doc, "memberCount"),
         photoPath = doc.getAttribute("photoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
@@ -4509,6 +4694,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 activityDescription = string(doc, "attachmentActivityDescription"),
                 wantId = string(doc, "attachmentWantId"),
                 wantName = string(doc, "attachmentWantName"),
+                roomId = string(doc, "attachmentRoomId"),
+                roomName = string(doc, "attachmentRoomName"),
                 statusId = string(doc, "attachmentStatusId"),
                 statusText = string(doc, "attachmentStatusText"),
             )
@@ -4680,6 +4867,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val MEMBERSHIPS = "memberships"
         private const val WANTS = "wants"
         private const val WANT_MEMBERSHIPS = "wantMembers"
+        private const val ROOMS = "rooms"
+        private const val ROOM_MEMBERSHIPS = "roomMembers"
         private const val EVENT_ATTENDANCES = "eventAttendances"
         private const val POLL_VOTES = "pollVotes"
         private const val QUESTION_ANSWERS = "questionAnswers"

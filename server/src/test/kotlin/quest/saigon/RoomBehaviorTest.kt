@@ -1,0 +1,330 @@
+package quest.saigon
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.testApplication
+import quest.saigon.ai.MusicRender
+import quest.saigon.ai.UnsafeWantPromptException
+import quest.saigon.ai.WantPhotoRenderer
+import quest.saigon.auth.RateLimiter
+import quest.saigon.media.ImageOps
+import quest.saigon.media.UploadStore
+import quest.saigon.town.AvatarService
+import quest.saigon.town.ChatService
+import quest.saigon.town.InMemoryTownRepository
+import quest.saigon.town.MusicService
+import quest.saigon.town.NotificationHub
+import quest.saigon.town.RoomService
+import quest.saigon.town.TownServices
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.File
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executor
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class RoomBehaviorTest {
+    private val mapper = ObjectMapper()
+
+    @Test
+    fun roomsCreateJoinLeaveValidateAndPageInTens() = testApplication {
+        var timestamp = 1_700_000_000_000L
+        val services = services(clock = { timestamp++ })
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550101")
+        register(minh, "Minh", "0905550102")
+
+        val roomIds = (1..12).map { index ->
+            val response = linh.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Room $index","description":"Description $index"}""")
+            }
+            assertEquals(HttpStatusCode.Created, response.status)
+            val payload = mapper.readTree(response.bodyAsText())
+            assertTrue(payload.path("joined").asBoolean())
+            assertEquals(1, payload.path("memberCount").asInt())
+            payload.path("id").asText()
+        }
+
+        val firstPage = mapper.readTree(linh.get("/api/rooms?limit=10").bodyAsText())
+        assertEquals(10, firstPage.path("rooms").size())
+        assertTrue(firstPage.path("nextCursor").asText().isNotBlank())
+        val cursor = URLEncoder.encode(firstPage.path("nextCursor").asText(), StandardCharsets.UTF_8)
+        val secondPage = mapper.readTree(linh.get("/api/rooms?limit=10&cursor=$cursor").bodyAsText())
+        assertEquals(2, secondPage.path("rooms").size())
+        val pagedIds = (0 until firstPage.path("rooms").size()).map { firstPage.path("rooms").path(it).path("id").asText() } +
+            (0 until secondPage.path("rooms").size()).map { secondPage.path("rooms").path(it).path("id").asText() }
+        assertEquals(roomIds.toSet(), pagedIds.toSet())
+        assertEquals(roomIds.size, pagedIds.distinct().size)
+
+        val roomId = roomIds.first()
+        assertEquals(0, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+        val joined = minh.post("/api/rooms/$roomId/join")
+        assertEquals(HttpStatusCode.OK, joined.status)
+        assertTrue(mapper.readTree(joined.bodyAsText()).path("joined").asBoolean())
+        assertEquals(2, mapper.readTree(joined.bodyAsText()).path("memberCount").asInt())
+        val joinNotification = mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").path(0)
+        assertEquals("room_joined", joinNotification.path("type").asText())
+        assertEquals("Minh", joinNotification.path("actorName").asText())
+        assertEquals("Room 1", joinNotification.path("preview").asText())
+        assertEquals(roomId, joinNotification.path("postId").asText())
+        val joinedAgain = minh.post("/api/rooms/$roomId/join")
+        assertEquals(2, mapper.readTree(joinedAgain.bodyAsText()).path("memberCount").asInt())
+        assertEquals(1, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+
+        val left = minh.post("/api/rooms/$roomId/leave")
+        assertFalse(mapper.readTree(left.bodyAsText()).path("joined").asBoolean())
+        assertEquals(1, mapper.readTree(left.bodyAsText()).path("memberCount").asInt())
+
+        val blankName = minh.post("/api/rooms") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"  ","description":""}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, blankName.status)
+        assertEquals("invalid_room", mapper.readTree(blankName.bodyAsText()).path("error").asText())
+
+        val tooLongDescription = minh.post("/api/rooms") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Okay","description":"${"x".repeat(281)}"}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, tooLongDescription.status)
+    }
+
+    @Test
+    fun selectedRoomMembersStartDirectAndGroupChatsWithRoomAttachment() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        val an = createClient { install(HttpCookies) }
+        val outsider = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550111")
+        register(minh, "Minh", "0905550112")
+        register(an, "An", "0905550113")
+        register(outsider, "Bao", "0905550114")
+        val minhId = mapper.readTree(minh.get("/api/me").bodyAsText()).path("id").asText()
+        val anId = mapper.readTree(an.get("/api/me").bodyAsText()).path("id").asText()
+        val outsiderId = mapper.readTree(outsider.get("/api/me").bodyAsText()).path("id").asText()
+        val room = mapper.readTree(
+            linh.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Coffee circle","description":"Meet to chat"}""")
+            }.bodyAsText(),
+        )
+        val roomId = room.path("id").asText()
+        minh.post("/api/rooms/$roomId/join")
+        an.post("/api/rooms/$roomId/join")
+
+        val direct = linh.post("/api/rooms/$roomId/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"userIds":["$minhId"]}""")
+        }
+        assertEquals(HttpStatusCode.Created, direct.status)
+        val directBody = mapper.readTree(direct.bodyAsText())
+        assertEquals("direct", directBody.path("type").asText())
+        val directMessage = mapper.readTree(
+            linh.get("/api/chats/${directBody.path("id").asText()}/messages").bodyAsText(),
+        ).path("messages").path(0).path("attachment")
+        assertEquals("room", directMessage.path("type").asText())
+        assertEquals(roomId, directMessage.path("roomId").asText())
+        assertEquals("Coffee circle", directMessage.path("roomName").asText())
+
+        val group = linh.post("/api/rooms/$roomId/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"userIds":["$minhId","$anId"]}""")
+        }
+        assertEquals(HttpStatusCode.Created, group.status)
+        assertEquals("group", mapper.readTree(group.bodyAsText()).path("type").asText())
+
+        val invalidChat = linh.post("/api/rooms/$roomId/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"userIds":["$outsiderId"]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, invalidChat.status)
+        assertEquals("no_chat_members", mapper.readTree(invalidChat.bodyAsText()).path("error").asText())
+    }
+
+    @Test
+    fun creatorsCanListAndDeleteOnlyTheirOwnRooms() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550115")
+        register(minh, "Minh", "0905550116")
+
+        val linhRoom = createRoom(linh, "Linh's room")
+        val minhRoom = createRoom(minh, "Minh's room")
+        val linhRooms = mapper.readTree(linh.get("/api/me/rooms").bodyAsText()).path("rooms")
+        val minhRooms = mapper.readTree(minh.get("/api/me/rooms").bodyAsText()).path("rooms")
+        assertEquals(listOf(linhRoom), (0 until linhRooms.size()).map { linhRooms.path(it).path("id").asText() })
+        assertEquals(listOf(minhRoom), (0 until minhRooms.size()).map { minhRooms.path(it).path("id").asText() })
+
+        assertEquals(HttpStatusCode.Forbidden, minh.delete("/api/rooms/$linhRoom").status)
+        val deleted = linh.delete("/api/rooms/$linhRoom")
+        assertEquals(HttpStatusCode.OK, deleted.status)
+        assertTrue(mapper.readTree(deleted.bodyAsText()).path("ok").asBoolean())
+        assertEquals(0, mapper.readTree(linh.get("/api/me/rooms").bodyAsText()).path("rooms").size())
+        assertEquals(HttpStatusCode.NotFound, linh.get("/api/rooms/$linhRoom").status)
+    }
+
+    @Test
+    fun roomPhotosAreQueuedAndPersistedInRoomsDirectory() = testApplication {
+        val pendingJobs = mutableListOf<Runnable>()
+        val renderedNames = mutableListOf<String>()
+        val sampleJpeg = ImageOps().writeJpeg(
+            BufferedImage(16, 12, BufferedImage.TYPE_INT_RGB).apply {
+                createGraphics().apply {
+                    color = Color(220, 140, 110)
+                    fillRect(0, 0, 16, 12)
+                    dispose()
+                }
+            },
+            0.85f,
+        )
+        val services = services(
+            roomConfigured = true,
+            roomExecutor = Executor { pendingJobs += it },
+            roomRenderer = WantPhotoRenderer { name ->
+                renderedNames += name
+                sampleJpeg
+            },
+        )
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550121")
+
+        val created = mapper.readTree(
+            linh.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Sketching friends","description":"Draw together"}""")
+            }.bodyAsText(),
+        )
+        val roomId = created.path("id").asText()
+        assertTrue(created.path("photoUrl").isNull)
+        assertEquals(1, pendingJobs.size)
+        pendingJobs.removeAt(0).run()
+        assertEquals(listOf("Sketching friends"), renderedNames)
+        val detail = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText())
+        val photoUrl = detail.path("photoUrl").asText()
+        assertTrue(photoUrl.startsWith("/media/rooms/"))
+        assertEquals(HttpStatusCode.OK, linh.get(photoUrl).status)
+    }
+
+    @Test
+    fun failedRoomPhotoGenerationRetriesWhenRoomIsOpenedAgain() = testApplication {
+        var timestamp = 1_700_000_000_000L
+        var attempts = 0
+        val sampleJpeg = ImageOps().writeJpeg(
+            BufferedImage(16, 12, BufferedImage.TYPE_INT_RGB).apply {
+                createGraphics().apply {
+                    color = Color(220, 140, 110)
+                    fillRect(0, 0, 16, 12)
+                    dispose()
+                }
+            },
+            0.85f,
+        )
+        val services = services(
+            clock = { timestamp },
+            roomConfigured = true,
+            roomRenderer = WantPhotoRenderer {
+                attempts++
+                if (attempts == 1) throw IllegalStateException("temporary generation failure")
+                sampleJpeg
+            },
+        )
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550123")
+        val roomId = createRoom(linh, "Dog park")
+        assertEquals(1, attempts)
+        assertTrue(mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("photoUrl").isNull)
+
+        timestamp += 2 * 60_000L
+        linh.get("/api/rooms/$roomId")
+        assertEquals(2, attempts)
+        val detail = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText())
+        assertTrue(detail.path("photoUrl").asText().startsWith("/media/rooms/"))
+    }
+
+    private suspend fun createRoom(client: io.ktor.client.HttpClient, name: String): String =
+        mapper.readTree(
+            client.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"$name","description":"Description"}""")
+            }.bodyAsText(),
+        ).path("id").asText()
+
+    private suspend fun register(client: io.ktor.client.HttpClient, name: String, phone: String) {
+        client.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"$name","phone":"$phone","password":"secretpass"}""")
+        }
+    }
+
+    private fun services(
+        clock: () -> Long = { 1_700_000_000_000L },
+        roomConfigured: Boolean = false,
+        roomExecutor: Executor = Executor { it.run() },
+        roomRenderer: WantPhotoRenderer? = null,
+    ): TownServices {
+        val repo = InMemoryTownRepository()
+        val uploads = UploadStore(File.createTempFile("sq-room", "").apply {
+            delete()
+            mkdirs()
+        })
+        val hub = NotificationHub()
+        val chats = ChatService(repo, NotificationHub(), clock)
+        return TownServices(
+            repo = repo,
+            uploads = uploads,
+            avatars = AvatarService(
+                repo = repo,
+                uploads = uploads,
+                renderer = { _, _ -> byteArrayOf(1) },
+                configured = false,
+                executor = { it.run() },
+                clock = clock,
+            ),
+            music = MusicService(
+                repo = repo,
+                uploads = uploads,
+                renderer = { _, _, _ -> MusicRender(byteArrayOf(1), "Song") },
+                configured = false,
+                executor = { it.run() },
+                clock = clock,
+            ),
+            hub = hub,
+            chats = chats,
+            rooms = RoomService(
+                repo = repo,
+                chats = chats,
+                uploads = uploads,
+                renderer = roomRenderer,
+                configured = roomConfigured,
+                executor = roomExecutor,
+                clock = clock,
+                hub = hub,
+            ),
+            config = AppConfig(uploadDir = uploads.root),
+            clock = clock,
+            contactLimiter = RateLimiter(1, 60_000, clock),
+        )
+    }
+}

@@ -400,6 +400,7 @@ object NotificationType {
     const val EVENT_STARTING_SOON = "event_starting_soon"
     const val EVENT_STARTING_NOW = "event_starting_now"
     const val WANT_JOINED = "want_joined"
+    const val ROOM_JOINED = "room_joined"
     const val POLL_VOTED = "poll_voted"
     const val QUESTION_ANSWERED = "question_answered"
     const val CHAT_MESSAGE = "chat_message"
@@ -483,12 +484,15 @@ data class ChatAttachment(
     val activityDescription: String = "",
     val wantId: String = "",
     val wantName: String = "",
+    val roomId: String = "",
+    val roomName: String = "",
     val statusId: String = "",
     val statusText: String = "",
 ) {
     fun preview(): String = when (type) {
         "activity" -> listOf(activityEmoji, activityName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "🎯" }
         "want" -> wantName.ifBlank { "💭" }
+        "room" -> roomName.ifBlank { "🏠" }
         "status" -> statusText.ifBlank { "💬" }
         else -> productName.ifBlank { "📷" }
     }
@@ -864,6 +868,44 @@ data class WantMember(
 data class WantPage(
     val items: List<WantRecord>,
     val nextCursor: String?,
+)
+
+data class RoomRecord(
+    val id: String,
+    val name: String,
+    val description: String,
+    val createdBy: String,
+    val createdAt: Long,
+    val memberCount: Long = 0,
+    val photoPath: String? = null,
+    val photoBlocked: Boolean = false,
+    val translations: TranslationBlob? = null,
+)
+
+data class RoomMemberView(
+    val id: String,
+    val name: String,
+    val profilePhotoPath: String?,
+    val location: String,
+    val intro: String,
+    val joinedAt: Long,
+)
+
+data class RoomView(
+    val room: RoomRecord,
+    val joined: Boolean,
+    val members: List<RoomMemberView> = emptyList(),
+)
+
+data class RoomPage(
+    val items: List<RoomRecord>,
+    val nextCursor: String?,
+)
+
+data class RoomMember(
+    val roomId: String,
+    val userId: String,
+    val joinedAt: Long,
 )
 
 data class FeatureSuggestionRecord(

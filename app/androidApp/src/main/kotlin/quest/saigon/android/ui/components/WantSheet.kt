@@ -8,13 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -78,80 +78,85 @@ fun WantSheet(
     SaigonBottomSheet(title = title, onDismiss = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 16.dp),
         ) {
-            if (!coverUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = coverUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(tokens.line),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            ) {
+                if (!coverUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = coverUrl,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(176.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(tokens.line),
+                    )
+                }
+                UpdatesSection(
+                    targetKey = "want:$wantId",
+                    currentUserId = sessionState.me?.id,
+                    language = language,
+                    onRequireAuth = onRequireAuth,
+                    loadUpdates = { shared.api.getWantUpdates(wantId) },
+                    sendUpdate = { shared.api.addWantUpdate(wantId, it) },
                 )
-            }
-            UpdatesSection(
-                targetKey = "want:$wantId",
-                currentUserId = sessionState.me?.id,
-                language = language,
-                onRequireAuth = onRequireAuth,
-                loadUpdates = { shared.api.getWantUpdates(wantId) },
-                sendUpdate = { shared.api.addWantUpdate(wantId, it) },
-            )
-            Text(Copy.text(language, "peopleWantThis"), color = tokens.text, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-            when {
-                loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SaigonSpinner() }
-                loadFailed -> Text(Copy.text(language, "unavailable"), color = tokens.muted, fontSize = 14.sp)
-                want?.members.isNullOrEmpty() -> Text(Copy.text(language, "noPeople"), color = tokens.muted, fontSize = 14.sp)
-                else -> {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                    ) {
-                        items(want?.members.orEmpty(), key = { it.id }) { person ->
-                            val isSelf = person.id == sessionState.me?.id
-                            val checked = person.id in selectedIds
-                            Surface(
-                                color = if (checked) tokens.accent.copy(alpha = 0.14f) else tokens.surface,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, if (checked) tokens.accent.copy(alpha = 0.3f) else tokens.line),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(enabled = !isSelf) {
-                                        selectedIds = if (checked) selectedIds - person.id else selectedIds + person.id
-                                    },
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                ) {
-                                    Checkbox(
-                                        checked = checked,
-                                        enabled = !isSelf,
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = tokens.accent,
-                                            disabledCheckedColor = tokens.accent,
-                                        ),
-                                        onCheckedChange = {
-                                            if (!isSelf) selectedIds = if (it) selectedIds + person.id else selectedIds - person.id
+                Text(Copy.text(language, "peopleWantThis"), color = tokens.text, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                when {
+                    loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SaigonSpinner() }
+                    loadFailed -> Text(Copy.text(language, "unavailable"), color = tokens.muted, fontSize = 14.sp)
+                    want?.members.isNullOrEmpty() -> Text(Copy.text(language, "noPeople"), color = tokens.muted, fontSize = 14.sp)
+                    else -> {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            want?.members.orEmpty().forEach { person ->
+                                val isSelf = person.id == sessionState.me?.id
+                                val checked = person.id in selectedIds
+                                Surface(
+                                    color = if (checked) tokens.accent.copy(alpha = 0.14f) else tokens.surface,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, if (checked) tokens.accent.copy(alpha = 0.3f) else tokens.line),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(enabled = !isSelf) {
+                                            selectedIds = if (checked) selectedIds - person.id else selectedIds + person.id
                                         },
-                                    )
-                                    UserAvatar(photoUrl = person.photoUrl, name = person.name, size = 40.dp, borderWidth = 0.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(person.name, color = tokens.text, fontWeight = FontWeight.Bold)
-                                        if (person.location.isNotBlank()) Text(person.location, color = tokens.muted, fontSize = 12.sp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            enabled = !isSelf,
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = tokens.accent,
+                                                disabledCheckedColor = tokens.accent,
+                                            ),
+                                            onCheckedChange = {
+                                                if (!isSelf) selectedIds = if (it) selectedIds + person.id else selectedIds - person.id
+                                            },
+                                        )
+                                        UserAvatar(photoUrl = person.photoUrl, name = person.name, size = 40.dp, borderWidth = 0.dp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(person.name, color = tokens.text, fontWeight = FontWeight.Bold)
+                                            if (person.location.isNotBlank()) Text(person.location, color = tokens.muted, fontSize = 12.sp)
+                                        }
                                     }
                                 }
+                            }
                             }
                         }
                     }
                 }
-            }
-            HorizontalDivider(color = tokens.line)
+                HorizontalDivider(color = tokens.line)
             val selectedOthers = selectedIds.filter { it != sessionState.me?.id }
             SaigonPrimaryButton(
                 text = Copy.text(language, if (selectedOthers.size <= 1) "openChat" else "startGroupChat"),

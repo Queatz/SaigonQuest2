@@ -105,6 +105,10 @@ class SerializationAndErrorMapperTest {
         val invalidStatus = ApiErrorMapper.toFailure(400, """{"error":"invalid_status"}""", Language.VI)
         assertEquals("invalidStatus", invalidStatus.copyKey)
         assertEquals(Copy.text(Language.VI, "invalidStatus"), invalidStatus.message)
+
+        val invalidRoom = ApiErrorMapper.toFailure(400, """{"error":"invalid_room"}""", Language.EN)
+        assertEquals("invalidRoom", invalidRoom.copyKey)
+        assertEquals(Copy.text(Language.EN, "invalidRoom"), invalidRoom.message)
     }
 
     @Test
@@ -133,6 +137,23 @@ class SerializationAndErrorMapperTest {
         )
         assertEquals("Hiking", want.translations?.en?.get("name"))
         assertEquals("Đi leo núi", want.translations?.vi?.get("name"))
+    }
+
+    @Test
+    fun deserializesRoomTranslationsAndChatAttachments() {
+        val room = json.decodeFromString(
+            RoomDto.serializer(),
+            """{"id":"r1","name":"Coffee circle","description":"Meet to chat","photoUrl":"/media/rooms/r1.jpg","translations":{"status":"ready","en":{"name":"Coffee circle","description":"Meet to chat"},"vi":{"name":"Nhóm cà phê","description":"Gặp nhau trò chuyện"}}}""",
+        )
+        assertEquals("Nhóm cà phê", room.translations?.vi?.get("name"))
+
+        val message = json.decodeFromString(
+            ChatMessageDto.serializer(),
+            """{"id":"m1","chatId":"c1","userId":"u1","attachment":{"type":"room","roomId":"r1","roomName":"Coffee circle"}}""",
+        )
+        assertEquals("r1", message.attachment?.roomId)
+        assertEquals("Coffee circle", message.attachment?.roomName)
+        assertTrue(json.encodeToString(ChatMessageDto.serializer(), message).contains("\"roomId\":\"r1\""))
     }
 
     @Test

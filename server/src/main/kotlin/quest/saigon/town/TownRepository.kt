@@ -116,6 +116,19 @@ interface TownRepository {
     fun joinWant(wantId: String, userId: String, joinedAt: Long): Boolean
     fun leaveWant(wantId: String, userId: String): Boolean
     fun isWantMember(wantId: String, userId: String): Boolean
+    fun insertRoom(room: RoomRecord): RoomRecord
+    fun findRoom(id: String): RoomRecord?
+    fun updateRoom(room: RoomRecord): RoomRecord?
+    fun roomsPage(cursor: String?, limit: Int): RoomPage
+    fun roomsCreatedBy(userId: String): List<RoomRecord>
+    fun deleteRoom(id: String): RoomRecord?
+    fun roomsWithoutPhoto(): List<RoomRecord>
+    fun updateRoomPhoto(roomId: String, photoPath: String?, photoBlocked: Boolean = false): RoomRecord?
+    fun roomMembers(roomId: String): List<String>
+    fun roomPeople(roomId: String, limit: Int): List<RoomMemberView>
+    fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean
+    fun leaveRoom(roomId: String, userId: String): Boolean
+    fun isRoomMember(roomId: String, userId: String): Boolean
     fun joinEvent(postId: String, userId: String, joinedAt: Long): Boolean
     fun leaveEvent(postId: String, userId: String): Boolean
     fun isAttending(postId: String, userId: String): Boolean
