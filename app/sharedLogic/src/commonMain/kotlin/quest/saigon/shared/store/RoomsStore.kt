@@ -34,6 +34,12 @@ class RoomsStore(
     private var latestLoadRequest = 0L
 
     fun loadFirst(openedRoomId: String? = null) {
+        val currentState = _state.value
+        val openedId = openedRoomId?.takeIf { it.isNotBlank() }
+        if (openedId != null && !currentState.isLoading && !currentState.isLoadingMore &&
+            currentState.rooms.any { it.id == openedId }
+        ) return
+
         val requestId = ++latestLoadRequest
         _state.update { prev ->
             val opened = openedRoomId?.let { id -> prev.rooms.firstOrNull { it.id == id } }

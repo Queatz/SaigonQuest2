@@ -90,7 +90,9 @@ fun RoomsScreen(
     var selectedUserIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var startingChat by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf<String?>(null) }
-    var roomPositioned by remember(roomId) { mutableStateOf(roomId.isBlank()) }
+    var roomPositioned by remember(roomId) {
+        mutableStateOf(roomId.isBlank() || roomsState.rooms.any { it.id == roomId })
+    }
 
     val initialRoomPage = roomsState.rooms.indexOfFirst { it.id == roomId }.coerceAtLeast(0)
     val pagerState = rememberPagerState(
@@ -231,7 +233,7 @@ fun RoomsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
                         currentRoom?.members.orEmpty()
                             .filter { it.id in selectedUserIds }
-                            .forEach { member -> SmallPersonAvatar(member) }
+                            .forEach { member -> SmallPersonAvatar(member) { onNavigate(AppRoute.User(member.id)) } }
                     }
                     Text(
                         text = "${selectedUserIds.size}",
@@ -398,7 +400,7 @@ private fun PersonBubble(
 }
 
 @Composable
-private fun SmallPersonAvatar(member: RoomMemberDto) {
+private fun SmallPersonAvatar(member: RoomMemberDto, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -406,7 +408,8 @@ private fun SmallPersonAvatar(member: RoomMemberDto) {
             .shadow(3.dp, CircleShape)
             .clip(CircleShape)
             .background(Color.White)
-            .border(1.5.dp, Color.White, CircleShape),
+            .border(1.5.dp, Color.White, CircleShape)
+            .clickable { onClick() },
     ) {
         if (!member.photoUrl.isNullOrBlank()) {
             AsyncImage(

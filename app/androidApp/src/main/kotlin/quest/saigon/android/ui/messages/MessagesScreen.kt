@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -288,6 +289,12 @@ fun ChatScreen(
     val tokens = LocalSaigonTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val messageListState = rememberLazyListState()
+    val messagesNewestFirst = remember(msgState.messages) {
+        msgState.messages.sortedWith(compareByDescending<ChatMessageDto> { it.createdAt }.thenByDescending { it.id })
+    }
+    var hasPositionedAtBottom by remember(chatId) { mutableStateOf(false) }
+    val newestMessageId = messagesNewestFirst.firstOrNull()?.id
 
     var inputText by remember { mutableStateOf("") }
     var pendingPhotos by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
@@ -312,6 +319,17 @@ fun ChatScreen(
 
     LaunchedEffect(chatId) {
         shared.messages.openChat(chatId)
+    }
+
+    LaunchedEffect(chatId, newestMessageId) {
+        if (newestMessageId != null) {
+            if (hasPositionedAtBottom) {
+                messageListState.animateScrollToItem(0)
+            } else {
+                messageListState.scrollToItem(0)
+                hasPositionedAtBottom = true
+            }
+        }
     }
 
     DisposableEffect(chatId) {
@@ -498,16 +516,18 @@ fun ChatScreen(
         },
     ) {
         LazyColumn(
+            state = messageListState,
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(msgState.messages, key = { it.id }) { msg ->
+            items(messagesNewestFirst, key = { it.id }) { msg ->
                 ChatMessageBubble(
                     message = msg,
                     isMine = meId != null && msg.userId == meId,
                     language = lang,
+                    onOpenUser = { userId -> onNavigate(AppRoute.User(userId)) },
                     onOpenProduct = { id -> onNavigate(AppRoute.Product(id)) },
                     onOpenActivity = { id -> onNavigate(AppRoute.Activity(id)) },
                     onOpenWant = { id -> wantSheetId = id },
@@ -704,6 +724,7 @@ private fun ChatMessageBubble(
     message: ChatMessageDto,
     isMine: Boolean,
     language: Language,
+    onOpenUser: (String) -> Unit,
     onOpenProduct: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     onOpenWant: (String) -> Unit,
@@ -725,14 +746,29 @@ private fun ChatMessageBubble(
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (!isMine && message.authorName.isNotBlank()) {
-            Text(
-                message.authorName,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = tokens.muted,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
+        if (!isMine) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .padding(bottom = 2.dp)
+                    .clickable(enabled = message.userId.isNotBlank()) { onOpenUser(message.userId) },
+            ) {
+                UserAvatar(
+                    photoUrl = message.authorPhotoUrl,
+                    name = message.authorName.ifBlank { "?" },
+                    size = 24.dp,
+                    borderWidth = 0.dp,
+                )
+                if (message.authorName.isNotBlank()) {
+                    Text(
+                        message.authorName,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.muted,
+                    )
+                }
+            }
         }
         Surface(
             color = bubbleBg,

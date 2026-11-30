@@ -638,6 +638,11 @@ class FeatureStoresTest {
         rooms.loadMore()
         advanceUntilIdle()
         assertEquals(listOf("r0", "r1", "r2", "r3"), rooms.state.value.rooms.map { it.id })
+
+        rooms.loadFirst(openedRoomId = "r0")
+        advanceUntilIdle()
+        assertEquals(listOf("r0", "r1", "r2", "r3"), rooms.state.value.rooms.map { it.id })
+
         assertTrue(rooms.toggleMembership("r0", currentlyJoined = false)?.joined == true)
         assertEquals("r0", rooms.state.value.rooms.first().id)
         assertEquals(3L, rooms.state.value.rooms.first().memberCount)

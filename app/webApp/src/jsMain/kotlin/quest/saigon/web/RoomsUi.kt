@@ -20,14 +20,7 @@ internal fun clearRoomsUiEffects() {
 
 internal fun discoverRoomsRow(router: HistoryRouter): HTMLElement {
     val section = el("section", "discover-rooms")
-    val heading = el("div", "discover-rooms-heading")
-    heading.appendChild(el("h3", text = Town.t("rooms")))
-    val explore = el("button", "see-all", text = Town.t("exploreRooms"))
-    explore.setAttribute("type", "button")
-    explore.onClick { router.navigate("/rooms") }
-    heading.appendChild(explore)
     val cards = el("div", "room-card-row")
-    section.appendChild(heading)
     section.appendChild(cards)
 
     fun paint(rooms: List<RoomDto>) {
@@ -175,6 +168,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
             val image = el("img", "room-screen-photo")
             image.setAttribute("src", prefixServerOrigin(photoUrl))
             image.setAttribute("alt", "")
+            image.setAttribute("draggable", "false")
             slide.appendChild(image)
         }
         slide.appendChild(el("div", "room-screen-shade"))
@@ -192,14 +186,30 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         val bottom = el("div", "room-screen-bottom")
         val ledger = el("div", "room-selection-ledger")
         val description = RoomsStore.localizedDescription(room, Town.language)
-        if (description.isNotBlank()) bottom.appendChild(el("p", "room-screen-description", description))
         bottom.appendChild(ledger)
+        if (description.isNotBlank()) bottom.appendChild(el("p", "room-screen-description", description))
         val action = el("button", "primary room-screen-action")
         action.setAttribute("type", "button")
         bottom.appendChild(action)
         refreshSelection = {
             ledger.clear()
-            room.members.filter { it.id in selectedUserIds }.forEach { ledger.appendChild(roomFace(it, "room-selection-face")) }
+            room.members.filter { it.id in selectedUserIds }.forEach { member ->
+                val profile = el("button", "room-selection-profile")
+                profile.setAttribute("type", "button")
+                profile.setAttribute("aria-label", member.name)
+                profile.setAttribute("title", member.name)
+                profile.appendChild(roomFace(member, "room-selection-face"))
+                profile.onClick {
+                    openMiniProfile(
+                        screen,
+                        member.name,
+                        member.photoUrl?.let(::prefixServerOrigin),
+                        userId = member.id,
+                        router = router,
+                    )
+                }
+                ledger.appendChild(profile)
+            }
             if (selectedUserIds.isNotEmpty()) ledger.appendChild(el("strong", text = selectedUserIds.size.toString()))
             action.textContent = when {
                 selectedUserIds.isNotEmpty() -> Town.t("startRoomChat")
@@ -267,7 +277,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         val rooms = JsSharedHolder.client.rooms.state.value.rooms
         val width = num(pager.asDynamic().clientWidth)
         if (width > 0 && rooms.isNotEmpty()) {
-            val index = (num(pager.asDynamic().scrollLeft) / width).toInt().coerceIn(0, rooms.lastIndex)
+            val index = (num(pager.asDynamic().scrollLeft) / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
             val nextId = rooms[index].id
             if (nextId != activeRoomId) {
                 activeRoomId = nextId
@@ -286,6 +296,50 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
             JsSharedHolder.client.rooms.loadMoreIfNeeded(index)
         }
     }
+
+    var dragPointerId: Double? = null
+    var dragStartX = 0.0
+    var dragStartScroll = 0.0
+    var dragMoved = false
+    pager.asDynamic().addEventListener("pointerdown", { event: dynamic ->
+        if (event.pointerType != "mouse" || num(event.button).toInt() != 0) return@addEventListener
+        val target = event.target
+        if (target != null && target.closest != undefined &&
+            target.closest("button, a, input, textarea, select, [contenteditable='true']") != null
+        ) return@addEventListener
+        dragPointerId = num(event.pointerId)
+        dragStartX = num(event.clientX)
+        dragStartScroll = num(pager.asDynamic().scrollLeft)
+        dragMoved = false
+        if (pager.asDynamic().setPointerCapture != undefined) pager.asDynamic().setPointerCapture(event.pointerId)
+    })
+    pager.asDynamic().addEventListener("pointermove", { event: dynamic ->
+        if (dragPointerId != num(event.pointerId)) return@addEventListener
+        val deltaX = num(event.clientX) - dragStartX
+        if (!dragMoved && kotlin.math.abs(deltaX) < 6) return@addEventListener
+        dragMoved = true
+        pager.asDynamic().classList.add("is-dragging")
+        pager.asDynamic().scrollLeft = dragStartScroll - deltaX
+        event.preventDefault()
+    })
+    val finishMouseDrag = { event: dynamic ->
+        if (dragPointerId == num(event.pointerId)) {
+            dragPointerId = null
+            pager.asDynamic().classList.remove("is-dragging")
+            if (dragMoved) {
+                val width = num(pager.asDynamic().clientWidth)
+                val rooms = JsSharedHolder.client.rooms.state.value.rooms
+                if (width > 0 && rooms.isNotEmpty()) {
+                    val targetPage = (num(pager.asDynamic().scrollLeft) / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
+                    pager.asDynamic().scrollTo(targetPage * width, 0)
+                }
+            }
+            dragMoved = false
+        }
+    }
+    pager.asDynamic().addEventListener("pointerup", finishMouseDrag)
+    pager.asDynamic().addEventListener("pointercancel", finishMouseDrag)
+    pager.asDynamic().addEventListener("lostpointercapture", finishMouseDrag)
 
     val stopObserve = observeState(JsSharedHolder.scope, JsSharedHolder.client.rooms.state) { state ->
         if (screen.asDynamic().isConnected != false) paint(state.rooms, state.isLoading)

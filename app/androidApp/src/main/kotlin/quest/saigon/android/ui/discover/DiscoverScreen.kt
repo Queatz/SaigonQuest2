@@ -16,10 +16,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +54,7 @@ import quest.saigon.Language
 import quest.saigon.Limits
 import quest.saigon.android.media.ImagePreparer
 import quest.saigon.android.theme.LocalSaigonTokens
+import quest.saigon.android.theme.SaigonBrushes
 import quest.saigon.android.theme.SaigonColors
 import quest.saigon.android.ui.components.ActivityCard
 import quest.saigon.android.ui.components.activityScheduleSummary
@@ -69,7 +76,6 @@ import quest.saigon.android.ui.components.SaigonMapPlacePin
 import quest.saigon.android.ui.components.SaigonMapView
 import quest.saigon.android.ui.components.SaigonOutlinedPillButton
 import quest.saigon.android.ui.components.SaigonPageShell
-import quest.saigon.android.ui.components.SaigonPillChip
 import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextButton
@@ -105,6 +111,95 @@ private enum class DiscoverTab {
     LEARN,
     PEOPLE,
     COMMUNITIES,
+}
+
+@Composable
+private fun DiscoverTabGrid(
+    language: Language,
+    selectedTab: DiscoverTab,
+    onTabSelected: (DiscoverTab) -> Unit,
+) {
+    val tabs = listOf(
+        Triple(DiscoverTab.EVENTS, Copy.text(language, "events"), Icons.Default.Event),
+        Triple(DiscoverTab.ACTIVITIES, Copy.text(language, "activities"), Icons.Default.AutoAwesome),
+        Triple(DiscoverTab.LEARN, Copy.text(language, "lessons"), Icons.AutoMirrored.Filled.MenuBook),
+        Triple(DiscoverTab.PEOPLE, Copy.text(language, "people"), Icons.Default.People),
+        Triple(DiscoverTab.COMMUNITIES, Copy.text(language, "communities"), Icons.Default.Groups),
+    )
+    val spacing = 8.dp
+    val minTileSize = 88.dp
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+    ) {
+        val columnCount = ((maxWidth + spacing) / (minTileSize + spacing)).toInt().coerceIn(3, 6)
+
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            tabs.chunked(columnCount).forEach { rowTabs ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowTabs.forEach { (tab, label, icon) ->
+                        DiscoverTabButton(
+                            label = label,
+                            icon = icon,
+                            selected = selectedTab == tab,
+                            onClick = { onTabSelected(tab) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(columnCount - rowTabs.size) {
+                        Spacer(Modifier.weight(1f).aspectRatio(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverTabButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(16.dp)
+    val textColor = if (selected) Color.White else tokens.text
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .then(if (selected) Modifier.background(SaigonBrushes.primaryGradient) else Modifier.background(tokens.surface))
+            .border(2.dp, if (selected) Color.White else tokens.line, shape)
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = textColor,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
 }
 
 @Composable
@@ -380,28 +475,11 @@ fun DiscoverScreen(
 
             // .events-tabs (Events, Activities, Learn, People, Communities)
             item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp),
-                ) {
-                    val tabs = listOf(
-                        DiscoverTab.EVENTS to Copy.text(lang, "events"),
-                        DiscoverTab.ACTIVITIES to Copy.text(lang, "activities"),
-                        DiscoverTab.LEARN to Copy.text(lang, "lessons"),
-                        DiscoverTab.PEOPLE to Copy.text(lang, "people"),
-                        DiscoverTab.COMMUNITIES to Copy.text(lang, "communities"),
-                    )
-                    tabs.forEach { (tab, label) ->
-                        SaigonPillChip(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTabName = tab.name },
-                            label = label,
-                        )
-                    }
-                }
+                DiscoverTabGrid(
+                    language = lang,
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTabName = it.name },
+                )
             }
 
             if (selectedTab != DiscoverTab.LEARN && discoverState.isLoading && discoverState.events.isEmpty() && discoverState.locations.isEmpty()) {

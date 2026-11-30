@@ -52,7 +52,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.ChatBubble
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -877,7 +877,7 @@ fun FeedScreen(
                                             overlay = true,
                                         ) {
                                             Icon(
-                                                Icons.Outlined.ChatBubble,
+                                                Icons.Outlined.ChatBubbleOutline,
                                                 contentDescription = Copy.text(lang, "openMessages"),
                                                 modifier = Modifier.size(20.dp),
                                             )
@@ -1948,7 +1948,7 @@ private fun FeedPostSlide(
                                             CardSquareActionButton(
                                                 onClick = onMessageAuthor,
                                                 contentDescription = Copy.text(language, "messageUser", mapOf("name" to post.authorName)),
-                                                icon = Icons.Outlined.ChatBubble,
+                                                icon = Icons.Outlined.ChatBubbleOutline,
                                             )
                                         }
                                         CardSquareActionButton(

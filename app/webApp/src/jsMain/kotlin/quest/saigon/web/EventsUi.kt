@@ -16,6 +16,23 @@ private const val COPY_ICON =
     """<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="7" width="12" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2"/></svg>"""
 private const val CHAT_ICON =
     """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>"""
+private const val EVENTS_TAB_ICON = "M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7z"
+private const val ACTIVITIES_TAB_ICON = "m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25z"
+private const val LEARN_TAB_ICON = "M21 4.5c-1.16-.37-2.42-.5-3.5-.5-2.02 0-4.18.42-5.5 1.5C10.68 4.42 8.52 4 6.5 4 4.48 4 2.42 4.37 1 5.5v14c1.42-1.13 3.48-1.5 5.5-1.5s4.18.42 5.5 1.5c1.32-1.08 3.48-1.5 5.5-1.5s3.58.37 5 1.5v-14c-.57-.43-.98-.78-1.5-1zm-1.5 11.5c-.88-.28-1.85-.4-3-.4-1.7 0-3.31.29-4.5.83V7.04c1.19-.54 2.8-.83 4.5-.83 1.15 0 2.12.12 3 .4V16z"
+private const val PEOPLE_TAB_ICON = "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8.01.01c-.29 0-.62.02-.97.05 1.16.84 1.96 1.97 1.96 3.44V19H23v-2.5c0-2.33-4.66-3.49-6.99-3.49z"
+private const val COMMUNITIES_TAB_ICON = "M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91M4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58C.48 14.9 0 15.62 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29M20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m4 3.43c0-.81-.48-1.53-1.22-1.85-.85-.37-1.79-.58-2.78-.58-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3"
+
+private fun discoverTabButton(label: String, iconPath: String, selected: Boolean): HTMLElement {
+    val button = el("button", if (selected) "events-tab selected" else "events-tab")
+    button.setAttribute("type", "button")
+    button.setAttribute("aria-pressed", selected.toString())
+    val icon = el("span", "events-tab-icon")
+    icon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="$iconPath"/></svg>"""
+    button.appendChild(icon)
+    button.appendChild(el("span", "events-tab-label", text = label))
+    return button
+}
+
 private var mapsApi: dynamic = null
 private var mapsLoadStarted = false
 private var mapsImporting = false
@@ -121,17 +138,12 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
     shell.appendChild(head)
     val mapBox = el("div", "events-map")
     val lists = el("div", "events-lists")
-    val tabs = el("div", "chip-row events-tabs")
-    val eventsChip = el("button", "chip selected", text = Town.t("events"))
-    eventsChip.setAttribute("type", "button")
-    val activitiesChip = el("button", "chip", text = Town.t("activities"))
-    activitiesChip.setAttribute("type", "button")
-    val learnChip = el("button", "chip", text = Town.t("lessons"))
-    learnChip.setAttribute("type", "button")
-    val peopleChip = el("button", "chip", text = Town.t("people"))
-    peopleChip.setAttribute("type", "button")
-    val communitiesChip = el("button", "chip", text = Town.t("communities"))
-    communitiesChip.setAttribute("type", "button")
+    val tabs = el("div", "events-tabs")
+    val eventsChip = discoverTabButton(Town.t("events"), EVENTS_TAB_ICON, selected = true)
+    val activitiesChip = discoverTabButton(Town.t("activities"), ACTIVITIES_TAB_ICON, selected = false)
+    val learnChip = discoverTabButton(Town.t("lessons"), LEARN_TAB_ICON, selected = false)
+    val peopleChip = discoverTabButton(Town.t("people"), PEOPLE_TAB_ICON, selected = false)
+    val communitiesChip = discoverTabButton(Town.t("communities"), COMMUNITIES_TAB_ICON, selected = false)
     tabs.appendChild(eventsChip)
     tabs.appendChild(activitiesChip)
     tabs.appendChild(learnChip)
@@ -277,11 +289,11 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
         }
     }
     fun selectTab(chip: HTMLElement) {
-        eventsChip.asDynamic().classList.toggle("selected", chip === eventsChip)
-        activitiesChip.asDynamic().classList.toggle("selected", chip === activitiesChip)
-        learnChip.asDynamic().classList.toggle("selected", chip === learnChip)
-        peopleChip.asDynamic().classList.toggle("selected", chip === peopleChip)
-        communitiesChip.asDynamic().classList.toggle("selected", chip === communitiesChip)
+        listOf(eventsChip, activitiesChip, learnChip, peopleChip, communitiesChip).forEach { tab ->
+            val selected = chip === tab
+            tab.asDynamic().classList.toggle("selected", selected)
+            tab.setAttribute("aria-pressed", selected.toString())
+        }
         split.asDynamic().classList.toggle("show-activities", chip === activitiesChip)
         split.asDynamic().classList.toggle("show-learn", chip === learnChip)
         split.asDynamic().classList.toggle("show-people", chip === peopleChip)
