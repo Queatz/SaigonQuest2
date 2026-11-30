@@ -448,6 +448,12 @@ class FeatureStoresTest {
                         jsonHeaders,
                     )
                     path == "/api/admin/wants/w1" && req.method == HttpMethod.Delete -> respond("""{"ok":true}""", HttpStatusCode.OK, jsonHeaders)
+                    path == "/api/admin/rooms" && req.method == HttpMethod.Get -> respond(
+                        """{"rooms":[{"id":"r1","name":"Weekend hikes","photoUrl":"/media/rooms/hike.jpg","memberCount":3} ],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/admin/rooms/r1" && req.method == HttpMethod.Delete -> respond("""{"ok":true}""", HttpStatusCode.OK, jsonHeaders)
                     else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
                 }
             }
@@ -473,6 +479,7 @@ class FeatureStoresTest {
         assertTrue(admin.verifyAdmin())
         admin.loadUsers()
         admin.loadWants()
+        admin.loadRooms()
         advanceUntilIdle()
         assertTrue(admin.setUserPaused("u2", true))
         assertTrue(admin.state.value.users.first().paused)
@@ -480,6 +487,10 @@ class FeatureStoresTest {
         assertEquals("https://saigon.town/media/wants/hike.jpg", admin.state.value.wants.first().photoUrl)
         assertTrue(admin.deleteWant("w1"))
         assertTrue(admin.state.value.wants.isEmpty())
+        assertEquals(1, admin.state.value.rooms.size)
+        assertEquals("https://saigon.town/media/rooms/hike.jpg", admin.state.value.rooms.first().photoUrl)
+        assertTrue(admin.deleteRoom("r1"))
+        assertTrue(admin.state.value.rooms.isEmpty())
     }
 
     @Test

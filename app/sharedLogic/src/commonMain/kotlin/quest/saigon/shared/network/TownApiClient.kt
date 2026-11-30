@@ -1033,6 +1033,13 @@ class TownApiClient(
     suspend fun deleteAdminWant(wantId: String): ApiResult<OkResponse> =
         delete("/api/admin/wants/$wantId", OkResponse.serializer())
 
+    suspend fun getAdminRooms(cursor: String? = null, limit: Int = 20): ApiResult<AdminRoomsPageDto> =
+        get(buildQuery("/api/admin/rooms", mapOf("cursor" to cursor, "limit" to limit.toString())), AdminRoomsPageDto.serializer())
+            .map { page -> page.copy(rooms = page.rooms.map(::normalizeRoomUrls)) }
+
+    suspend fun deleteAdminRoom(roomId: String): ApiResult<OkResponse> =
+        delete("/api/admin/rooms/$roomId", OkResponse.serializer())
+
     // --- URL normalization helpers ---
 
     private fun normalizePlaceUrls(place: PlaceSuggestionDto): PlaceSuggestionDto = place.copy(

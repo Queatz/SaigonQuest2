@@ -60,9 +60,11 @@ class AdminBehaviorTest {
         assertEquals(HttpStatusCode.Forbidden, other.get("/api/admin/posts").status)
         assertEquals(HttpStatusCode.Forbidden, other.get("/api/admin/comments").status)
         assertEquals(HttpStatusCode.Forbidden, other.get("/api/admin/wants").status)
+        assertEquals(HttpStatusCode.Forbidden, other.get("/api/admin/rooms").status)
         assertEquals(HttpStatusCode.Forbidden, other.post("/api/admin/users/missing/pause").status)
         assertEquals(HttpStatusCode.Forbidden, other.delete("/api/admin/comments/missing").status)
         assertEquals(HttpStatusCode.Forbidden, other.delete("/api/admin/wants/missing").status)
+        assertEquals(HttpStatusCode.Forbidden, other.delete("/api/admin/rooms/missing").status)
     }
 
     @Test
@@ -258,6 +260,63 @@ class AdminBehaviorTest {
         assertEquals(listOf(secondWant), services.repo.wantsForUser(memberId).map { it.id })
         assertNull(services.uploads.publicFile("wants", photoPath.removePrefix("wants/")))
         assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/wants/$firstWant").status)
+    }
+
+    @Test
+    fun adminListsRoomsAndCanDeleteAnotherUsersRoomAndPhoto() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+
+        val admin = createClient { install(HttpCookies) }
+        admin.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Linh","phone":"0901112233","password":"secretpass"}""")
+        }
+        assertEquals(HttpStatusCode.OK, admin.get("/api/admin/me").status)
+
+        val member = createClient { install(HttpCookies) }
+        member.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"An","phone":"0903334455","password":"secretpass"}""")
+        }
+
+        val adminRoomId = mapper.readTree(
+            admin.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Admin room","description":"First room"}""")
+            }.bodyAsText(),
+        ).path("id").asText()
+        val memberRoomId = mapper.readTree(
+            member.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Member room","description":"Second room"}""")
+            }.bodyAsText(),
+        ).path("id").asText()
+        admin.post("/api/rooms/$memberRoomId/join")
+        val photoPath = services.uploads.writeRoom(byteArrayOf(1, 2, 3))
+        services.repo.updateRoomPhoto(memberRoomId, photoPath, photoBlocked = false)
+
+        val page1 = mapper.readTree(admin.get("/api/admin/rooms?limit=1").bodyAsText())
+        assertEquals(1, page1.path("rooms").size())
+        assertEquals(memberRoomId, page1.path("rooms").path(0).path("id").asText())
+        assertEquals("Member room", page1.path("rooms").path(0).path("name").asText())
+        assertEquals(2, page1.path("rooms").path(0).path("memberCount").asInt())
+        assertTrue(page1.path("nextCursor").asText().isNotBlank())
+
+        val page2 = mapper.readTree(
+            admin.get("/api/admin/rooms?limit=1&cursor=${page1.path("nextCursor").asText()}").bodyAsText(),
+        )
+        assertEquals(1, page2.path("rooms").size())
+        assertEquals(adminRoomId, page2.path("rooms").path(0).path("id").asText())
+        assertTrue(page2.path("nextCursor").isNull)
+
+        assertEquals(HttpStatusCode.Forbidden, member.get("/api/admin/rooms").status)
+        assertEquals(HttpStatusCode.Forbidden, member.delete("/api/admin/rooms/$memberRoomId").status)
+        assertEquals(HttpStatusCode.OK, admin.delete("/api/admin/rooms/$memberRoomId").status)
+        assertNull(services.repo.findRoom(memberRoomId))
+        assertTrue(services.repo.roomMembers(memberRoomId).isEmpty())
+        assertNull(services.uploads.publicFile("rooms", photoPath.removePrefix("rooms/")))
+        assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/rooms/$memberRoomId").status)
     }
 
     private fun services(): TownServices {

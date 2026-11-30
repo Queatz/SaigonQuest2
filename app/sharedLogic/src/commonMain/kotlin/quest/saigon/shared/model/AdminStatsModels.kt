@@ -105,3 +105,9 @@ data class AdminWantsPageDto(
     val wants: List<WantDto> = emptyList(),
     val nextCursor: String? = null,
 )
+
+@Serializable
+data class AdminRoomsPageDto(
+    val rooms: List<RoomDto> = emptyList(),
+    val nextCursor: String? = null,
+)

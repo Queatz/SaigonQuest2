@@ -2200,6 +2200,24 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("ok" to true))
     }
 
+    get("/admin/rooms") {
+        val admin = call.requireAdmin(services) ?: return@get
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, Limits.ROOM_PAGE_SIZE)
+            ?: Limits.ROOM_PAGE_SIZE
+        val (items, next) = services.rooms.list(admin.id, call.request.queryParameters["cursor"], limit)
+        call.respondJson(mapOf("rooms" to items.map(::roomPayload), "nextCursor" to next))
+    }
+
+    delete("/admin/rooms/{id}") {
+        call.requireAdmin(services) ?: return@delete
+        try {
+            services.rooms.delete(call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
     get("/admin/wants") {
         val admin = call.requireAdmin(services) ?: return@get
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 50

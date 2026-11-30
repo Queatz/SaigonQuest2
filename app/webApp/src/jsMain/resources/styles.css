@@ -2810,12 +2810,14 @@ button.busy .avatar-spinner {
     -webkit-box-orient: vertical;
 }
 
-.admin-wants {
+.admin-wants,
+.admin-rooms {
     display: grid;
     gap: 10px;
 }
 
-.admin-want {
+.admin-want,
+.admin-room {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 12px;
@@ -2826,14 +2828,16 @@ button.busy .avatar-spinner {
     padding: 10px;
 }
 
-.admin-want-main {
+.admin-want-main,
+.admin-room-main {
     min-width: 0;
     display: flex;
     align-items: center;
     gap: 12px;
 }
 
-.admin-want-thumb {
+.admin-want-thumb,
+.admin-room-thumb {
     width: 64px;
     height: 44px;
     object-fit: cover;

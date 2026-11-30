@@ -76,7 +76,11 @@ class RoomService(
     fun delete(actor: UserRecord, roomId: String) {
         val room = repo.findRoom(roomId) ?: throw TownException("not_found")
         if (room.createdBy != actor.id) throw TownException("forbidden")
-        val deleted = repo.deleteRoom(room.id) ?: throw TownException("not_found")
+        delete(room.id)
+    }
+
+    fun delete(roomId: String) {
+        val deleted = repo.deleteRoom(roomId) ?: throw TownException("not_found")
         deleted.photoPath?.let { uploads?.delete(it) }
     }
 
