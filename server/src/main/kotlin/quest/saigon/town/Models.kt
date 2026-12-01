@@ -924,6 +924,7 @@ data class RoomActionRecord(
     val roomId: String,
     val text: String,
     val createdAt: Long,
+    val translations: TranslationBlob? = null,
 )
 
 data class RoomPage(

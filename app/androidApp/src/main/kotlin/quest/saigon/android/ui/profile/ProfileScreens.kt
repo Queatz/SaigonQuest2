@@ -1594,7 +1594,7 @@ fun MyRoomsScreen(
                                         modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
                                     ) {
                                         Text(
-                                            text = action.text,
+                                            text = RoomsStore.localizedText(action, lang),
                                             color = tokens.text,
                                             fontSize = 14.sp,
                                             modifier = Modifier.weight(1f),

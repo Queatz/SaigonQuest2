@@ -224,7 +224,7 @@ private fun openRoomActionDialog(host: HTMLElement, room: RoomDto, existingActio
     val cancel = el("button", "secondary", text = Town.t("cancel"))
     cancel.setAttribute("type", "button")
     cancel.onClick { backdrop.remove() }
-    val save = el("button", "primary", text = Town.t(if (existingAction == null) "addRoomAction" else "save"))
+    val save = el("button", "primary", text = Town.t(if (existingAction == null) "addRoomActionButton" else "save"))
     save.setAttribute("type", "button")
     save.onClick {
         val text = (input.asDynamic().value as? String).orEmpty().trim()
@@ -399,8 +399,8 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
                 }
                 ledger.appendChild(profile)
             }
-            if (selectedUserIds.isNotEmpty() || selectedActionIds.isNotEmpty()) {
-                ledger.appendChild(el("strong", text = (selectedUserIds.size + selectedActionIds.size).toString()))
+            if (selectedUserIds.isNotEmpty()) {
+                ledger.appendChild(el("strong", text = selectedUserIds.size.toString()))
             }
             actionBubbles.forEach { (id, bubble) ->
                 bubble.asDynamic().classList.toggle("selected", id in selectedActionIds)
@@ -413,7 +413,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         }
         val actionLayer = el("div", "room-screen-actions")
         room.actions.forEachIndexed { index, roomAction ->
-            val bubble = el("button", "room-action-bubble", text = roomAction.text)
+            val bubble = el("button", "room-action-bubble", text = RoomsStore.localizedText(roomAction, Town.language))
             bubble.setAttribute("type", "button")
             bubble.setAttribute("aria-pressed", (roomAction.id in selectedActionIds).toString())
             val seed = kotlin.math.abs(roomAction.id.hashCode())
@@ -786,7 +786,7 @@ private fun myRoomRow(
         if (room.actions.isNotEmpty()) actionList.appendChild(el("strong", text = Town.t("roomActions")))
         room.actions.forEach { action ->
             val actionRow = el("div", "my-room-action")
-            actionRow.appendChild(el("span", text = action.text))
+            actionRow.appendChild(el("span", text = RoomsStore.localizedText(action, Town.language)))
             onEditAction?.let { editAction ->
                 val edit = el("button", "tiny secondary", text = Town.t("edit"))
                 edit.setAttribute("type", "button")

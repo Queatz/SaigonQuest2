@@ -15,6 +15,8 @@ class TownRulesTest {
     fun profileSettingsCopyUsesRequestedLabels() {
         assertEquals("Your activities", Copy.text(Language.EN, "myActivities"))
         assertEquals("Suggest a feature", Copy.text(Language.EN, "suggestFeature"))
+        assertEquals("Add a popular invitation to your room.", Copy.text(Language.EN, "addRoomActionTitle"))
+        assertEquals("Thêm lời rủ phổ biến vào phòng của bạn.", Copy.text(Language.VI, "addRoomActionTitle"))
     }
 
     @Test

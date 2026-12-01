@@ -4165,7 +4165,7 @@ span.event-face {
 .room-share svg { width: 21px; height: 21px; }
 .room-screen-people { position: absolute; inset: max(190px, calc(env(safe-area-inset-top) + 160px)) 0 220px; z-index: 2; }
 .room-screen-actions { position: absolute; inset: max(190px, calc(env(safe-area-inset-top) + 160px)) 0 220px; z-index: 3; pointer-events: none; }
-.room-action-bubble { position: absolute; max-width: min(142px, 40vw); padding: 8px 12px; border: 1px solid rgba(255,255,255,.9); border-radius: 20px; background: #fff; color: #252331; font-size: 12px; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer; pointer-events: auto; transform: translate(-50%, 0); box-shadow: 0 6px 18px rgba(0,0,0,.24); animation: room-action-float 3.8s ease-in-out infinite; }
+.room-action-bubble { position: absolute; max-width: min(142px, 40vw); padding: 16px; border: 1px solid rgba(255,255,255,.9); border-radius: 20px; background: #fff; color: #252331; font-size: 12px; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer; pointer-events: auto; transform: translate(-50%, 0); box-shadow: 0 6px 18px rgba(0,0,0,.24); animation: room-action-float 3.8s ease-in-out infinite; }
 .room-action-bubble.selected { outline: 3px solid #ffc96e; }
 .room-person { position: absolute; display: grid; justify-items: center; gap: 5px; width: 88px; margin: 0; padding: 0; border: 0; background: transparent; color: #fff; cursor: pointer; animation: room-person-breathe 3.8s ease-in-out infinite; animation-delay: var(--person-delay, 0ms); text-shadow: 0 2px 5px rgba(0,0,0,.9); }
 .room-person.selected .room-person-face { outline: 3px solid #ffc96e; }

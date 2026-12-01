@@ -3061,12 +3061,21 @@ private fun roomPayload(view: quest.saigon.town.RoomView): Map<String, Any?> {
             )
         },
         "actions" to view.actions.map { action ->
-            mapOf(
+            val actionPayload = mapOf<String, Any?>(
                 "id" to action.id,
                 "roomId" to action.roomId,
                 "text" to action.text,
                 "createdAt" to action.createdAt,
             )
+            action.translations?.let { translations ->
+                actionPayload + (
+                    "translations" to mapOf(
+                        "status" to translations.status,
+                        "en" to translations.locales["en"].orEmpty(),
+                        "vi" to translations.locales["vi"].orEmpty(),
+                    )
+                )
+            } ?: actionPayload
         },
     )
     val translations = room.translations ?: return payload

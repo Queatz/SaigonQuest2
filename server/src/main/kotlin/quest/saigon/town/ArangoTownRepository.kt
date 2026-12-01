@@ -1955,6 +1955,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("roomKey", action.roomId)
         doc.addAttribute("text", action.text)
         doc.addAttribute("createdAt", action.createdAt)
+        doc.addAttribute("translations", action.translations?.let(::translationBlobMap))
         val key = db.collection(ROOM_ACTIONS).insertDocument(doc).key
         return action.copy(id = key)
     }
@@ -1972,6 +1973,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         val patch = BaseDocument(action.id)
         patch.addAttribute("roomKey", existing.roomId)
         patch.addAttribute("text", action.text)
+        patch.addAttribute("translations", action.translations?.let(::translationBlobMap))
         db.collection(ROOM_ACTIONS).updateDocument(action.id, patch)
         return findRoomAction(action.id)
     }
@@ -4197,6 +4199,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         roomId = string(doc, "roomKey"),
         text = string(doc, "text"),
         createdAt = long(doc, "createdAt"),
+        translations = translationBlobFrom(doc),
     )
 
     private fun first(query: String, bind: Map<String, Any?>): BaseDocument? =

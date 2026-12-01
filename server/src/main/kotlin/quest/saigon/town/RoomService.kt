@@ -208,7 +208,7 @@ class RoomService(
         if (room.createdBy != actor.id) throw TownException("forbidden")
         val action = repo.findRoomAction(actionId)?.takeIf { it.roomId == roomId } ?: throw TownException("not_found")
         val text = RoomActions.clean(rawText) ?: throw TownException("invalid_room_action")
-        repo.updateRoomAction(action.copy(text = text)) ?: throw TownException("not_found")
+        repo.updateRoomAction(action.copy(text = text, translations = null)) ?: throw TownException("not_found")
         return get(roomId, actor.id)
     }
 
@@ -314,7 +314,7 @@ class RoomService(
             room = translated,
             joined = joined,
             members = visibleMembers,
-            actions = repo.roomActions(room.id),
+            actions = repo.roomActions(room.id).map(::ensureActionTranslations),
         )
     }
 
@@ -341,6 +341,28 @@ class RoomService(
             ),
         )
         return if (blob == null || blob == room.translations) room else room.copy(translations = blob)
+    }
+
+    private fun ensureActionTranslations(action: RoomActionRecord): RoomActionRecord {
+        val fields = mapOf("text" to action.text)
+        val blob = translations.ensure(
+            id = "room-action:${action.id}",
+            fields = fields,
+            current = action.translations,
+            persist = { next ->
+                val live = repo.findRoomAction(action.id) ?: return@ensure
+                if (TranslationService.sourceHash(mapOf("text" to live.text)) != next.sourceHash) return@ensure
+                if (live.translations?.let {
+                        it.sourceHash == next.sourceHash && it.status == TranslationService.STATUS_READY
+                    } == true
+                ) {
+                    return@ensure
+                }
+                repo.updateRoomAction(live.copy(translations = next))
+            },
+            maxLengths = mapOf("text" to Limits.ROOM_ACTION_TEXT_MAX),
+        )
+        return if (blob == null || blob == action.translations) action else action.copy(translations = blob)
     }
 
     private fun notifyMember(

@@ -139,6 +139,7 @@ data class RoomActionDto(
     val roomId: String = "",
     val text: String = "",
     val createdAt: Long = 0L,
+    val translations: RoomTranslationsDto? = null,
 )
 
 @Serializable

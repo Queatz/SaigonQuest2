@@ -192,6 +192,60 @@ class RoomBehaviorTest {
     }
 
     @Test
+    fun roomActionTranslationsAreGeneratedAndRegeneratedOnEdit() = testApplication {
+        val pendingTranslations = mutableListOf<Runnable>()
+        val translatedFields = mutableListOf<Map<String, String>>()
+        val services = services(
+            roomTranslations = TranslationService(
+                translator = Translator { fields, locales ->
+                    translatedFields += fields
+                    locales.associateWith { locale ->
+                        fields.mapValues { (_, value) -> "$locale $value" }
+                    }
+                },
+                configured = true,
+                executor = Executor { pendingTranslations += it },
+            ),
+        )
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550109")
+        val roomId = createRoom(linh, "Coffee circle")
+        pendingTranslations.removeAt(0).run()
+
+        val added = linh.post("/api/rooms/$roomId/actions") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Grab coffee together"}""")
+        }
+        assertEquals(HttpStatusCode.Created, added.status)
+        val addedAction = mapper.readTree(added.bodyAsText()).path("actions").path(0)
+        val actionId = addedAction.path("id").asText()
+        assertEquals("Grab coffee together", addedAction.path("text").asText())
+        assertEquals(TranslationService.STATUS_PENDING, addedAction.path("translations").path("status").asText())
+        pendingTranslations.removeAt(0).run()
+
+        val translated = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("actions").path(0)
+        assertEquals("en Grab coffee together", translated.path("translations").path("en").path("text").asText())
+        assertEquals("vi Grab coffee together", translated.path("translations").path("vi").path("text").asText())
+
+        val edited = linh.patch("/api/rooms/$roomId/actions/$actionId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Visit the night market"}""")
+        }
+        assertEquals(HttpStatusCode.OK, edited.status)
+        val editedAction = mapper.readTree(edited.bodyAsText()).path("actions").path(0)
+        assertEquals("Visit the night market", editedAction.path("text").asText())
+        assertEquals(TranslationService.STATUS_PENDING, editedAction.path("translations").path("status").asText())
+        pendingTranslations.removeAt(0).run()
+
+        val regenerated = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("actions").path(0)
+        assertEquals("en Visit the night market", regenerated.path("translations").path("en").path("text").asText())
+        assertEquals("vi Visit the night market", regenerated.path("translations").path("vi").path("text").asText())
+        assertTrue(translatedFields.any { it == mapOf("text" to "Grab coffee together") })
+        assertTrue(translatedFields.any { it == mapOf("text" to "Visit the night market") })
+    }
+
+    @Test
     fun selectedRoomMembersStartDirectAndGroupChatsWithRoomAttachment() = testApplication {
         val services = services()
         application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import quest.saigon.Language
+import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
@@ -288,6 +289,11 @@ class RoomsStore(
 
         fun localizedDescription(room: RoomDto, language: Language): String =
             localized(room, language, "description", room.description)
+
+        fun localizedText(action: RoomActionDto, language: Language): String {
+            val map = if (language == Language.VI) action.translations?.vi else action.translations?.en
+            return map?.get("text")?.takeIf { it.isNotBlank() } ?: action.text
+        }
 
         private fun localized(room: RoomDto, language: Language, field: String, fallback: String): String {
             val map = if (language == Language.VI) room.translations?.vi else room.translations?.en

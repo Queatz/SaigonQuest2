@@ -608,7 +608,7 @@ class FeatureStoresTest {
                         jsonHeaders,
                     )
                     path == "/api/rooms/r0" && req.method == HttpMethod.Get -> respond(
-                        """{"id":"r0","name":"Cafe circle","description":"Meet to draw","photoUrl":"/media/rooms/cafe.jpg","joined":false,"members":[{"id":"u2","name":"Minh","photoUrl":"/api/users/u2/photo"}],"translations":{"status":"ready","en":{"name":"Cafe circle","description":"Meet to draw"},"vi":{"name":"Nhóm cà phê","description":"Gặp nhau để vẽ"}}}""",
+                        """{"id":"r0","name":"Cafe circle","description":"Meet to draw","photoUrl":"/media/rooms/cafe.jpg","joined":false,"members":[{"id":"u2","name":"Minh","photoUrl":"/api/users/u2/photo"}],"actions":[{"id":"a1","text":"Grab coffee together","translations":{"status":"ready","en":{"text":"Grab coffee together"},"vi":{"text":"Hẹn uống cà phê"}}},{"id":"a2","text":"Visit the market"}],"translations":{"status":"ready","en":{"name":"Cafe circle","description":"Meet to draw"},"vi":{"name":"Nhóm cà phê","description":"Gặp nhau để vẽ"}}}""",
                         HttpStatusCode.OK,
                         jsonHeaders,
                     )
@@ -647,6 +647,9 @@ class FeatureStoresTest {
         assertEquals("https://saigon.town/api/users/u2/photo", rooms.state.value.rooms.first().members.first().photoUrl)
         assertEquals("Nhóm cà phê", RoomsStore.localizedName(rooms.state.value.rooms.first(), Language.VI))
         assertEquals("Meet to draw", RoomsStore.localizedDescription(rooms.state.value.rooms.first(), Language.EN))
+        assertEquals("Hẹn uống cà phê", RoomsStore.localizedText(rooms.state.value.rooms.first().actions[0], Language.VI))
+        assertEquals("Grab coffee together", RoomsStore.localizedText(rooms.state.value.rooms.first().actions[0], Language.EN))
+        assertEquals("Visit the market", RoomsStore.localizedText(rooms.state.value.rooms.first().actions[1], Language.VI))
 
         rooms.loadMore()
         advanceUntilIdle()

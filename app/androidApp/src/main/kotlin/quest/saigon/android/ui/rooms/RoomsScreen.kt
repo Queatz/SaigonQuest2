@@ -390,6 +390,7 @@ private fun RoomScene(
             val actionAreaBottom = (maxHeight - 360.dp).coerceAtLeast(actionAreaTop + 72.dp)
             RoomActionBubble(
                 action = action,
+                language = language,
                 selected = action.id in selectedActionIds,
                 onClick = { onToggleAction(action.id) },
                 modifier = Modifier.offset(
@@ -404,13 +405,21 @@ private fun RoomScene(
 @Composable
 private fun RoomActionBubble(
     action: RoomActionDto,
+    language: Language,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalSaigonTokens.current
+    val transition = rememberInfiniteTransition(label = "room-action-${action.id}")
+    val float by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = -5f,
+        animationSpec = infiniteRepeatable(animation = tween(1900), repeatMode = RepeatMode.Reverse),
+        label = "room-action-float-${action.id}",
+    )
     Text(
-        text = action.text,
+        text = RoomsStore.localizedText(action, language),
         color = Color(0xFF252331),
         fontSize = 12.sp,
         lineHeight = 15.sp,
@@ -420,12 +429,13 @@ private fun RoomActionBubble(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .widthIn(max = 142.dp)
+            .offset(y = float.dp)
             .shadow(7.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
             .background(Color.White)
             .border(if (selected) 3.dp else 1.dp, if (selected) tokens.accent else Color.White, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(16.dp),
     )
 }
 

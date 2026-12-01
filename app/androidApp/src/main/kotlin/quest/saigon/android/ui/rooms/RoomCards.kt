@@ -308,7 +308,7 @@ fun RoomActionDialog(
             )
             state.error?.let { Text(it, color = tokens.danger, fontSize = 13.sp) }
             SaigonPrimaryButton(
-                text = Copy.text(language, if (existingAction == null) "addRoomAction" else "save"),
+                text = Copy.text(language, if (existingAction == null) "addRoomActionButton" else "save"),
                 enabled = text.isNotBlank() && !mutating,
                 loading = mutating,
                 modifier = Modifier.fillMaxWidth(),
