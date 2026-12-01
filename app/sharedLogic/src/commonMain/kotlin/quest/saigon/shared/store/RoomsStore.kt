@@ -13,11 +13,14 @@ import quest.saigon.shared.network.TownApiClient
 
 data class RoomsUiState(
     val rooms: List<RoomDto> = emptyList(),
+    val locationRooms: List<RoomDto> = emptyList(),
+    val locationRoomsKey: String? = null,
     val myRooms: List<RoomDto> = emptyList(),
     val nextCursor: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMine: Boolean = false,
     val isLoadingMore: Boolean = false,
+    val isLoadingLocationRooms: Boolean = false,
     val isCreating: Boolean = false,
     val deletingRoomIds: Set<String> = emptySet(),
     val mutatingRoomIds: Set<String> = emptySet(),
@@ -32,6 +35,7 @@ class RoomsStore(
     private val _state = MutableStateFlow(RoomsUiState())
     val state: StateFlow<RoomsUiState> = _state.asStateFlow()
     private var latestLoadRequest = 0L
+    private var latestLocationRequest = 0L
 
     fun loadFirst(openedRoomId: String? = null) {
         val currentState = _state.value
@@ -101,6 +105,33 @@ class RoomsStore(
         if (index >= _state.value.rooms.size - 2) loadMore()
     }
 
+    fun loadLocation(locationName: String, placeId: String? = null, locationId: String? = null) {
+        val key = locationId?.takeIf { it.isNotBlank() }
+            ?: placeId?.takeIf { it.isNotBlank() }
+            ?: locationName.trim().lowercase()
+        val requestId = ++latestLocationRequest
+        _state.update {
+            it.copy(
+                locationRooms = emptyList(),
+                locationRoomsKey = key,
+                isLoadingLocationRooms = true,
+                error = null,
+            )
+        }
+        scope.launch {
+            when (val result = api.getRooms(locationName = locationName, placeId = placeId, locationId = locationId)) {
+                is ApiResult.Success -> _state.update { prev ->
+                    if (requestId != latestLocationRequest) return@update prev
+                    prev.copy(locationRooms = result.value.rooms, isLoadingLocationRooms = false, error = null)
+                }
+                is ApiResult.Failure -> _state.update { prev ->
+                    if (requestId != latestLocationRequest) prev
+                    else prev.copy(isLoadingLocationRooms = false, error = result.message)
+                }
+            }
+        }
+    }
+
     fun loadMine() {
         scope.launch {
             _state.update { it.copy(isLoadingMine = true, error = null) }
@@ -133,13 +164,26 @@ class RoomsStore(
         }
     }
 
-    suspend fun createRoom(name: String, description: String): RoomDto? {
+    suspend fun createRoom(
+        name: String,
+        description: String,
+        locationName: String = "",
+        placeId: String? = null,
+        locationId: String? = null,
+    ): RoomDto? {
         _state.update { it.copy(isCreating = true, error = null) }
-        return when (val result = api.createRoom(name, description)) {
+        return when (val result = api.createRoom(name, description, locationName, placeId, locationId)) {
             is ApiResult.Success -> {
                 _state.update { prev ->
+                    val matchingLocation = !locationName.isBlank() || !placeId.isNullOrBlank() || !locationId.isNullOrBlank()
                     prev.copy(
                         rooms = mergeRooms(result.value, prev.rooms),
+                        locationRooms = if (matchingLocation && prev.locationRoomsKey == locationKey(locationName, placeId, locationId)) {
+                            mergeRooms(result.value, prev.locationRooms)
+                        } else {
+                            prev.locationRooms
+                        },
+                        myRooms = if (result.value.createdBy.isNotBlank()) mergeRooms(result.value, prev.myRooms) else prev.myRooms,
                         isCreating = false,
                         error = null,
                     )
@@ -184,8 +228,29 @@ class RoomsStore(
 
     suspend fun startChat(roomId: String, userIds: List<String>) = api.startRoomChat(roomId, userIds)
 
+    suspend fun editMyRoom(roomId: String, name: String, description: String): RoomDto? {
+        _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds + roomId, error = null) }
+        return when (val result = api.updateRoom(roomId, name, description)) {
+            is ApiResult.Success -> {
+                updateRoom(result.value)
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId) }
+                result.value
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId, error = result.message) }
+                null
+            }
+        }
+    }
+
     fun updateRoom(room: RoomDto) {
-        _state.update { prev -> prev.copy(rooms = replaceRoom(room, prev.rooms)) }
+        _state.update { prev ->
+            prev.copy(
+                rooms = replaceRoom(room, prev.rooms),
+                locationRooms = replaceRoom(room, prev.locationRooms),
+                myRooms = replaceRoom(room, prev.myRooms),
+            )
+        }
     }
 
     fun clearError() {
@@ -215,9 +280,14 @@ class RoomsStore(
             }
         }
 
+        private fun locationKey(locationName: String, placeId: String?, locationId: String?): String =
+            locationId?.takeIf { it.isNotBlank() }
+                ?: placeId?.takeIf { it.isNotBlank() }
+                ?: locationName.trim().lowercase()
+
         private fun replaceRoom(room: RoomDto, rooms: List<RoomDto>): List<RoomDto> {
             val index = rooms.indexOfFirst { it.id == room.id }
-            if (index < 0) return listOf(room) + rooms
+            if (index < 0) return rooms
             return rooms.toMutableList().apply { set(index, room) }
         }
     }

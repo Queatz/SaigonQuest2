@@ -44,6 +44,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("wantKey", "joinedAt"), PersistentIndexOptions())
         db.collection(ROOMS).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
         db.collection(ROOMS).ensurePersistentIndex(listOf("createdBy", "createdAt"), PersistentIndexOptions())
+        db.collection(ROOMS).ensurePersistentIndex(listOf("locationId", "createdAt"), PersistentIndexOptions())
+        db.collection(ROOMS).ensurePersistentIndex(listOf("placeId", "createdAt"), PersistentIndexOptions())
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "joinedAt"), PersistentIndexOptions())
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
@@ -1777,6 +1779,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("memberCount", room.memberCount)
         doc.addAttribute("photoPath", room.photoPath)
         doc.addAttribute("photoBlocked", room.photoBlocked)
+        doc.addAttribute("locationName", room.locationName)
+        doc.addAttribute("placeId", room.placeId)
+        doc.addAttribute("locationId", room.locationId)
         val key = db.collection(ROOMS).insertDocument(doc).key
         return room.copy(id = key)
     }
@@ -1787,7 +1792,14 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     override fun updateRoom(room: RoomRecord): RoomRecord? {
         if (findRoom(room.id) == null) return null
         val patch = BaseDocument(room.id)
+        patch.addAttribute("name", room.name)
+        patch.addAttribute("description", room.description)
+        patch.addAttribute("photoPath", room.photoPath)
+        patch.addAttribute("photoBlocked", room.photoBlocked)
         patch.addAttribute("translations", room.translations?.let(::translationBlobMap))
+        patch.addAttribute("locationName", room.locationName)
+        patch.addAttribute("placeId", room.placeId)
+        patch.addAttribute("locationId", room.locationId)
         db.collection(ROOMS).updateDocument(room.id, patch)
         return findRoom(room.id)
     }
@@ -1804,6 +1816,52 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
               RETURN r
             """.trimIndent(),
             mapOf(
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+                "limit" to (pageSize + 1),
+            ),
+        )
+        val page = rows.take(pageSize)
+        val nextCursor = if (rows.size > pageSize) {
+            page.lastOrNull()?.let { Cursors.encode(long(it, "createdAt"), it.key) }
+        } else {
+            null
+        }
+        return RoomPage(page.map(::roomFrom), nextCursor)
+    }
+
+    override fun roomsForLocation(
+        locationName: String,
+        placeId: String?,
+        locationId: String?,
+        cursor: String?,
+        limit: Int,
+    ): RoomPage {
+        val parsed = Cursors.parse(cursor)
+        val pageSize = limit.coerceAtLeast(1)
+        val rows = queryList(
+            """
+            FOR r IN $ROOMS
+              FILTER (
+                (@locationId != "" AND r.locationId == @locationId)
+                OR (@locationId == "" AND @placeId != "" AND (r.locationId == null OR r.locationId == "") AND r.placeId == @placeId)
+                OR (
+                  @locationId == "" AND @placeId == ""
+                  AND (r.locationId == null OR r.locationId == "")
+                  AND (r.placeId == null OR r.placeId == "")
+                  AND LOWER(r.locationName) == LOWER(@locationName)
+                )
+              )
+              FILTER @hasCursor == false OR r.createdAt < @cursorAt OR (r.createdAt == @cursorAt AND r._key < @cursorKey)
+              SORT r.createdAt DESC, r._key DESC
+              LIMIT @limit
+              RETURN r
+            """.trimIndent(),
+            mapOf(
+                "locationName" to locationName.trim(),
+                "placeId" to placeId.orEmpty(),
+                "locationId" to locationId.orEmpty(),
                 "hasCursor" to (parsed != null),
                 "cursorAt" to (parsed?.first ?: 0L),
                 "cursorKey" to (parsed?.second ?: ""),
@@ -4092,6 +4150,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         photoPath = doc.getAttribute("photoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
         photoBlocked = boolean(doc, "photoBlocked"),
         translations = translationBlobFrom(doc),
+        locationName = string(doc, "locationName"),
+        placeId = doc.getAttribute("placeId")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
+        locationId = doc.getAttribute("locationId")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
     )
 
     private fun first(query: String, bind: Map<String, Any?>): BaseDocument? =

@@ -18,14 +18,18 @@ internal fun clearRoomsUiEffects() {
     roomsUiCleanups.clear()
 }
 
-internal fun discoverRoomsRow(router: HistoryRouter): HTMLElement {
+internal fun addRoomsUiCleanup(cleanup: () -> Unit) {
+    roomsUiCleanups += cleanup
+}
+
+internal fun discoverRoomsRow(router: HistoryRouter, leadingCard: HTMLElement? = null): HTMLElement {
     val section = el("section", "discover-rooms")
     val cards = el("div", "room-card-row")
     section.appendChild(cards)
 
     fun paint(rooms: List<RoomDto>) {
         cards.clear()
-        cards.appendChild(createRoomCard(section, router))
+        cards.appendChild(leadingCard ?: createRoomCard(section, router))
         rooms.take(Limits.ROOM_PAGE_SIZE).forEach { room -> cards.appendChild(discoverRoomCard(room, router)) }
     }
 
@@ -35,7 +39,49 @@ internal fun discoverRoomsRow(router: HistoryRouter): HTMLElement {
     return section
 }
 
-private fun createRoomCard(host: HTMLElement, router: HistoryRouter): HTMLElement =
+internal fun feedRoomsRow(router: HistoryRouter): HTMLElement =
+    discoverRoomsRow(router, eventsSummaryButton(router))
+
+internal fun locationRoomsSection(
+    host: HTMLElement,
+    router: HistoryRouter,
+    locationName: String,
+    placeId: String?,
+    locationId: String?,
+): Pair<HTMLElement, () -> Unit> {
+    val section = el("section", "discover-rooms location-rooms")
+    section.appendChild(el("h3", text = Town.t("rooms")))
+    val cards = el("div", "room-card-row")
+    section.appendChild(cards)
+    val key = locationId?.takeIf { it.isNotBlank() }
+        ?: placeId?.takeIf { it.isNotBlank() }
+        ?: locationName.trim().lowercase()
+
+    fun paint(state: quest.saigon.shared.store.RoomsUiState) {
+        cards.clear()
+        cards.appendChild(createRoomCard(host, router, locationName, placeId, locationId))
+        if (state.locationRoomsKey != key) {
+            if (state.isLoadingLocationRooms) cards.appendChild(el("p", "hint", Town.t("loading")))
+            return
+        }
+        state.locationRooms.forEach { room -> cards.appendChild(discoverRoomCard(room, router)) }
+        if (state.locationRooms.isEmpty() && state.isLoadingLocationRooms) cards.appendChild(el("p", "hint", Town.t("loading")))
+    }
+
+    val stop = observeState(JsSharedHolder.scope, JsSharedHolder.client.rooms.state, ::paint)
+    launchAction(JsSharedHolder.scope) {
+        JsSharedHolder.client.rooms.loadLocation(locationName, placeId, locationId)
+    }
+    return section to stop
+}
+
+private fun createRoomCard(
+    host: HTMLElement,
+    router: HistoryRouter,
+    locationName: String = "",
+    placeId: String? = null,
+    locationId: String? = null,
+): HTMLElement =
     el("button", "room-discover-card room-create-card") { card ->
         card.setAttribute("type", "button")
         card.setAttribute("aria-label", Town.t("createRoom"))
@@ -43,9 +89,9 @@ private fun createRoomCard(host: HTMLElement, router: HistoryRouter): HTMLElemen
         card.appendChild(el("strong", text = Town.t("createRoom")))
         card.onClick {
             if (Town.me == null) {
-                showAuthDialog(host, onSuccess = { openRoomCreateDialog(host, router) })
+                showAuthDialog(host, onSuccess = { openRoomCreateDialog(host, router, locationName, placeId, locationId) })
             } else {
-                openRoomCreateDialog(host, router)
+                openRoomCreateDialog(host, router, locationName, placeId, locationId)
             }
         }
     }
@@ -85,24 +131,33 @@ private fun roomFace(member: RoomMemberDto, className: String): HTMLElement {
     return face
 }
 
-private fun openRoomCreateDialog(host: HTMLElement, router: HistoryRouter) {
+private fun openRoomCreateDialog(
+    host: HTMLElement,
+    router: HistoryRouter,
+    locationName: String = "",
+    placeId: String? = null,
+    locationId: String? = null,
+    existingRoom: RoomDto? = null,
+) {
     if (host.asDynamic().querySelector(".room-create-dialog") != null) return
     val backdrop = el("div", "dialog-backdrop room-create-dialog")
     val dialog = el("section", "dialog room-create-form")
-    dialog.appendChild(el("h2", text = Town.t("createRoomTitle")))
-    dialog.appendChild(el("p", "hint", Town.t("createRoomPrompt")))
+    dialog.appendChild(el("h2", text = Town.t(if (existingRoom == null) "createRoomTitle" else "editRoomTitle")))
+    if (existingRoom == null) dialog.appendChild(el("p", "hint", Town.t("createRoomPrompt")))
     val nameLabel = el("label", "field")
     nameLabel.appendChild(el("span", text = Town.t("roomName")))
     val name = el("input")
     name.setAttribute("type", "text")
     name.setAttribute("maxlength", Limits.ROOM_NAME_MAX.toString())
     name.setAttribute("placeholder", Town.t("roomNameHint"))
+    name.asDynamic().value = existingRoom?.name.orEmpty()
     nameLabel.appendChild(name)
     val descriptionLabel = el("label", "field")
     descriptionLabel.appendChild(el("span", text = Town.t("roomDescription")))
     val description = el("textarea")
     description.setAttribute("maxlength", Limits.ROOM_DESCRIPTION_MAX.toString())
     description.setAttribute("placeholder", Town.t("roomDescriptionHint"))
+    description.asDynamic().value = existingRoom?.description.orEmpty()
     descriptionLabel.appendChild(description)
     val error = el("p", "form-error")
     error.asDynamic().hidden = true
@@ -110,7 +165,7 @@ private fun openRoomCreateDialog(host: HTMLElement, router: HistoryRouter) {
     val cancel = el("button", "secondary", text = Town.t("cancel"))
     cancel.setAttribute("type", "button")
     cancel.onClick { backdrop.remove() }
-    val create = el("button", "primary", text = Town.t("createRoom"))
+    val create = el("button", "primary", text = Town.t(if (existingRoom == null) "createRoom" else "save"))
     create.setAttribute("type", "button")
     create.onClick {
         val roomName = (name.asDynamic().value as? String).orEmpty().trim()
@@ -122,10 +177,14 @@ private fun openRoomCreateDialog(host: HTMLElement, router: HistoryRouter) {
         }
         create.setAttribute("disabled", "disabled")
         launchAction(JsSharedHolder.scope) {
-            val room = JsSharedHolder.client.rooms.createRoom(roomName, roomDescription)
+            val room = if (existingRoom == null) {
+                JsSharedHolder.client.rooms.createRoom(roomName, roomDescription, locationName, placeId, locationId)
+            } else {
+                JsSharedHolder.client.rooms.editMyRoom(existingRoom.id, roomName, roomDescription)
+            }
             if (room != null) {
                 backdrop.remove()
-                router.navigate("/rooms/${encodeQuery(room.id)}")
+                if (existingRoom == null) router.navigate("/rooms/${encodeQuery(room.id)}")
             } else {
                 create.removeAttribute("disabled")
                 error.textContent = JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable")
@@ -150,15 +209,21 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
     val backButton = el("button", "icon-btn rooms-back", text = "‹")
     backButton.setAttribute("type", "button")
     backButton.setAttribute("aria-label", Town.t("back"))
-    backButton.onClick { back(router) }
+    backButton.onClick { router.back("/discover") }
     val title = el("h1", text = Town.t("rooms"))
+    var activeRoomId = openedRoomId
     top.appendChild(backButton)
     top.appendChild(title)
+    val share = el("button", "icon-btn room-share")
+    share.setAttribute("type", "button")
+    share.setAttribute("aria-label", Town.t("copyLink"))
+    share.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.72m2.72 6.35a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.72" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
+    share.onClick { activeRoomId?.let { copyLink(screen, "/rooms/${encodeQuery(it)}") } }
+    top.appendChild(share)
     val pager = el("div", "rooms-pager")
     screen.appendChild(pager)
     screen.appendChild(top)
 
-    var activeRoomId = openedRoomId
     val selectedUserIds = mutableSetOf<String>()
 
     fun roomSlide(room: RoomDto): HTMLElement {
@@ -406,22 +471,12 @@ internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {
             list.appendChild(el("p", "hint", Town.t(if (state.isLoadingMine) "loading" else "noMyRooms")))
         }
         state.myRooms.forEach { room ->
-            val row = el("article", "my-room-row")
-            val open = el("button", "my-room-open")
-            open.setAttribute("type", "button")
-            room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
-                val image = el("img", "my-room-photo")
-                image.setAttribute("src", prefixServerOrigin(photoUrl))
-                image.setAttribute("alt", "")
-                open.appendChild(image)
-            }
-            open.appendChild(el("strong", text = RoomsStore.localizedName(room, Town.language)))
-            open.onClick { router.navigate("/rooms/${encodeQuery(room.id)}") }
-            val remove = el("button", "tiny danger", text = Town.t("delete"))
-            remove.setAttribute("type", "button")
-            if (room.id in state.deletingRoomIds) remove.setAttribute("disabled", "disabled")
-            remove.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
-            remove.onClick {
+            list.appendChild(myRoomRow(
+                room,
+                router,
+                deleting = room.id in state.deletingRoomIds,
+                onEdit = { openRoomCreateDialog(shell, router, existingRoom = room) },
+            ) {
                 confirmDialog(shell, Town.t("deleteRoomAsk"), Town.t("deleteRoomHint"), Town.t("delete")) {
                     launchAction(JsSharedHolder.scope) {
                         if (!JsSharedHolder.client.rooms.deleteMyRoom(room.id)) {
@@ -429,10 +484,7 @@ internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {
                         }
                     }
                 }
-            }
-            row.appendChild(open)
-            row.appendChild(remove)
-            list.appendChild(row)
+            })
         }
     }
 
@@ -440,4 +492,69 @@ internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {
     roomsUiCleanups += stopObserve
     launchAction(JsSharedHolder.scope) { JsSharedHolder.client.rooms.loadMine() }
     return shell
+}
+
+internal fun roomsPreview(router: HistoryRouter): HTMLElement {
+    val section = el("section", "posts-preview")
+    val head = el("div", "section-head")
+    head.appendChild(el("h3", text = Town.t("myRooms")))
+    val seeAll = el("button", "see-all", text = Town.t("seeAll"))
+    seeAll.setAttribute("type", "button")
+    seeAll.asDynamic().hidden = true
+    seeAll.onClick { go(router, "/profile/rooms") }
+    head.appendChild(seeAll)
+    section.appendChild(head)
+    val list = el("div", "my-rooms-list")
+    section.appendChild(list)
+
+    fun paint(state: quest.saigon.shared.store.RoomsUiState) {
+        list.clear()
+        seeAll.asDynamic().hidden = state.myRooms.isEmpty()
+        if (state.myRooms.isEmpty()) {
+            list.appendChild(el("p", "hint", Town.t(if (state.isLoadingMine) "loading" else "noMyRooms")))
+        }
+        state.myRooms.take(3).forEach { room -> list.appendChild(myRoomRow(room, router)) }
+    }
+
+    val stopObserve = observeState(JsSharedHolder.scope, JsSharedHolder.client.rooms.state, ::paint)
+    roomsUiCleanups += stopObserve
+    paint(JsSharedHolder.client.rooms.state.value)
+    launchAction(JsSharedHolder.scope) { JsSharedHolder.client.rooms.loadMine() }
+    return section
+}
+
+private fun myRoomRow(
+    room: RoomDto,
+    router: HistoryRouter,
+    deleting: Boolean = false,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+): HTMLElement {
+    val row = el("article", "my-room-row")
+    val open = el("button", "my-room-open")
+    open.setAttribute("type", "button")
+    room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
+        val image = el("img", "my-room-photo")
+        image.setAttribute("src", prefixServerOrigin(photoUrl))
+        image.setAttribute("alt", "")
+        open.appendChild(image)
+    }
+    open.appendChild(el("strong", text = RoomsStore.localizedName(room, Town.language)))
+    open.onClick { router.navigate("/rooms/${encodeQuery(room.id)}") }
+    row.appendChild(open)
+    if (onEdit != null) {
+        val edit = el("button", "tiny secondary", text = Town.t("edit"))
+        edit.setAttribute("type", "button")
+        edit.onClick(onEdit)
+        row.appendChild(edit)
+    }
+    if (onDelete != null) {
+        val remove = el("button", "tiny danger", text = Town.t("delete"))
+        remove.setAttribute("type", "button")
+        if (deleting) remove.setAttribute("disabled", "disabled")
+        remove.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
+        remove.onClick(onDelete)
+        row.appendChild(remove)
+    }
+    return row
 }

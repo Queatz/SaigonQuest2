@@ -46,9 +46,17 @@ class RoomService(
     private val log = LoggerFactory.getLogger(RoomService::class.java)
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private val lastPhotoAttemptAt = ConcurrentHashMap<String, Long>()
+    private val photoVersions = ConcurrentHashMap<String, Long>()
     private val started = AtomicBoolean(false)
 
-    fun create(actor: UserRecord, rawName: String, rawDescription: String): RoomView {
+    fun create(
+        actor: UserRecord,
+        rawName: String,
+        rawDescription: String,
+        locationName: String = "",
+        placeId: String? = null,
+        locationId: String? = null,
+    ): RoomView {
         val name = RoomNames.clean(rawName) ?: throw TownException("invalid_room")
         val description = RoomNames.cleanDescription(rawDescription) ?: throw TownException("invalid_room")
         val created = repo.insertRoom(
@@ -58,6 +66,9 @@ class RoomService(
                 description = description,
                 createdBy = actor.id,
                 createdAt = clock(),
+                locationName = locationName.trim(),
+                placeId = placeId?.takeIf { it.isNotBlank() },
+                locationId = locationId?.takeIf { it.isNotBlank() },
             ),
         )
         repo.joinRoom(created.id, actor.id, clock())
@@ -79,13 +90,47 @@ class RoomService(
         delete(room.id)
     }
 
+    fun edit(actor: UserRecord, roomId: String, rawName: String, rawDescription: String): RoomView {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (room.createdBy != actor.id) throw TownException("forbidden")
+        val name = RoomNames.clean(rawName) ?: throw TownException("invalid_room")
+        val description = RoomNames.cleanDescription(rawDescription) ?: throw TownException("invalid_room")
+        val updated = repo.updateRoom(
+            room.copy(
+                name = name,
+                description = description,
+                photoPath = null,
+                photoBlocked = false,
+                translations = null,
+            ),
+        ) ?: throw TownException("not_found")
+        room.photoPath?.let { uploads?.delete(it) }
+        val previousVersion = photoVersions[roomId] ?: 0L
+        photoVersions[roomId] = previousVersion + 1L
+        lastPhotoAttemptAt.remove(photoFlightKey(roomId, previousVersion))
+        enqueuePhoto(updated)
+        return view(updated, actor.id, Limits.ROOM_SCREEN_MEMBER_LIMIT)
+    }
+
     fun delete(roomId: String) {
         val deleted = repo.deleteRoom(roomId) ?: throw TownException("not_found")
         deleted.photoPath?.let { uploads?.delete(it) }
     }
 
-    fun list(viewerId: String?, cursor: String?, limit: Int = Limits.ROOM_PAGE_SIZE): Pair<List<RoomView>, String?> {
-        val page = repo.roomsPage(cursor, limit.coerceIn(1, Limits.ROOM_PAGE_SIZE))
+    fun list(
+        viewerId: String?,
+        cursor: String?,
+        limit: Int = Limits.ROOM_PAGE_SIZE,
+        locationName: String? = null,
+        placeId: String? = null,
+        locationId: String? = null,
+    ): Pair<List<RoomView>, String?> {
+        val pageLimit = limit.coerceIn(1, Limits.ROOM_PAGE_SIZE)
+        val page = if (!locationName.isNullOrBlank() || !placeId.isNullOrBlank() || !locationId.isNullOrBlank()) {
+            repo.roomsForLocation(locationName.orEmpty(), placeId, locationId, cursor, pageLimit)
+        } else {
+            repo.roomsPage(cursor, pageLimit)
+        }
         return page.items.map { view(it, viewerId, Limits.ROOM_CARD_MEMBER_LIMIT) } to page.nextCursor
     }
 
@@ -151,33 +196,43 @@ class RoomService(
 
     fun enqueuePhoto(room: RoomRecord) {
         if (!configured || renderer == null || uploads == null) return
-        if (!room.photoPath.isNullOrBlank() || room.photoBlocked || !inFlight.add(room.id)) return
+        val version = photoVersions[room.id] ?: 0L
+        val flightKey = photoFlightKey(room.id, version)
+        if (!room.photoPath.isNullOrBlank() || room.photoBlocked || !inFlight.add(flightKey)) return
         val now = clock()
-        val previousAttemptAt = lastPhotoAttemptAt[room.id]
+        val previousAttemptAt = lastPhotoAttemptAt[flightKey]
         if (previousAttemptAt != null && now - previousAttemptAt < retryIntervalMs) {
-            inFlight.remove(room.id)
+            inFlight.remove(flightKey)
             return
         }
-        lastPhotoAttemptAt[room.id] = now
+        lastPhotoAttemptAt[flightKey] = now
         try {
             executor.execute {
                 try {
                     val latest = repo.findRoom(room.id) ?: return@execute
+                    if ((photoVersions[room.id] ?: 0L) != version) return@execute
                     if (!latest.photoPath.isNullOrBlank() || latest.photoBlocked) return@execute
                     val jpeg = renderer.render(latest.name)
                     val path = uploads.writeRoom(jpeg)
-                    if (repo.updateRoomPhoto(latest.id, path, photoBlocked = false) == null) uploads.delete(path)
+                    val current = repo.findRoom(latest.id)
+                    if ((photoVersions[room.id] ?: 0L) != version || current == null || !current.photoPath.isNullOrBlank()) {
+                        uploads.delete(path)
+                    } else if (repo.updateRoomPhoto(latest.id, path, photoBlocked = false) == null) {
+                        uploads.delete(path)
+                    }
                 } catch (unsafe: UnsafeWantPromptException) {
                     log.warn("Room {} photo blocked by safety check: {}", room.id, unsafe.message)
-                    repo.updateRoomPhoto(room.id, null, photoBlocked = true)
+                    if ((photoVersions[room.id] ?: 0L) == version) {
+                        repo.updateRoomPhoto(room.id, null, photoBlocked = true)
+                    }
                 } catch (error: Exception) {
                     log.warn("Room {} photo generation failed: {}", room.id, avatarFailureReason(error))
                 } finally {
-                    inFlight.remove(room.id)
+                    inFlight.remove(flightKey)
                 }
             }
         } catch (error: Exception) {
-            inFlight.remove(room.id)
+            inFlight.remove(flightKey)
             log.warn("Room {} photo scheduling failed: {}", room.id, error.message)
         }
     }
@@ -259,4 +314,6 @@ class RoomService(
 
     private fun translationFields(room: RoomRecord): Map<String, String> =
         mapOf("name" to room.name, "description" to room.description)
+
+    private fun photoFlightKey(roomId: String, version: Long) = "$roomId:$version"
 }

@@ -165,12 +165,12 @@ internal fun profileScreen(router: HistoryRouter): HTMLElement {
     body.appendChild(avatarStudio(shell, router, me))
     body.appendChild(musicStudio(shell, router))
     body.appendChild(postsPreview(shell, router))
+    body.appendChild(roomsPreview(router))
     body.appendChild(el("h3", text = Town.t("settings")))
     body.appendChild(currentStatusesSettings(shell))
     body.appendChild(languageSelect)
     val legalLinks = el("div", "legal-settings-links")
     listOf(
-        "/profile/rooms" to "myRooms",
         "/privacy" to "privacyPolicy",
         "/CSAE" to "csaePolicy",
     ).forEach { (path, key) ->

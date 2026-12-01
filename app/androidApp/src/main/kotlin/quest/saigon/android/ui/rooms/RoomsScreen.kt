@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +67,7 @@ import quest.saigon.Language
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.theme.SaigonBrushes
 import quest.saigon.android.ui.components.LinkifiedText
+import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.SaigonIconButton
 import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.shared.TownSharedClient
@@ -86,6 +89,7 @@ fun RoomsScreen(
     val roomsState by shared.rooms.state.collectAsState()
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedUserIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var startingChat by remember { mutableStateOf(false) }
@@ -179,34 +183,44 @@ fun RoomsScreen(
                 .align(Alignment.TopCenter)
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent))),
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
         ) {
-            SaigonIconButton(onClick = onBack, overlay = true) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Copy.text(lang, "back"), modifier = Modifier.size(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SaigonIconButton(onClick = onBack, overlay = true) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Copy.text(lang, "back"), modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                if (roomsState.isLoadingMore) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp,
+                    )
+                }
+                currentRoom?.let { room ->
+                    SaigonIconButton(
+                        onClick = { AndroidIntents.copyPathLink(context, "/rooms/${room.id}", lang) },
+                        overlay = true,
+                    ) {
+                        Icon(Icons.Default.Link, contentDescription = Copy.text(lang, "copyLink"), modifier = Modifier.size(20.dp))
+                    }
+                }
             }
             Text(
                 text = currentRoom?.let { RoomsStore.localizedName(it, lang) } ?: Copy.text(lang, "rooms"),
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black, Offset(0f, 2f), 5f)),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
-            if (roomsState.isLoadingMore) {
-                androidx.compose.material3.CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                )
-            }
         }
 
         Box(
@@ -315,7 +329,7 @@ private fun RoomScene(
         room.members.forEachIndexed { index, member ->
             val isCurrentUser = member.id == currentUserId
             val (x, y) = personPosition(member.id, index)
-            val personAreaTop = 130.dp
+            val personAreaTop = 190.dp
             val personAreaBottom = (maxHeight - 360.dp).coerceAtLeast(personAreaTop + 72.dp)
             PersonBubble(
                 member = member,

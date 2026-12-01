@@ -612,18 +612,47 @@ class TownApiClient(
     suspend fun getMyRooms(): ApiResult<RoomsPageDto> =
         get("/api/me/rooms", RoomsPageDto.serializer()).map(::normalizeRoomsUrls)
 
-    suspend fun getRooms(cursor: String? = null, limit: Int = 10): ApiResult<RoomsPageDto> =
+    suspend fun getRooms(
+        cursor: String? = null,
+        limit: Int = 10,
+        locationName: String? = null,
+        placeId: String? = null,
+        locationId: String? = null,
+    ): ApiResult<RoomsPageDto> =
         get(
-            buildQuery("/api/rooms", mapOf("cursor" to cursor, "limit" to limit.toString())),
+            buildQuery(
+                "/api/rooms",
+                mapOf(
+                    "cursor" to cursor,
+                    "limit" to limit.toString(),
+                    "locationName" to locationName?.takeIf { it.isNotBlank() },
+                    "placeId" to placeId?.takeIf { it.isNotBlank() },
+                    "locationId" to locationId?.takeIf { it.isNotBlank() },
+                ),
+            ),
             RoomsPageDto.serializer(),
         ).map(::normalizeRoomsUrls)
 
-    suspend fun createRoom(name: String, description: String): ApiResult<RoomDto> =
+    suspend fun createRoom(
+        name: String,
+        description: String,
+        locationName: String = "",
+        placeId: String? = null,
+        locationId: String? = null,
+    ): ApiResult<RoomDto> =
         postJson(
             "/api/rooms",
             RoomDto.serializer(),
-            CreateRoomRequest(name, description),
+            CreateRoomRequest(name, description, locationName, placeId, locationId),
             CreateRoomRequest.serializer(),
+        ).map(::normalizeRoomUrls)
+
+    suspend fun updateRoom(id: String, name: String, description: String): ApiResult<RoomDto> =
+        patchJson(
+            "/api/rooms/$id",
+            RoomDto.serializer(),
+            UpdateRoomRequest(name, description),
+            UpdateRoomRequest.serializer(),
         ).map(::normalizeRoomUrls)
 
     suspend fun getRoom(id: String): ApiResult<RoomDto> =

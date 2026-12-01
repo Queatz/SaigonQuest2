@@ -910,7 +910,16 @@ class InMemoryTownRepository : TownRepository {
 
     override fun updateRoom(room: RoomRecord): RoomRecord? = synchronized(this) {
         val existing = rooms[room.id] ?: return@synchronized null
-        val updated = existing.copy(translations = room.translations)
+        val updated = existing.copy(
+            name = room.name,
+            description = room.description,
+            photoPath = room.photoPath,
+            photoBlocked = room.photoBlocked,
+            translations = room.translations,
+            locationName = room.locationName,
+            placeId = room.placeId,
+            locationId = room.locationId,
+        )
         rooms[room.id] = updated
         updated
     }
@@ -922,6 +931,32 @@ class InMemoryTownRepository : TownRepository {
             .filter { room ->
                 parsed == null || room.createdAt < parsed.first ||
                     (room.createdAt == parsed.first && room.id < parsed.second)
+            }
+            .sortedWith(compareByDescending<RoomRecord> { it.createdAt }.thenByDescending { it.id })
+            .take(pageSize + 1)
+        val page = rows.take(pageSize)
+        val nextCursor = if (rows.size > pageSize) {
+            page.lastOrNull()?.let { Cursors.encode(it.createdAt, it.id) }
+        } else {
+            null
+        }
+        RoomPage(page, nextCursor)
+    }
+
+    override fun roomsForLocation(
+        locationName: String,
+        placeId: String?,
+        locationId: String?,
+        cursor: String?,
+        limit: Int,
+    ): RoomPage = synchronized(this) {
+        val pageSize = limit.coerceAtLeast(1)
+        val parsed = Cursors.parse(cursor)
+        val rows = rooms.values
+            .filter { room ->
+                roomMatchesLocation(room, locationName, placeId, locationId) &&
+                    (parsed == null || room.createdAt < parsed.first ||
+                        (room.createdAt == parsed.first && room.id < parsed.second))
             }
             .sortedWith(compareByDescending<RoomRecord> { it.createdAt }.thenByDescending { it.id })
             .take(pageSize + 1)

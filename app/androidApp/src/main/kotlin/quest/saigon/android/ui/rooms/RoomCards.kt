@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -63,6 +64,8 @@ fun RoomCardsRow(
     onCreateRoom: () -> Unit,
     onRoomClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 14.dp,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -70,9 +73,13 @@ fun RoomCardsRow(
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalPadding),
         ) {
-            CreateRoomCard(language = language, onClick = onCreateRoom)
+            if (leadingContent == null) {
+                CreateRoomCard(language = language, onClick = onCreateRoom)
+            } else {
+                leadingContent()
+            }
             rooms.forEach { room ->
                 RoomCard(room = room, language = language, onClick = { onRoomClick(room.id) })
             }
@@ -83,12 +90,12 @@ fun RoomCardsRow(
 @Composable
 private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
     val tokens = LocalSaigonTokens.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(15.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .width(136.dp)
+            .width(90.dp)
             .aspectRatio(3f / 4f)
             .clip(shape)
             .background(tokens.surface.copy(alpha = 0.6f), shape)
@@ -99,17 +106,17 @@ private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(44.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .background(tokens.accent.copy(alpha = 0.12f)),
         ) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(24.dp))
+            Icon(Icons.Default.Add, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = Copy.text(language, "createRoom"),
             color = tokens.text,
-            fontSize = 15.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
         )
@@ -119,11 +126,11 @@ private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
 @Composable
 private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
     val tokens = LocalSaigonTokens.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(15.dp)
     val title = RoomsStore.localizedName(room, language)
     Box(
         modifier = Modifier
-            .width(136.dp)
+            .width(90.dp)
             .aspectRatio(3f / 4f)
             .shadow(8.dp, shape)
             .clip(shape)
@@ -150,8 +157,8 @@ private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
         Text(
             text = title,
             color = Color.White,
-            fontSize = 19.sp,
-            lineHeight = 22.sp,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
             maxLines = 3,
@@ -159,7 +166,7 @@ private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
             style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 2f), 5f)),
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 7.dp),
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy((-8).dp),
@@ -172,11 +179,11 @@ private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(21.dp)
                         .shadow(2.dp, CircleShape)
                         .clip(CircleShape)
                         .background(tokens.surface)
-                        .border(1.5.dp, Color.White, CircleShape),
+                        .border(1.dp, Color.White, CircleShape),
                 ) {
                     if (!member.photoUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -205,17 +212,21 @@ fun CreateRoomDialog(
     language: Language,
     onDismiss: () -> Unit,
     onCreated: (RoomDto) -> Unit,
+    locationName: String = "",
+    placeId: String? = null,
+    locationId: String? = null,
+    existingRoom: RoomDto? = null,
 ) {
     val state by shared.rooms.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    var description by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var name by androidx.compose.runtime.remember(existingRoom?.id) { androidx.compose.runtime.mutableStateOf(existingRoom?.name.orEmpty()) }
+    var description by androidx.compose.runtime.remember(existingRoom?.id) { androidx.compose.runtime.mutableStateOf(existingRoom?.description.orEmpty()) }
     val tokens = LocalSaigonTokens.current
 
     SaigonDialog(onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = Copy.text(language, "createRoomTitle"),
+                text = Copy.text(language, if (existingRoom == null) "createRoomTitle" else "editRoomTitle"),
                 color = tokens.text,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -239,13 +250,18 @@ fun CreateRoomDialog(
             )
             state.error?.let { Text(it, color = tokens.danger, fontSize = 13.sp) }
             SaigonPrimaryButton(
-                text = Copy.text(language, "createRoom"),
-                enabled = name.isNotBlank() && !state.isCreating,
-                loading = state.isCreating,
+                text = Copy.text(language, if (existingRoom == null) "createRoom" else "save"),
+                enabled = name.isNotBlank() && !state.isCreating && existingRoom?.id !in state.mutatingRoomIds,
+                loading = state.isCreating || existingRoom?.id in state.mutatingRoomIds,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     scope.launch {
-                        shared.rooms.createRoom(name, description)?.let(onCreated)
+                        val saved = if (existingRoom != null) {
+                            shared.rooms.editMyRoom(existingRoom.id, name, description)
+                        } else {
+                            shared.rooms.createRoom(name, description, locationName, placeId, locationId)
+                        }
+                        saved?.let(onCreated)
                     }
                 },
             )

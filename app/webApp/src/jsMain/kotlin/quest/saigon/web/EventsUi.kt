@@ -541,11 +541,34 @@ private fun discoverCommunityCard(router: HistoryRouter, community: CommunityCar
 }
 
 internal fun eventsSummaryButton(router: HistoryRouter): HTMLElement {
-    val button = el("button", "pill-btn events-summary")
+    val button = el("button", "room-discover-card room-create-card feed-explore-card")
     button.setAttribute("type", "button")
-    button.setAttribute("aria-label", Town.t("openEvents"))
-    button.setAttribute("hidden", "hidden")
+    button.setAttribute("aria-label", Town.t("exploreRooms"))
     button.onClick { router.navigate("/discover") }
+    val emoji = el("span", "feed-explore-emoji")
+    val copy = el("span", "feed-explore-copy")
+    button.appendChild(emoji)
+    button.appendChild(copy)
+    val messages = mutableListOf(
+        "📅 ${Town.t("noUpcomingEvents")}",
+        "🛍️ ${Town.t("searchForProducts")}",
+        "🫂 ${Town.t("joinACommunity")}",
+        "🙆 ${Town.t("discoverNewPeople")}",
+        "♥️ ${Town.t("findThingsToDo")}",
+        "🏠 ${Town.t("exploreRooms")}",
+    )
+    var index = 0
+    var visibleIndex = -1
+    fun render(message: String) {
+        emoji.textContent = message.substringBefore(' ')
+        copy.textContent = message.substringAfter(' ')
+    }
+    fun show() {
+        visibleIndex = index
+        render(messages[index])
+        index = (index + 1) % messages.size
+    }
+    show()
     http("GET", "/api/events/summary") { status, body ->
         val eventsLabel = "📅 " + if (status == 200) {
             val parsed = parseJson(body)
@@ -564,27 +587,14 @@ internal fun eventsSummaryButton(router: HistoryRouter): HTMLElement {
         } else {
             Town.t("noUpcomingEvents")
         }
-        val messages = listOf(
-            eventsLabel,
-            "🛍️ ${Town.t("searchForProducts")}",
-            "🫂 ${Town.t("joinACommunity")}",
-            "🙆 ${Town.t("discoverNewPeople")}",
-            "♥️ ${Town.t("findThingsToDo")}",
-            "🏠 ${Town.t("exploreRooms")}",
-        )
-        var index = 0
-        fun show() {
-            if (button.asDynamic().isConnected == false) return
-            button.textContent = messages[index]
-            index = (index + 1) % messages.size
-        }
-        show()
-        button.removeAttribute("hidden")
-        window.asDynamic().setInterval({
-            if (button.asDynamic().isConnected == false) return@setInterval
-            show()
-        }, 3000)
+        messages[0] = eventsLabel
+        if (visibleIndex == 0) render(eventsLabel)
     }
+    val interval = window.asDynamic().setInterval({
+        if (button.asDynamic().isConnected == false) return@setInterval
+        show()
+    }, 3000)
+    addRoomsUiCleanup { window.asDynamic().clearInterval(interval) }
     return button
 }
 

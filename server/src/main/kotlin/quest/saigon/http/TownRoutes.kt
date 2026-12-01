@@ -1904,7 +1904,14 @@ fun Route.townApi(services: TownServices) {
         val viewer = call.user(services)
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, Limits.ROOM_PAGE_SIZE)
             ?: Limits.ROOM_PAGE_SIZE
-        val (items, next) = services.rooms.list(viewer?.id, call.request.queryParameters["cursor"], limit)
+        val (items, next) = services.rooms.list(
+            viewerId = viewer?.id,
+            cursor = call.request.queryParameters["cursor"],
+            limit = limit,
+            locationName = call.request.queryParameters["locationName"],
+            placeId = call.request.queryParameters["placeId"],
+            locationId = call.request.queryParameters["locationId"],
+        )
         call.respondJson(mapOf("rooms" to items.map(::roomPayload), "nextCursor" to next))
     }
 
@@ -1917,11 +1924,29 @@ fun Route.townApi(services: TownServices) {
         val user = call.user(services) ?: return@post call.fail("unauthorized")
         val body = Jsons.parse(call.receiveText())
         val room = try {
-            services.rooms.create(user, Jsons.text(body, "name"), Jsons.text(body, "description"))
+            services.rooms.create(
+                user,
+                Jsons.text(body, "name"),
+                Jsons.text(body, "description"),
+                Jsons.text(body, "locationName"),
+                Jsons.text(body, "placeId").takeIf { it.isNotBlank() },
+                Jsons.text(body, "locationId").takeIf { it.isNotBlank() },
+            )
         } catch (error: TownException) {
             return@post call.fail(error.code)
         }
         call.respondJson(roomPayload(room), HttpStatusCode.Created)
+    }
+
+    patch("/rooms/{id}") {
+        val user = call.user(services) ?: return@patch call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val room = try {
+            services.rooms.edit(user, call.parameters["id"].orEmpty(), Jsons.text(body, "name"), Jsons.text(body, "description"))
+        } catch (error: TownException) {
+            return@patch call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
     }
 
     get("/rooms/{id}") {
@@ -2984,6 +3009,9 @@ private fun roomPayload(view: quest.saigon.town.RoomView): Map<String, Any?> {
         "photoUrl" to room.photoPath?.takeIf { it.isNotBlank() }?.let { "/media/$it" },
         "photoBlocked" to room.photoBlocked,
         "memberCount" to room.memberCount,
+        "locationName" to room.locationName,
+        "placeId" to room.placeId,
+        "locationId" to room.locationId,
         "joined" to view.joined,
         "members" to view.members.map { member ->
             mapOf(

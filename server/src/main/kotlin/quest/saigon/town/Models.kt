@@ -794,6 +794,23 @@ fun activityMatchesLocation(
     }
 }
 
+fun roomMatchesLocation(
+    room: RoomRecord,
+    locationName: String,
+    placeId: String?,
+    locationId: String?,
+): Boolean {
+    val customId = locationId?.takeIf { it.isNotBlank() }
+    val pid = placeId?.takeIf { it.isNotBlank() }
+    return when {
+        customId != null -> room.locationId == customId
+        pid != null -> room.locationId.isNullOrBlank() && room.placeId == pid
+        else -> room.locationId.isNullOrBlank() &&
+            room.placeId.isNullOrBlank() &&
+            room.locationName.equals(locationName.trim(), ignoreCase = true)
+    }
+}
+
 data class CommunityRecord(
     val id: String,
     val name: String,
@@ -880,6 +897,9 @@ data class RoomRecord(
     val photoPath: String? = null,
     val photoBlocked: Boolean = false,
     val translations: TranslationBlob? = null,
+    val locationName: String = "",
+    val placeId: String? = null,
+    val locationId: String? = null,
 )
 
 data class RoomMemberView(

@@ -91,6 +91,7 @@ import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.components.openLocationDestination
 import quest.saigon.android.ui.components.rememberDirectMessageOpener
 import quest.saigon.android.ui.shop.ProductEditorDialog
+import quest.saigon.android.ui.rooms.CreateRoomDialog
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ActivityDto
 import quest.saigon.shared.model.FeatureSuggestionDto
@@ -1506,6 +1507,7 @@ fun MyRoomsScreen(
     val tokens = LocalSaigonTokens.current
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<RoomDto?>(null) }
+    var pendingEdit by remember { mutableStateOf<RoomDto?>(null) }
 
     LaunchedEffect(Unit) { shared.rooms.loadMine() }
 
@@ -1565,6 +1567,9 @@ fun MyRoomsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            SaigonIconButton(onClick = { pendingEdit = room }, overlay = false) {
+                                Icon(Icons.Default.Edit, contentDescription = Copy.text(lang, "edit"), tint = tokens.accent)
+                            }
                             SaigonIconButton(onClick = { pendingDelete = room }, overlay = false) {
                                 Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
                             }
@@ -1588,6 +1593,16 @@ fun MyRoomsScreen(
                 }
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+
+    pendingEdit?.let { room ->
+        CreateRoomDialog(
+            shared = shared,
+            language = lang,
+            existingRoom = room,
+            onDismiss = { pendingEdit = null },
+            onCreated = { pendingEdit = null },
         )
     }
 }

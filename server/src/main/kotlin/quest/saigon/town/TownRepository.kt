@@ -120,6 +120,7 @@ interface TownRepository {
     fun findRoom(id: String): RoomRecord?
     fun updateRoom(room: RoomRecord): RoomRecord?
     fun roomsPage(cursor: String?, limit: Int): RoomPage
+    fun roomsForLocation(locationName: String, placeId: String?, locationId: String?, cursor: String?, limit: Int): RoomPage
     fun roomsCreatedBy(userId: String): List<RoomRecord>
     fun deleteRoom(id: String): RoomRecord?
     fun roomsWithoutPhoto(): List<RoomRecord>

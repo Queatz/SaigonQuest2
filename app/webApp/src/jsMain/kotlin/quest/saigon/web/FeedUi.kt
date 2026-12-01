@@ -125,7 +125,7 @@ internal fun feedScreen(
     if (communityId == null && onBack == null && searchQuery.isNullOrBlank()) {
         shell.asDynamic().classList.add("has-current-status-row")
         val statusSection = currentStatusRow(shell, router)
-        statusSection.appendChild(eventsSummaryButton(router))
+        statusSection.appendChild(feedRoomsRow(router))
         shell.appendChild(statusSection)
     }
     if (

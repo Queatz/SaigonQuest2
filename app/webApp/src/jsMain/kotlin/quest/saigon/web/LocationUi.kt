@@ -19,7 +19,10 @@ internal fun openLocationSheet(
     val place = location.trim()
     if (place.isBlank()) return
     if (host.asDynamic().querySelector(".location-sheet") != null) return
-    val chrome = SheetChrome("comment-sheet location-sheet", place)
+    var stopLocationRooms: (() -> Unit)? = null
+    val chrome = SheetChrome("comment-sheet location-sheet", place) {
+        stopLocationRooms?.invoke()
+    }
     val body = el("div", "location-sheet-body")
     val mapBox = el("div", "location-sheet-map")
     val directions = el("button", "primary location-sheet-directions", text = Town.t("directions"))
@@ -65,10 +68,13 @@ internal fun openLocationSheet(
         ) { photoId -> "/api/places/photos/${encodeQuery(photoId)}" },
     )
     val activityList = el("div", "activity-list")
+    val (roomsSection, stopRoomsObserve) = locationRoomsSection(host, router, place, placeId, customLocationId)
+    stopLocationRooms = stopRoomsObserve
     val activitiesHead = el("div", "section-head")
     activitiesHead.appendChild(el("h3", text = Town.t("activities")))
     body.appendChild(activitiesHead)
     body.appendChild(activityList)
+    body.appendChild(roomsSection)
     body.appendChild(countHead)
     body.appendChild(grid)
     chrome.sheet.appendChild(body)

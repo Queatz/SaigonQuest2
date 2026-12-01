@@ -555,13 +555,6 @@ fun ComposerScreen(
                     },
                     label = "💭 ${Copy.text(lang, "firstComment")}",
                 )
-                if (selectedCommunity != null) {
-                    SaigonPillChip(
-                        selected = communityOnly,
-                        onClick = { communityOnly = !communityOnly },
-                        label = Copy.text(lang, "communityOnly"),
-                    )
-                }
                 SaigonPillChip(
                     selected = enableEvent,
                     onClick = {
@@ -576,6 +569,22 @@ fun ComposerScreen(
                 SaigonPillChip(selected = enableQuestion, onClick = { enableQuestion = !enableQuestion }, label = "❓ ${Copy.text(lang, "askQuestion")}")
                 SaigonPillChip(selected = enableCta, onClick = { enableCta = !enableCta }, label = "📣 ${Copy.text(lang, "addCallToAction")}")
                 SaigonPillChip(selected = enableOpenChat, onClick = { enableOpenChat = !enableOpenChat }, label = "💬 ${Copy.text(lang, "addOpenChat")}")
+            }
+
+            if (selectedCommunity != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SaigonSwitch(
+                        checked = communityOnly,
+                        onCheckedChange = { communityOnly = it },
+                        label = Copy.text(lang, "communityOnly"),
+                    )
+                    Text(
+                        text = Copy.text(lang, "communityOnlyHint"),
+                        modifier = Modifier.padding(start = 54.dp),
+                        color = tokens.muted,
+                        fontSize = 12.sp,
+                    )
+                }
             }
 
             if (firstCommentEnabled) {

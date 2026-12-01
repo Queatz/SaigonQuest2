@@ -146,6 +146,9 @@ data class RoomDto(
     val joined: Boolean = false,
     val members: List<RoomMemberDto> = emptyList(),
     val translations: RoomTranslationsDto? = null,
+    val locationName: String = "",
+    val placeId: String? = null,
+    val locationId: String? = null,
 )
 
 @Serializable
@@ -156,6 +159,15 @@ data class RoomsPageDto(
 
 @Serializable
 data class CreateRoomRequest(
+    val name: String,
+    val description: String = "",
+    val locationName: String = "",
+    val placeId: String? = null,
+    val locationId: String? = null,
+)
+
+@Serializable
+data class UpdateRoomRequest(
     val name: String,
     val description: String = "",
 )

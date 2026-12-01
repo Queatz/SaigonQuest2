@@ -721,4 +721,52 @@ class FeatureStoresTest {
         assertEquals("tapped", rooms.state.value.rooms.first().id)
         assertEquals(listOf("tapped", "other"), rooms.state.value.rooms.map { it.id })
     }
+
+    @Test
+    fun roomsStoreKeepsLocationRoomsSeparateAndReflectsOwnerEdits() = runTest {
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                when {
+                    req.url.encodedPath == "/api/rooms" && req.method == HttpMethod.Get && req.url.parameters["placeId"] == "park-1" -> respond(
+                        """{"rooms":[{"id":"location-room","name":"Park room","locationName":"Central Park","placeId":"park-1"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.url.encodedPath == "/api/rooms" && req.method == HttpMethod.Get -> respond(
+                        """{"rooms":[{"id":"global-room","name":"Global room"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.url.encodedPath == "/api/me/rooms" -> respond(
+                        """{"rooms":[{"id":"owned","name":"Old name","createdBy":"u1"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.url.encodedPath == "/api/rooms/owned" && req.method == HttpMethod.Patch -> respond(
+                        """{"id":"owned","name":"New name","description":"Updated","createdBy":"u1"}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val rooms = RoomsStore(api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        rooms.loadFirst()
+        advanceUntilIdle()
+        rooms.loadLocation("Central Park", placeId = "park-1")
+        advanceUntilIdle()
+        assertEquals(listOf("global-room"), rooms.state.value.rooms.map { it.id })
+        assertEquals(listOf("location-room"), rooms.state.value.locationRooms.map { it.id })
+
+        rooms.loadMine()
+        advanceUntilIdle()
+        val updated = rooms.editMyRoom("owned", "New name", "Updated")
+        assertEquals("New name", updated?.name)
+        assertEquals("New name", rooms.state.value.myRooms.single().name)
+        assertEquals(listOf("global-room"), rooms.state.value.rooms.map { it.id })
+    }
 }

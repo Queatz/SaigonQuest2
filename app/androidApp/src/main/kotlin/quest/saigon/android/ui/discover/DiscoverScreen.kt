@@ -212,8 +212,8 @@ fun DiscoverScreen(
     val sessionState by shared.session.state.collectAsState()
     val discoverState by shared.discover.state.collectAsState()
     val activityState by shared.activity.state.collectAsState()
-    val shopState by shared.shop.state.collectAsState()
     val roomsState by shared.rooms.state.collectAsState()
+    val shopState by shared.shop.state.collectAsState()
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
     val scope = rememberCoroutineScope()
@@ -1308,6 +1308,7 @@ fun LocationDetailScreen(
     val sessionState by shared.session.state.collectAsState()
     val discoverState by shared.discover.state.collectAsState()
     val activityState by shared.activity.state.collectAsState()
+    val roomsState by shared.rooms.state.collectAsState()
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
     val context = LocalContext.current
@@ -1318,6 +1319,7 @@ fun LocationDetailScreen(
     var descInput by remember { mutableStateOf("") }
     var quickActivityDraft by remember { mutableStateOf("") }
     var showCreateActivity by remember { mutableStateOf(false) }
+    var showCreateRoom by remember { mutableStateOf(false) }
     var viewerPhotos by remember { mutableStateOf<List<UserPhotoDto>>(emptyList()) }
     var viewerInitialIndex by remember { mutableStateOf<Int?>(null) }
     var pendingDeletePhoto by remember { mutableStateOf<UserPhotoDto?>(null) }
@@ -1336,6 +1338,10 @@ fun LocationDetailScreen(
 
     LaunchedEffect(idOrToken) {
         shared.discover.ensureLocationOpen(idOrToken)
+    }
+
+    LaunchedEffect(detail?.name, detail?.placeId, detail?.locationId) {
+        detail?.let { shared.rooms.loadLocation(it.name, it.placeId, it.locationId) }
     }
 
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -1572,6 +1578,23 @@ fun LocationDetailScreen(
                         }
                     }
                 }
+                item {
+                    Text(Copy.text(lang, "rooms"), color = tokens.text, style = MaterialTheme.typography.titleMedium)
+                }
+                item {
+                    RoomCardsRow(
+                        rooms = roomsState.locationRooms,
+                        language = lang,
+                        onCreateRoom = {
+                            if (sessionState.me == null) onRequireAuth() else showCreateRoom = true
+                        },
+                        onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
+                        horizontalPadding = 0.dp,
+                    )
+                    if (roomsState.isLoadingLocationRooms && roomsState.locationRooms.isEmpty()) {
+                        Text(Copy.text(lang, "loading"), color = tokens.muted, fontSize = 13.sp)
+                    }
+                }
 
                 // 6. Posts (.location-sheet-count + .location-sheet-grid)
                 if (detail.posts.isNotEmpty()) {
@@ -1647,6 +1670,21 @@ fun LocationDetailScreen(
                 shared.discover.openLocation(detail.name, detail.placeId, detail.locationId, detail.place)
             },
             onDismiss = { showCreateActivity = false },
+        )
+    }
+
+    if (showCreateRoom && detail != null) {
+        CreateRoomDialog(
+            shared = shared,
+            language = lang,
+            locationName = detail.name,
+            placeId = detail.placeId,
+            locationId = detail.locationId,
+            onDismiss = { showCreateRoom = false },
+            onCreated = { room ->
+                showCreateRoom = false
+                onNavigate(AppRoute.Room(room.id))
+            },
         )
     }
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -23,6 +24,8 @@ import quest.saigon.town.InMemoryTownRepository
 import quest.saigon.town.MusicService
 import quest.saigon.town.NotificationHub
 import quest.saigon.town.RoomService
+import quest.saigon.town.TranslationService
+import quest.saigon.town.Translator
 import quest.saigon.town.TownServices
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -103,6 +106,89 @@ class RoomBehaviorTest {
             setBody("""{"name":"Okay","description":"${"x".repeat(281)}"}""")
         }
         assertEquals(HttpStatusCode.BadRequest, tooLongDescription.status)
+    }
+
+    @Test
+    fun roomEditsAreOwnerOnlyRegeneratePhotosAndKeepLocationScope() = testApplication {
+        val pendingJobs = mutableListOf<Runnable>()
+        val pendingTranslations = mutableListOf<Runnable>()
+        val renderedNames = mutableListOf<String>()
+        val translatedFields = mutableListOf<Map<String, String>>()
+        val sampleJpeg = ImageOps().writeJpeg(
+            BufferedImage(16, 12, BufferedImage.TYPE_INT_RGB).apply {
+                createGraphics().apply {
+                    color = Color(220, 140, 110)
+                    fillRect(0, 0, 16, 12)
+                    dispose()
+                }
+            },
+            0.85f,
+        )
+        val services = services(
+            roomConfigured = true,
+            roomExecutor = Executor { pendingJobs += it },
+            roomTranslations = TranslationService(
+                translator = Translator { fields, locales ->
+                    translatedFields += fields
+                    locales.associateWith { locale -> fields.mapValues { (_, value) -> if (locale == "vi") "VI $value" else value } }
+                },
+                configured = true,
+                executor = Executor { pendingTranslations += it },
+            ),
+            roomRenderer = WantPhotoRenderer { name ->
+                renderedNames += name
+                sampleJpeg
+            },
+        )
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550107")
+        register(minh, "Minh", "0905550108")
+
+        val created = mapper.readTree(
+            linh.post("/api/rooms") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Dog park","description":"Dogs meet","locationName":"Central Park","placeId":"park-1"}""")
+            }.bodyAsText(),
+        )
+        val roomId = created.path("id").asText()
+        assertEquals("Central Park", created.path("locationName").asText())
+        assertEquals("park-1", created.path("placeId").asText())
+        assertEquals(1, pendingTranslations.size)
+        assertEquals(1, mapper.readTree(linh.get("/api/rooms?locationName=Central%20Park&placeId=park-1").bodyAsText()).path("rooms").size())
+        assertEquals(0, mapper.readTree(linh.get("/api/rooms?locationName=Central%20Park&placeId=park-2").bodyAsText()).path("rooms").size())
+
+        val denied = minh.patch("/api/rooms/$roomId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Not your room","description":"No"}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, denied.status)
+
+        val edited = linh.patch("/api/rooms/$roomId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Dog park friends","description":"A shady place to meet"}""")
+        }
+        assertEquals(HttpStatusCode.OK, edited.status)
+        val editedPayload = mapper.readTree(edited.bodyAsText())
+        assertEquals("Dog park friends", editedPayload.path("name").asText())
+        assertEquals("A shady place to meet", editedPayload.path("description").asText())
+        assertTrue(editedPayload.path("photoUrl").isNull)
+        assertEquals(2, pendingJobs.size)
+        assertEquals(2, pendingTranslations.size)
+        pendingJobs.removeAt(0).run()
+        assertTrue(renderedNames.isEmpty())
+        pendingJobs.removeAt(0).run()
+        assertEquals(listOf("Dog park friends"), renderedNames)
+        pendingTranslations.removeAt(0).run()
+        pendingTranslations.removeAt(0).run()
+        assertTrue(mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("photoUrl").asText().startsWith("/media/rooms/"))
+        val translatedRoom = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText())
+        assertEquals("Dog park friends", translatedRoom.path("translations").path("en").path("name").asText())
+        assertEquals("VI Dog park friends", translatedRoom.path("translations").path("vi").path("name").asText())
+        assertTrue(translatedFields.any { it["name"] == "Dog park friends" && it["description"] == "A shady place to meet" })
+        val stillScoped = mapper.readTree(linh.get("/api/rooms?placeId=park-1").bodyAsText()).path("rooms")
+        assertEquals(listOf("Dog park friends"), (0 until stillScoped.size()).map { stillScoped.path(it).path("name").asText() })
     }
 
     @Test
@@ -283,6 +369,7 @@ class RoomBehaviorTest {
         roomConfigured: Boolean = false,
         roomExecutor: Executor = Executor { it.run() },
         roomRenderer: WantPhotoRenderer? = null,
+        roomTranslations: TranslationService = TranslationService(),
     ): TownServices {
         val repo = InMemoryTownRepository()
         val uploads = UploadStore(File.createTempFile("sq-room", "").apply {
@@ -319,6 +406,7 @@ class RoomBehaviorTest {
                 renderer = roomRenderer,
                 configured = roomConfigured,
                 executor = roomExecutor,
+                translations = roomTranslations,
                 clock = clock,
                 hub = hub,
             ),

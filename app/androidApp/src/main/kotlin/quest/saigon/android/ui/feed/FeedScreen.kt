@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -100,6 +102,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpOffset
@@ -148,6 +151,7 @@ import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.components.openLocationDestination
 import quest.saigon.android.ui.components.rememberDirectMessageOpener
+import quest.saigon.android.ui.rooms.RoomCardsRow
 import quest.saigon.feedMotion
 import quest.saigon.postMessageNeedsMore
 import quest.saigon.previewPostMessage
@@ -197,6 +201,7 @@ fun FeedScreen(
     val notifState by shared.notifications.state.collectAsState()
     val msgState by shared.messages.state.collectAsState()
     val discoverState by shared.discover.state.collectAsState()
+    val roomsState by shared.rooms.state.collectAsState()
     val statusState by shared.currentStatuses.state.collectAsState()
     val audioState by audioPlayer.state.collectAsState()
     val lang = sessionState.language
@@ -232,6 +237,7 @@ fun FeedScreen(
     var feedMusicEnabled by remember { mutableStateOf(false) }
     var feedScrolling by remember { mutableStateOf(false) }
     var checkInBubblesHidden by remember { mutableStateOf(false) }
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
     val openDirectMessage = rememberDirectMessageOpener(
         shared = shared,
         onNavigate = onNavigate,
@@ -299,6 +305,7 @@ fun FeedScreen(
             activeCommunity = null
             shared.discover.refreshCheckIns()
             shared.discover.loadSummary()
+            shared.rooms.loadFirst()
         }
     }
 
@@ -672,7 +679,9 @@ fun FeedScreen(
             visible = !peeking,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onGloballyPositioned { topOverlayHeightPx = it.size.height },
         ) {
             val currentPost = feedState.selectedPost
             Column(
@@ -974,15 +983,39 @@ fun FeedScreen(
                     }
 
                     if (communityId == null) {
-                        EventsSummaryRotatingButton(
-                            today = discoverState.summary.today,
-                            tomorrow = discoverState.summary.tomorrow,
-                            week = discoverState.summary.week,
+                        RoomCardsRow(
+                            rooms = roomsState.rooms.take(Limits.ROOM_PAGE_SIZE),
                             language = lang,
-                            onClick = { onNavigate(AppRoute.Discover) },
+                            onCreateRoom = {},
+                            onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
+                            horizontalPadding = 16.dp,
                             modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
+                                .layout { measurable, constraints ->
+                                    val inset = 16.dp.roundToPx()
+                                    val extraWidth = inset * 2
+                                    val placeable = measurable.measure(
+                                        constraints.copy(
+                                            minWidth = constraints.minWidth + extraWidth,
+                                            maxWidth = constraints.maxWidth + extraWidth,
+                                        ),
+                                    )
+                                    layout(
+                                        (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth),
+                                        placeable.height,
+                                    ) {
+                                        placeable.place(-inset, 0)
+                                    }
+                                }
                                 .padding(top = 10.dp),
+                            leadingContent = {
+                                EventsSummaryRotatingButton(
+                                    today = discoverState.summary.today,
+                                    tomorrow = discoverState.summary.tomorrow,
+                                    week = discoverState.summary.week,
+                                    language = lang,
+                                    onClick = { onNavigate(AppRoute.Discover) },
+                                )
+                            },
                         )
                     }
                 }
@@ -993,6 +1026,7 @@ fun FeedScreen(
                         language = lang,
                         hidden = checkInBubblesHidden,
                         onClick = { checkIn -> activeCheckIn = checkIn },
+                        modifier = Modifier.offset { IntOffset(0, topOverlayHeightPx) },
                     )
                 }
             }
@@ -1316,6 +1350,8 @@ private fun EventsSummaryRotatingButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(20.dp)
     val eventsLabel = remember(today, tomorrow, week, language) {
         "📅 " + when {
             today == 1L -> Copy.text(language, "eventToday")
@@ -1344,14 +1380,34 @@ private fun EventsSummaryRotatingButton(
             idx = (idx + 1) % messages.size
         }
     }
-    Box(modifier = modifier) {
-        FeedOverlayPill(
-            label = messages[idx],
-            onClick = onClick,
-            horizontalPadding = 12.dp,
-            verticalPadding = 8.dp,
-            fontSize = 14.sp,
-        )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .width(90.dp)
+            .aspectRatio(3f / 4f)
+            .clip(shape)
+            .background(tokens.surface.copy(alpha = 0.6f), shape)
+            .border(1.5.dp, tokens.line, shape)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+    ) {
+        val message = messages[idx]
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(text = message.substringBefore(' '), fontSize = 21.sp, lineHeight = 24.sp)
+            Text(
+                text = message.substringAfter(' '),
+                color = tokens.text,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -1393,6 +1449,7 @@ private fun CheckInBubblesRow(
     language: Language,
     hidden: Boolean,
     onClick: (CheckInDto) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val bubblesAlpha by animateFloatAsState(
         targetValue = if (hidden) 0f else 1f,
@@ -1411,7 +1468,7 @@ private fun CheckInBubblesRow(
     )
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = bubblesAlpha }
             .padding(top = 12.dp),
