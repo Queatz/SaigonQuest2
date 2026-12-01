@@ -92,6 +92,7 @@ import quest.saigon.android.ui.components.openLocationDestination
 import quest.saigon.android.ui.components.rememberDirectMessageOpener
 import quest.saigon.android.ui.shop.ProductEditorDialog
 import quest.saigon.android.ui.rooms.CreateRoomDialog
+import quest.saigon.android.ui.rooms.RoomActionDialog
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ActivityDto
 import quest.saigon.shared.model.FeatureSuggestionDto
@@ -100,6 +101,7 @@ import quest.saigon.shared.model.OwnedPostDto
 import quest.saigon.shared.model.PlaceSuggestionDto
 import quest.saigon.shared.model.ProductDto
 import quest.saigon.shared.model.RoomDto
+import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.UpdateMeRequest
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.store.WantsStore
@@ -1508,6 +1510,8 @@ fun MyRoomsScreen(
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<RoomDto?>(null) }
     var pendingEdit by remember { mutableStateOf<RoomDto?>(null) }
+    var pendingEditAction by remember { mutableStateOf<Pair<RoomDto, RoomActionDto>?>(null) }
+    var pendingDeleteAction by remember { mutableStateOf<Pair<RoomDto, RoomActionDto>?>(null) }
 
     LaunchedEffect(Unit) { shared.rooms.loadMine() }
 
@@ -1534,44 +1538,75 @@ fun MyRoomsScreen(
                         onClick = { onNavigate(AppRoute.Room(room.id)) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(SaigonBrushes.primaryGradient),
-                            ) {
-                                room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
-                                    AsyncImage(
-                                        model = photoUrl,
-                                        contentDescription = RoomsStore.localizedName(room, lang),
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(SaigonBrushes.primaryGradient),
+                                ) {
+                                    room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
+                                        AsyncImage(
+                                            model = photoUrl,
+                                            contentDescription = RoomsStore.localizedName(room, lang),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = RoomsStore.localizedName(room, lang),
+                                        color = tokens.text,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 16.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = RoomsStore.localizedDescription(room, lang).ifBlank { "${room.memberCount} ${Copy.text(lang, "roomPeople")}" },
+                                        color = tokens.muted,
+                                        fontSize = 13.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                SaigonIconButton(onClick = { pendingEdit = room }, overlay = false) {
+                                    Icon(Icons.Default.Edit, contentDescription = Copy.text(lang, "edit"), tint = tokens.accent)
+                                }
+                                SaigonIconButton(onClick = { pendingDelete = room }, overlay = false) {
+                                    Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
+                                }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                            if (room.actions.isNotEmpty()) {
                                 Text(
-                                    text = RoomsStore.localizedName(room, lang),
-                                    color = tokens.text,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 16.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = RoomsStore.localizedDescription(room, lang).ifBlank { "${room.memberCount} ${Copy.text(lang, "roomPeople")}" },
+                                    text = Copy.text(lang, "roomActions"),
                                     color = tokens.muted,
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 4.dp),
                                 )
-                            }
-                            SaigonIconButton(onClick = { pendingEdit = room }, overlay = false) {
-                                Icon(Icons.Default.Edit, contentDescription = Copy.text(lang, "edit"), tint = tokens.accent)
-                            }
-                            SaigonIconButton(onClick = { pendingDelete = room }, overlay = false) {
-                                Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
+                                room.actions.forEach { action ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = action.text,
+                                            color = tokens.text,
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        SaigonIconButton(onClick = { pendingEditAction = room to action }, overlay = false) {
+                                            Icon(Icons.Default.Edit, contentDescription = Copy.text(lang, "edit"), tint = tokens.accent)
+                                        }
+                                        SaigonIconButton(onClick = { pendingDeleteAction = room to action }, overlay = false) {
+                                            Icon(Icons.Default.Delete, contentDescription = Copy.text(lang, "delete"), tint = tokens.danger)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1603,6 +1638,32 @@ fun MyRoomsScreen(
             existingRoom = room,
             onDismiss = { pendingEdit = null },
             onCreated = { pendingEdit = null },
+        )
+    }
+
+    pendingEditAction?.let { (room, action) ->
+        RoomActionDialog(
+            shared = shared,
+            language = lang,
+            roomId = room.id,
+            existingAction = action,
+            onDismiss = { pendingEditAction = null },
+        )
+    }
+
+    pendingDeleteAction?.let { (room, action) ->
+        SaigonConfirmDialog(
+            title = Copy.text(lang, "deleteRoomActionAsk"),
+            hint = Copy.text(lang, "deleteRoomActionHint"),
+            confirmLabel = Copy.text(lang, "delete"),
+            cancelLabel = Copy.text(lang, "cancel"),
+            loading = room.id in state.mutatingRoomIds,
+            onConfirm = {
+                scope.launch {
+                    if (shared.rooms.deleteMyRoomAction(room.id, action.id) != null) pendingDeleteAction = null
+                }
+            },
+            onDismiss = { pendingDeleteAction = null },
         )
     }
 }

@@ -127,6 +127,11 @@ interface TownRepository {
     fun updateRoomPhoto(roomId: String, photoPath: String?, photoBlocked: Boolean = false): RoomRecord?
     fun roomMembers(roomId: String): List<String>
     fun roomPeople(roomId: String, limit: Int): List<RoomMemberView>
+    fun insertRoomAction(action: RoomActionRecord): RoomActionRecord
+    fun findRoomAction(id: String): RoomActionRecord?
+    fun roomActions(roomId: String): List<RoomActionRecord>
+    fun updateRoomAction(action: RoomActionRecord): RoomActionRecord?
+    fun deleteRoomAction(id: String): RoomActionRecord?
     fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean
     fun leaveRoom(roomId: String, userId: String): Boolean
     fun isRoomMember(roomId: String, userId: String): Boolean

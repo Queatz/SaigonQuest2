@@ -28,6 +28,7 @@ class InMemoryTownRepository : TownRepository {
     private val wantMemberships = ConcurrentHashMap<String, WantMember>()
     private val rooms = ConcurrentHashMap<String, RoomRecord>()
     private val roomMemberships = ConcurrentHashMap<String, RoomMember>()
+    private val roomActions = ConcurrentHashMap<String, RoomActionRecord>()
     private val attendances = ConcurrentHashMap<String, Attendance>()
     private val pollVotes = ConcurrentHashMap<String, PollVote>()
     private val questionAnswers = ConcurrentHashMap<String, QuestionAnswerRecord>()
@@ -977,6 +978,7 @@ class InMemoryTownRepository : TownRepository {
     override fun deleteRoom(id: String): RoomRecord? = synchronized(this) {
         val removed = rooms.remove(id) ?: return@synchronized null
         roomMemberships.entries.removeIf { it.value.roomId == id }
+        roomActions.entries.removeIf { it.value.roomId == id }
         removed
     }
 
@@ -1010,6 +1012,27 @@ class InMemoryTownRepository : TownRepository {
                     joinedAt = membership.joinedAt,
                 )
             }
+
+    override fun insertRoomAction(action: RoomActionRecord): RoomActionRecord = synchronized(this) {
+        val stored = if (action.id.isBlank()) action.copy(id = newId()) else action
+        roomActions[stored.id] = stored
+        stored
+    }
+
+    override fun findRoomAction(id: String): RoomActionRecord? = roomActions[id]
+
+    override fun roomActions(roomId: String): List<RoomActionRecord> = synchronized(this) {
+        roomActions.values.filter { it.roomId == roomId }
+            .sortedWith(compareBy<RoomActionRecord> { it.createdAt }.thenBy { it.id })
+    }
+
+    override fun updateRoomAction(action: RoomActionRecord): RoomActionRecord? = synchronized(this) {
+        if (!roomActions.containsKey(action.id)) return@synchronized null
+        roomActions[action.id] = action
+        action
+    }
+
+    override fun deleteRoomAction(id: String): RoomActionRecord? = roomActions.remove(id)
 
     override fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean = synchronized(this) {
         val room = rooms[roomId] ?: return@synchronized false

@@ -134,6 +134,14 @@ data class RoomTranslationsDto(
 )
 
 @Serializable
+data class RoomActionDto(
+    val id: String,
+    val roomId: String = "",
+    val text: String = "",
+    val createdAt: Long = 0L,
+)
+
+@Serializable
 data class RoomDto(
     val id: String,
     val name: String = "",
@@ -149,6 +157,7 @@ data class RoomDto(
     val locationName: String = "",
     val placeId: String? = null,
     val locationId: String? = null,
+    val actions: List<RoomActionDto> = emptyList(),
 )
 
 @Serializable
@@ -175,6 +184,12 @@ data class UpdateRoomRequest(
 @Serializable
 data class RoomStartChatRequest(
     val userIds: List<String>,
+    val actionIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class RoomActionRequest(
+    val text: String,
 )
 
 @Serializable

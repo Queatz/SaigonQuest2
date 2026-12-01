@@ -659,6 +659,11 @@ button { cursor: pointer; }
     pointer-events: none;
 }
 
+.feed-shell:has(.slide.peeking) > .feed-status-section {
+    opacity: 0;
+    pointer-events: none;
+}
+
 .card {
     position: relative;
     z-index: 1;
@@ -4120,7 +4125,7 @@ span.event-face {
 .discover-rooms { grid-area: rooms; min-width: 0; }
 .discover-rooms-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .discover-rooms-heading h3 { margin: 0; }
-.room-card-row { display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 2px 16px 8px; scroll-snap-type: x mandatory; }
+.room-card-row { display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 2px 0 8px; scroll-snap-type: x mandatory; }
 .room-discover-card { position: relative; display: flex; flex: 0 0 84px; aspect-ratio: 3 / 4; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; overflow: hidden; padding: 8px 6px; border: 1px solid rgba(255,255,255,.25); border-radius: 14px; background: linear-gradient(145deg, #f28a72, #73519b 58%, #222b4a); color: #fff; text-align: center; cursor: pointer; scroll-snap-align: start; }
 .room-discover-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .room-discover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,18,30,.08), rgba(15,13,28,.76)); }
@@ -4139,10 +4144,13 @@ span.event-face {
 .room-create-form { width: min(460px, 100%); }
 .room-create-form textarea { min-height: 110px; resize: vertical; }
 .room-create-form .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.room-action-form { width: min(420px, 100%); }
+.room-action-form .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .rooms-screen { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: linear-gradient(145deg, #f28a72, #73519b 58%, #222b4a); color: #fff; }
 .rooms-pager { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab; }
-.rooms-pager.is-dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.rooms-pager.is-dragging, .rooms-pager.is-settling { scroll-snap-type: none; }
+.rooms-pager.is-dragging { cursor: grabbing; user-select: none; }
 .rooms-pager.is-dragging * { user-select: none; }
 .rooms-pager::-webkit-scrollbar { display: none; }
 .room-slide { position: relative; flex: 0 0 100%; width: 100%; height: 100%; overflow: hidden; scroll-snap-align: start; background: linear-gradient(145deg, #f28a72, #73519b 58%, #222b4a); }
@@ -4156,6 +4164,9 @@ span.event-face {
 .room-share { display: grid; grid-column: 3; grid-row: 1; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; margin: 0; border: 1px solid rgba(255,255,255,.4); border-radius: 50%; background: rgba(10,10,20,.4); color: #fff; }
 .room-share svg { width: 21px; height: 21px; }
 .room-screen-people { position: absolute; inset: max(190px, calc(env(safe-area-inset-top) + 160px)) 0 220px; z-index: 2; }
+.room-screen-actions { position: absolute; inset: max(190px, calc(env(safe-area-inset-top) + 160px)) 0 220px; z-index: 3; pointer-events: none; }
+.room-action-bubble { position: absolute; max-width: min(142px, 40vw); padding: 8px 12px; border: 1px solid rgba(255,255,255,.9); border-radius: 20px; background: #fff; color: #252331; font-size: 12px; font-weight: 800; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer; pointer-events: auto; transform: translate(-50%, 0); box-shadow: 0 6px 18px rgba(0,0,0,.24); animation: room-action-float 3.8s ease-in-out infinite; }
+.room-action-bubble.selected { outline: 3px solid #ffc96e; }
 .room-person { position: absolute; display: grid; justify-items: center; gap: 5px; width: 88px; margin: 0; padding: 0; border: 0; background: transparent; color: #fff; cursor: pointer; animation: room-person-breathe 3.8s ease-in-out infinite; animation-delay: var(--person-delay, 0ms); text-shadow: 0 2px 5px rgba(0,0,0,.9); }
 .room-person.selected .room-person-face { outline: 3px solid #ffc96e; }
 .room-person-self { cursor: default; }
@@ -4171,7 +4182,12 @@ span.event-face {
 .room-screen-action { width: 100%; min-height: 50px; }
 .rooms-empty { position: absolute; inset: 45% 20px auto; margin: 0; text-align: center; }
 .my-rooms-list { display: grid; gap: 10px; }
-.my-room-row { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.my-room-row { display: grid; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.my-room-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.my-room-action-list { display: grid; gap: 6px; padding: 0 4px; color: var(--text); }
+.my-room-action-list > strong { color: var(--muted); font-size: 12px; }
+.my-room-action { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.my-room-action > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
 .my-room-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .my-room-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .location-rooms { margin: 12px 0; }
@@ -4180,6 +4196,7 @@ span.event-face {
 .location-rooms .rooms-empty { position: static; flex: 0 0 auto; align-self: center; }
 .my-room-photo { width: 56px; height: 72px; flex: 0 0 56px; border-radius: 10px; object-fit: cover; background: linear-gradient(145deg, #f28a72, #73519b 58%, #222b4a); }
 @keyframes room-person-breathe { 0%, 100% { transform: translate(-50%, 0) scale(1); } 50% { transform: translate(-50%, -5px) scale(1.035); } }
+@keyframes room-action-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
 
 .check-in-event-bubble {
     position: relative;
@@ -6173,6 +6190,7 @@ span.event-face {
     align-items: flex-start;
     gap: 5px;
     pointer-events: auto;
+    transition: opacity .18s ease;
 }
 
 .current-status-scroll {
@@ -6253,6 +6271,7 @@ span.event-face {
 }
 
 .feed-status-section > .discover-rooms { width: 100%; }
+.feed-status-section .room-card-row { padding-left: 16px; padding-right: 16px; }
 
 .has-current-status-row .check-in-bubbles {
     --check-in-top: calc(264px + env(safe-area-inset-top));

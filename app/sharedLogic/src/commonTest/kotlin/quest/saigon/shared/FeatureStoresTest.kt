@@ -8,6 +8,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import quest.saigon.Language
 import quest.saigon.shared.model.CreateActivityRequest
+import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
 import quest.saigon.shared.platform.InMemoryTokenStorage
 import quest.saigon.shared.store.*
@@ -768,5 +770,68 @@ class FeatureStoresTest {
         assertEquals("New name", updated?.name)
         assertEquals("New name", rooms.state.value.myRooms.single().name)
         assertEquals(listOf("global-room"), rooms.state.value.rooms.map { it.id })
+    }
+
+    @Test
+    fun roomsStoreMutatesActionsAndSendsSelectedActionIdsToChatStart() = runTest {
+        var chatRequest = ""
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val path = req.url.encodedPath
+                when {
+                    path == "/api/rooms" && req.method == HttpMethod.Get -> respond(
+                        """{"rooms":[{"id":"r1","name":"Room","createdBy":"u1"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/me/rooms" -> respond(
+                        """{"rooms":[{"id":"r1","name":"Room","createdBy":"u1"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r1/actions" && req.method == HttpMethod.Post -> respond(
+                        """{"id":"r1","name":"Room","createdBy":"u1","actions":[{"id":"a1","roomId":"r1","text":"Coffee","createdAt":1}]}""",
+                        HttpStatusCode.Created,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r1/actions/a1" && req.method == HttpMethod.Patch -> respond(
+                        """{"id":"r1","name":"Room","createdBy":"u1","actions":[{"id":"a1","roomId":"r1","text":"Walk","createdAt":1}]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r1/actions/a1" && req.method == HttpMethod.Delete -> respond(
+                        """{"id":"r1","name":"Room","createdBy":"u1","actions":[]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/rooms/r1/chat" && req.method == HttpMethod.Post -> {
+                        chatRequest = (req.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+                        respond("""{"id":"c1","type":"direct"}""", HttpStatusCode.Created, jsonHeaders)
+                    }
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val rooms = RoomsStore(api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        rooms.loadFirst()
+        rooms.loadMine()
+        advanceUntilIdle()
+        val added = rooms.addMyRoomAction("r1", "Coffee")
+        assertEquals("Coffee", added?.actions?.single()?.text)
+        assertEquals("Coffee", rooms.state.value.myRooms.single().actions.single().text)
+
+        val edited = rooms.editMyRoomAction("r1", "a1", "Walk")
+        assertEquals("Walk", edited?.actions?.single()?.text)
+        assertEquals("Walk", rooms.state.value.rooms.single().actions.single().text)
+
+        val deleted = rooms.deleteMyRoomAction("r1", "a1")
+        assertTrue(deleted?.actions?.isEmpty() == true)
+        assertTrue(rooms.state.value.myRooms.single().actions.isEmpty())
+
+        assertTrue(rooms.startChat("r1", listOf("u2"), listOf("a1")) is ApiResult.Success)
+        assertTrue(chatRequest.contains("\"actionIds\":[\"a1\"]"), chatRequest)
     }
 }

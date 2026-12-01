@@ -417,8 +417,17 @@ class TownRulesTest {
             "Minh đã tham gia phòng bạn đang ở",
             NotificationCopy.title(Language.VI, "room_joined", "Minh", "Tên phòng"),
         )
+        assertEquals(
+            "Coffee circle has a new action Grab coffee",
+            NotificationCopy.title(Language.EN, "room_action", "Coffee circle", "Grab coffee"),
+        )
+        assertEquals(
+            "Phòng cà phê có hành động mới: Đi uống cà phê",
+            NotificationCopy.title(Language.VI, "room_action", "Phòng cà phê", "Đi uống cà phê"),
+        )
         assertEquals("Room name", NotificationCopy.body("Room name"))
         assertEquals("/rooms/room-123", NotificationCopy.path("room_joined", "room-123"))
+        assertEquals("/rooms/room-123", NotificationCopy.path("room_action", "room-123"))
         assertEquals(
             "Coffee is starting in an hour",
             NotificationCopy.title(Language.EN, "event_starting_soon", "", "Coffee"),

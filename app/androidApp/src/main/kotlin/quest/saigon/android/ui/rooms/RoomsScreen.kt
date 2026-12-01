@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +65,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import quest.saigon.AppRoute
 import quest.saigon.Copy
+import quest.saigon.Limits
 import quest.saigon.Language
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.theme.SaigonBrushes
@@ -72,6 +75,7 @@ import quest.saigon.android.ui.components.SaigonIconButton
 import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.RoomDto
+import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.RoomMemberDto
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.store.RoomsStore
@@ -92,8 +96,10 @@ fun RoomsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedUserIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
+    var selectedActionIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var startingChat by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf<String?>(null) }
+    var showAddActionDialog by remember { mutableStateOf(false) }
     var roomPositioned by remember(roomId) {
         mutableStateOf(roomId.isBlank() || roomsState.rooms.any { it.id == roomId })
     }
@@ -107,6 +113,7 @@ fun RoomsScreen(
 
     LaunchedEffect(roomId) {
         selectedUserIds = emptySet()
+        selectedActionIds = emptySet()
         shared.rooms.loadFirst(roomId.takeIf { it.isNotBlank() })
     }
 
@@ -124,6 +131,7 @@ fun RoomsScreen(
 
     LaunchedEffect(currentRoom?.id) {
         selectedUserIds = emptySet()
+        selectedActionIds = emptySet()
         chatError = null
         currentRoom?.let { shared.rooms.getRoom(it.id) }
     }
@@ -156,9 +164,22 @@ fun RoomsScreen(
                         language = lang,
                         currentUserId = sessionState.me?.id,
                         selectedUserIds = selectedUserIds,
+                        selectedActionIds = selectedActionIds,
+                        canAddActions = sessionState.me?.id == room.createdBy,
                         onTogglePerson = { id ->
                             selectedUserIds = if (id in selectedUserIds) selectedUserIds - id else selectedUserIds + id
                             chatError = null
+                        },
+                        onToggleAction = { id ->
+                            selectedActionIds = if (id in selectedActionIds) selectedActionIds - id else selectedActionIds + id
+                            chatError = null
+                        },
+                        onAddAction = {
+                            if (room.actions.size >= Limits.ROOM_ACTION_LIMIT) {
+                                chatError = Copy.text(lang, "roomActionsFull")
+                            } else {
+                                showAddActionDialog = true
+                            }
                         },
                     )
                 }
@@ -293,7 +314,7 @@ fun RoomsScreen(
                     } else if (selectedUserIds.isNotEmpty()) {
                         startingChat = true
                         scope.launch {
-                            when (val result = shared.rooms.startChat(room.id, selectedUserIds.toList())) {
+                            when (val result = shared.rooms.startChat(room.id, selectedUserIds.toList(), selectedActionIds.toList())) {
                                 is ApiResult.Success -> onNavigate(AppRoute.Chat(result.value.id))
                                 is ApiResult.Failure -> chatError = result.message
                             }
@@ -307,6 +328,16 @@ fun RoomsScreen(
             )
         }
     }
+    if (showAddActionDialog) {
+        currentRoom?.let { room ->
+            RoomActionDialog(
+                shared = shared,
+                language = lang,
+                roomId = room.id,
+                onDismiss = { showAddActionDialog = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -315,9 +346,20 @@ private fun RoomScene(
     language: Language,
     currentUserId: String?,
     selectedUserIds: Set<String>,
+    selectedActionIds: Set<String>,
+    canAddActions: Boolean,
     onTogglePerson: (String) -> Unit,
+    onToggleAction: (String) -> Unit,
+    onAddAction: () -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(SaigonBrushes.primaryGradient)) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SaigonBrushes.primaryGradient)
+            .pointerInput(room.id, canAddActions) {
+                if (canAddActions) detectTapGestures(onTap = { onAddAction() })
+            },
+    ) {
         room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
             AsyncImage(
                 model = photoUrl,
@@ -342,7 +384,49 @@ private fun RoomScene(
                 ),
             )
         }
+        room.actions.forEachIndexed { index, action ->
+            val (x, y) = actionPosition(action.id, index)
+            val actionAreaTop = 190.dp
+            val actionAreaBottom = (maxHeight - 360.dp).coerceAtLeast(actionAreaTop + 72.dp)
+            RoomActionBubble(
+                action = action,
+                selected = action.id in selectedActionIds,
+                onClick = { onToggleAction(action.id) },
+                modifier = Modifier.offset(
+                    x = maxWidth * x,
+                    y = actionAreaTop + (actionAreaBottom - actionAreaTop) * y,
+                ),
+            )
+        }
     }
+}
+
+@Composable
+private fun RoomActionBubble(
+    action: RoomActionDto,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalSaigonTokens.current
+    Text(
+        text = action.text,
+        color = Color(0xFF252331),
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .widthIn(max = 142.dp)
+            .shadow(7.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .border(if (selected) 3.dp else 1.dp, if (selected) tokens.accent else Color.White, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
 }
 
 @Composable
@@ -443,4 +527,11 @@ private fun personPosition(id: String, index: Int): Pair<Float, Float> {
     val x = 0.04f + ((hash + index * 29) % 64).toFloat() / 100f
     val y = ((hash / 97 + index * 17) % 100).toFloat() / 100f
     return x.coerceIn(0.04f, 0.68f) to y
+}
+
+private fun actionPosition(id: String, index: Int): Pair<Float, Float> {
+    val hash = id.hashCode().toLong().absoluteValue
+    val x = 0.06f + ((hash + index * 37) % 46).toFloat() / 100f
+    val y = ((hash / 113 + index * 23) % 100).toFloat() / 100f
+    return x.coerceIn(0.06f, 0.52f) to y
 }

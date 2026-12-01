@@ -246,6 +246,96 @@ class RoomBehaviorTest {
     }
 
     @Test
+    fun roomActionsAreCreatorManagedAndIncludedInStartedChat() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550181")
+        register(minh, "Minh", "0905550182")
+        val memberId = mapper.readTree(minh.get("/api/me").bodyAsText()).path("id").asText()
+        val roomId = createRoom(linh, "Coffee circle")
+        minh.post("/api/rooms/$roomId/join")
+
+        val first = linh.post("/api/rooms/$roomId/actions") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"  Grab   coffee\n together "}""")
+        }
+        assertEquals(HttpStatusCode.Created, first.status)
+        val firstAction = mapper.readTree(first.bodyAsText()).path("actions").path(0)
+        assertEquals("Grab coffee together", firstAction.path("text").asText())
+        val firstMemberNotifications = mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(1, (0 until firstMemberNotifications.size()).count { firstMemberNotifications.path(it).path("type").asText() == "room_action" })
+        val actionNotification = (0 until firstMemberNotifications.size())
+            .map { firstMemberNotifications.path(it) }
+            .first { it.path("type").asText() == "room_action" }
+        assertEquals("Coffee circle", actionNotification.path("actorName").asText())
+        assertEquals("Grab coffee together", actionNotification.path("preview").asText())
+        assertEquals(roomId, actionNotification.path("postId").asText())
+        val creatorNotifications = mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(0, (0 until creatorNotifications.size()).count { creatorNotifications.path(it).path("type").asText() == "room_action" })
+        val firstActionId = firstAction.path("id").asText()
+
+        val second = linh.post("/api/rooms/$roomId/actions") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Try the night market"}""")
+        }
+        assertEquals(HttpStatusCode.Created, second.status)
+        val memberNotificationsAfterSecond = mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(2, (0 until memberNotificationsAfterSecond.size()).count { memberNotificationsAfterSecond.path(it).path("type").asText() == "room_action" })
+        val secondAction = mapper.readTree(second.bodyAsText()).path("actions").let { actions ->
+            actions.path((0 until actions.size()).first { actions.path(it).path("text").asText() == "Try the night market" })
+        }
+        val secondActionId = secondAction.path("id").asText()
+
+        val forbiddenAdd = minh.post("/api/rooms/$roomId/actions") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Not mine"}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, forbiddenAdd.status)
+        val blankAction = linh.post("/api/rooms/$roomId/actions") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"  "}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, blankAction.status)
+        assertEquals("invalid_room_action", mapper.readTree(blankAction.bodyAsText()).path("error").asText())
+
+        val edited = linh.patch("/api/rooms/$roomId/actions/$firstActionId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"  Book   tickets "}""")
+        }
+        assertEquals(HttpStatusCode.OK, edited.status)
+        val editedActions = mapper.readTree(edited.bodyAsText()).path("actions")
+        assertTrue((0 until editedActions.size()).any { editedActions.path(it).path("text").asText() == "Book tickets" })
+        val memberNotificationsAfterEdit = mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(2, (0 until memberNotificationsAfterEdit.size()).count { memberNotificationsAfterEdit.path(it).path("type").asText() == "room_action" })
+        val forbiddenEdit = minh.patch("/api/rooms/$roomId/actions/$firstActionId") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Not mine"}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, forbiddenEdit.status)
+
+        val roomActions = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("actions")
+        val selectedIds = (0 until roomActions.size()).map { roomActions.path(it).path("id").asText() }
+        val expectedMessage = (0 until roomActions.size()).joinToString("\n") { index ->
+            "• ${roomActions.path(index).path("text").asText()}"
+        }
+        val chat = linh.post("/api/rooms/$roomId/chat") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"userIds":["$memberId"],"actionIds":["${selectedIds[0]}","${selectedIds[1]}","foreign-action"]}""")
+        }
+        assertEquals(HttpStatusCode.Created, chat.status)
+        val chatId = mapper.readTree(chat.bodyAsText()).path("id").asText()
+        val initialMessage = mapper.readTree(linh.get("/api/chats/$chatId/messages").bodyAsText()).path("messages").path(0)
+        assertEquals(expectedMessage, initialMessage.path("text").asText())
+        assertEquals("room", initialMessage.path("attachment").path("type").asText())
+
+        assertEquals(HttpStatusCode.Forbidden, minh.delete("/api/rooms/$roomId/actions/$firstActionId").status)
+        assertEquals(HttpStatusCode.OK, linh.delete("/api/rooms/$roomId/actions/$firstActionId").status)
+        assertEquals(1, mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText()).path("actions").size())
+    }
+
+    @Test
     fun creatorsCanListAndDeleteOnlyTheirOwnRooms() = testApplication {
         val services = services()
         application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }

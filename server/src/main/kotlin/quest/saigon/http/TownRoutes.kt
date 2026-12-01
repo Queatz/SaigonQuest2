@@ -1959,6 +1959,43 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(roomPayload(room))
     }
 
+    post("/rooms/{id}/actions") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val room = try {
+            services.rooms.addAction(user, call.parameters["id"].orEmpty(), Jsons.text(body, "text"))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room), HttpStatusCode.Created)
+    }
+
+    patch("/rooms/{id}/actions/{actionId}") {
+        val user = call.user(services) ?: return@patch call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val room = try {
+            services.rooms.editAction(
+                user,
+                call.parameters["id"].orEmpty(),
+                call.parameters["actionId"].orEmpty(),
+                Jsons.text(body, "text"),
+            )
+        } catch (error: TownException) {
+            return@patch call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
+    delete("/rooms/{id}/actions/{actionId}") {
+        val user = call.user(services) ?: return@delete call.fail("unauthorized")
+        val room = try {
+            services.rooms.deleteAction(user, call.parameters["id"].orEmpty(), call.parameters["actionId"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
     post("/rooms/{id}/join") {
         val user = call.user(services) ?: return@post call.fail("unauthorized")
         val room = try {
@@ -1983,7 +2020,7 @@ fun Route.townApi(services: TownServices) {
         val user = call.user(services) ?: return@post call.fail("unauthorized")
         val body = Jsons.parse(call.receiveText())
         val chat = try {
-            services.rooms.startChat(user, call.parameters["id"].orEmpty(), parseUserIds(body))
+            services.rooms.startChat(user, call.parameters["id"].orEmpty(), parseUserIds(body), parseActionIds(body))
         } catch (error: TownException) {
             return@post call.fail(error.code)
         }
@@ -3023,6 +3060,14 @@ private fun roomPayload(view: quest.saigon.town.RoomView): Map<String, Any?> {
                 "joinedAt" to member.joinedAt,
             )
         },
+        "actions" to view.actions.map { action ->
+            mapOf(
+                "id" to action.id,
+                "roomId" to action.roomId,
+                "text" to action.text,
+                "createdAt" to action.createdAt,
+            )
+        },
     )
     val translations = room.translations ?: return payload
     return payload + (
@@ -3275,6 +3320,12 @@ private fun parseActivityTranslations(body: JsonNode): Map<String, Map<String, S
 
 private fun parseUserIds(body: JsonNode): List<String> {
     val ids = body.path("userIds")
+    if (!ids.isArray) return emptyList()
+    return ids.map { it.asText("").trim() }.filter { it.isNotBlank() }
+}
+
+private fun parseActionIds(body: JsonNode): List<String> {
+    val ids = body.path("actionIds")
     if (!ids.isArray) return emptyList()
     return ids.map { it.asText("").trim() }.filter { it.isNotBlank() }
 }

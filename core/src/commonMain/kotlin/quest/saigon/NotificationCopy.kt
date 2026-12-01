@@ -10,6 +10,8 @@ object NotificationCopy {
                 "event" to preview,
                 "poll" to preview,
                 "want" to preview,
+                "room" to actorName,
+                "action" to preview,
             ),
         )
 
@@ -21,6 +23,7 @@ object NotificationCopy {
         "product_order" -> "/profile/orders"
         "want_joined" -> actorId.takeIf { it.isNotBlank() }?.let { "/u/$it" } ?: "/profile"
         "room_joined" -> "/rooms/$postId"
+        "room_action" -> "/rooms/$postId"
         "activity_update" -> "/activity/$postId"
         "want_update" -> "/want/$postId"
         "chat_removed", "chat_deleted" -> "/messages"
@@ -38,6 +41,7 @@ object NotificationCopy {
         "event_starting_soon" -> "notificationEventStartingSoon"
         "event_starting_now" -> "notificationEventStartingNow"
         "room_joined" -> "notificationRoomJoined"
+        "room_action" -> "notificationRoomAction"
         "poll_voted" -> "notificationPollVoted"
         "question_answered" -> "notificationQuestionAnswered"
         "product_order" -> "notificationProductOrder"

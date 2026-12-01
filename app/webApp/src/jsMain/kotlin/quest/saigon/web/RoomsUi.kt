@@ -4,6 +4,7 @@ import quest.saigon.Limits
 import quest.saigon.shared.js.JsSharedHolder
 import quest.saigon.shared.js.launchAction
 import quest.saigon.shared.js.observeState
+import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.RoomMemberDto
 import quest.saigon.shared.network.ApiResult
@@ -203,6 +204,61 @@ private fun openRoomCreateDialog(
     name.asDynamic().focus()
 }
 
+private fun openRoomActionDialog(host: HTMLElement, room: RoomDto, existingAction: RoomActionDto? = null) {
+    if (host.asDynamic().querySelector(".room-action-dialog") != null) return
+    val backdrop = el("div", "dialog-backdrop room-action-dialog")
+    val dialog = el("section", "dialog room-action-form")
+    dialog.appendChild(el("h2", text = Town.t(if (existingAction == null) "addRoomActionTitle" else "editRoomAction")))
+    if (existingAction == null) dialog.appendChild(el("p", "hint", Town.t("addRoomActionHint")))
+    val label = el("label", "field")
+    label.appendChild(el("span", text = Town.t("addRoomAction")))
+    val input = el("input")
+    input.setAttribute("type", "text")
+    input.setAttribute("maxlength", Limits.ROOM_ACTION_TEXT_MAX.toString())
+    input.setAttribute("placeholder", Town.t("roomActionPlaceholder"))
+    input.asDynamic().value = existingAction?.text.orEmpty()
+    label.appendChild(input)
+    val error = el("p", "form-error")
+    error.asDynamic().hidden = true
+    val actions = el("div", "dialog-actions")
+    val cancel = el("button", "secondary", text = Town.t("cancel"))
+    cancel.setAttribute("type", "button")
+    cancel.onClick { backdrop.remove() }
+    val save = el("button", "primary", text = Town.t(if (existingAction == null) "addRoomAction" else "save"))
+    save.setAttribute("type", "button")
+    save.onClick {
+        val text = (input.asDynamic().value as? String).orEmpty().trim()
+        if (text.isBlank()) {
+            error.textContent = Town.t("invalidRoomAction")
+            error.asDynamic().hidden = false
+            return@onClick
+        }
+        save.setAttribute("disabled", "disabled")
+        launchAction(JsSharedHolder.scope) {
+            val updated = if (existingAction == null) {
+                JsSharedHolder.client.rooms.addMyRoomAction(room.id, text)
+            } else {
+                JsSharedHolder.client.rooms.editMyRoomAction(room.id, existingAction.id, text)
+            }
+            if (updated != null) {
+                backdrop.remove()
+            } else {
+                save.removeAttribute("disabled")
+                error.textContent = JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable")
+                error.asDynamic().hidden = false
+            }
+        }
+    }
+    actions.appendChild(cancel)
+    actions.appendChild(save)
+    dialog.appendChild(label)
+    dialog.appendChild(error)
+    dialog.appendChild(actions)
+    backdrop.appendChild(dialog)
+    host.appendChild(backdrop)
+    input.asDynamic().focus()
+}
+
 internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): HTMLElement {
     val screen = el("section", "rooms-screen")
     val top = el("header", "rooms-screen-top")
@@ -225,6 +281,73 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
     screen.appendChild(top)
 
     val selectedUserIds = mutableSetOf<String>()
+    val selectedActionIds = mutableSetOf<String>()
+    var dragPointerId: Double? = null
+    var dragStartX = 0.0
+    var dragStartScroll = 0.0
+    var dragStartPage = 0
+    var dragLastX = 0.0
+    var dragLastTime = 0.0
+    var dragVelocity = 0.0
+    var dragMoved = false
+    var settleWasInterrupted = false
+    var settleFrame: Int? = null
+    var virtualOffset = 0.0
+    var suppressClickUntil = 0.0
+    fun currentTime(): Double = num(window.asDynamic().performance.now())
+
+    fun cancelSettle(resetTransform: Boolean = false) {
+        settleFrame?.let { window.asDynamic().cancelAnimationFrame(it) }
+        settleFrame = null
+        pager.asDynamic().classList.remove("is-settling")
+        if (resetTransform) {
+            pager.asDynamic().style.transform = ""
+            virtualOffset = num(pager.asDynamic().scrollLeft)
+        }
+    }
+
+    fun applyPagerOffset(offset: Double) {
+        val width = num(pager.asDynamic().clientWidth)
+        val maxScroll = (num(pager.asDynamic().scrollWidth) - width).coerceAtLeast(0.0)
+        virtualOffset = offset
+        when {
+            offset < 0.0 -> {
+                pager.asDynamic().scrollLeft = 0
+                pager.asDynamic().style.transform = "translate3d(${(-offset * 0.35)}px, 0, 0)"
+            }
+            offset > maxScroll -> {
+                pager.asDynamic().scrollLeft = maxScroll
+                pager.asDynamic().style.transform = "translate3d(${(-(offset - maxScroll) * 0.35)}px, 0, 0)"
+            }
+            else -> {
+                pager.asDynamic().scrollLeft = offset
+                pager.asDynamic().style.transform = ""
+            }
+        }
+    }
+
+    fun settleTo(targetPage: Int, width: Double) {
+        cancelSettle()
+        pager.asDynamic().classList.remove("is-dragging")
+        pager.asDynamic().classList.add("is-settling")
+        val origin = virtualOffset
+        val target = targetPage * width
+        val started = currentTime()
+        fun frame() {
+            val t = ((currentTime() - started) / 280.0).coerceIn(0.0, 1.0)
+            val eased = 1.0 - (1.0 - t) * (1.0 - t)
+            applyPagerOffset(origin + (target - origin) * eased)
+            if (t < 1.0) {
+                settleFrame = num(window.asDynamic().requestAnimationFrame { frame() }).toInt()
+            } else {
+                settleFrame = null
+                applyPagerOffset(target)
+                pager.asDynamic().style.transform = ""
+                pager.asDynamic().classList.remove("is-settling")
+            }
+        }
+        frame()
+    }
 
     fun roomSlide(room: RoomDto): HTMLElement {
         val slide = el("article", "room-slide")
@@ -239,6 +362,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         slide.appendChild(el("div", "room-screen-shade"))
         val people = el("div", "room-screen-people")
         var refreshSelection: () -> Unit = {}
+        val actionBubbles = mutableListOf<Pair<String, HTMLElement>>()
         room.members.take(Limits.ROOM_SCREEN_MEMBER_LIMIT).forEachIndexed { index, member ->
             val person = roomPerson(member, index, room.id, selectedUserIds) {
                 if (activeRoomId == room.id && member.id != Town.me?.id) {
@@ -275,13 +399,38 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
                 }
                 ledger.appendChild(profile)
             }
-            if (selectedUserIds.isNotEmpty()) ledger.appendChild(el("strong", text = selectedUserIds.size.toString()))
+            if (selectedUserIds.isNotEmpty() || selectedActionIds.isNotEmpty()) {
+                ledger.appendChild(el("strong", text = (selectedUserIds.size + selectedActionIds.size).toString()))
+            }
+            actionBubbles.forEach { (id, bubble) ->
+                bubble.asDynamic().classList.toggle("selected", id in selectedActionIds)
+            }
             action.textContent = when {
                 selectedUserIds.isNotEmpty() -> Town.t("startRoomChat")
                 room.joined -> Town.t("leaveRoom")
                 else -> Town.t("enterRoom")
             }
         }
+        val actionLayer = el("div", "room-screen-actions")
+        room.actions.forEachIndexed { index, roomAction ->
+            val bubble = el("button", "room-action-bubble", text = roomAction.text)
+            bubble.setAttribute("type", "button")
+            bubble.setAttribute("aria-pressed", (roomAction.id in selectedActionIds).toString())
+            val seed = kotlin.math.abs(roomAction.id.hashCode())
+            val left = (8 + (seed + index * 29) % 46).coerceIn(8, 54)
+            val top = 18 + (seed / 113 + index * 23) % 48
+            bubble.asDynamic().style.left = "${left}%"
+            bubble.asDynamic().style.top = "${top}%"
+            bubble.onClick {
+                if (activeRoomId != room.id) return@onClick
+                if (!selectedActionIds.add(roomAction.id)) selectedActionIds.remove(roomAction.id)
+                bubble.asDynamic().setAttribute("aria-pressed", (roomAction.id in selectedActionIds).toString())
+                refreshSelection()
+            }
+            actionBubbles += roomAction.id to bubble
+            actionLayer.appendChild(bubble)
+        }
+        slide.appendChild(actionLayer)
         action.onClick {
             if (activeRoomId != room.id) return@onClick
             if (selectedUserIds.isNotEmpty()) {
@@ -291,7 +440,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
                 }
                 action.setAttribute("disabled", "disabled")
                 launchAction(JsSharedHolder.scope) {
-                    when (val result = JsSharedHolder.client.rooms.startChat(room.id, selectedUserIds.toList())) {
+                    when (val result = JsSharedHolder.client.rooms.startChat(room.id, selectedUserIds.toList(), selectedActionIds.toList())) {
                         is ApiResult.Success -> router.navigate("/messages/${encodeQuery(result.value.id)}")
                         is ApiResult.Failure -> {
                             action.removeAttribute("disabled")
@@ -316,11 +465,28 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         }
         slide.appendChild(people)
         slide.appendChild(bottom)
+        slide.asDynamic().addEventListener("click", { event: dynamic ->
+            if (activeRoomId != room.id || Town.me?.id != room.createdBy) return@addEventListener
+            val target = event.target
+            if (target != null && target.closest != undefined &&
+                target.closest("button, a, input, textarea, select, [contenteditable='true']") != null
+            ) return@addEventListener
+            if (room.actions.size >= Limits.ROOM_ACTION_LIMIT) {
+                toast(screen, Town.t("roomActionsFull"))
+            } else {
+                openRoomActionDialog(screen, room)
+            }
+        })
         refreshSelection()
         return slide
     }
 
     fun paint(rooms: List<RoomDto>, isLoading: Boolean) {
+        cancelSettle(resetTransform = true)
+        dragPointerId = null
+        dragMoved = false
+        settleWasInterrupted = false
+        pager.asDynamic().classList.remove("is-dragging")
         val previousId = activeRoomId
         pager.clear()
         rooms.forEach { pager.appendChild(roomSlide(it)) }
@@ -328,6 +494,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         if (rooms.isNotEmpty()) {
             activeRoomId = rooms[index].id
             pager.asDynamic().scrollLeft = index * num(pager.asDynamic().clientWidth)
+            virtualOffset = num(pager.asDynamic().scrollLeft)
         }
         title.textContent = activeRoomId?.let { id ->
             rooms.firstOrNull { it.id == id }?.let { RoomsStore.localizedName(it, Town.language) }
@@ -341,17 +508,21 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
     pager.asDynamic().onscroll = {
         val rooms = JsSharedHolder.client.rooms.state.value.rooms
         val width = num(pager.asDynamic().clientWidth)
+        if (settleFrame == null && dragPointerId == null) virtualOffset = num(pager.asDynamic().scrollLeft)
         if (width > 0 && rooms.isNotEmpty()) {
             val index = (num(pager.asDynamic().scrollLeft) / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
             val nextId = rooms[index].id
             if (nextId != activeRoomId) {
                 activeRoomId = nextId
                 selectedUserIds.clear()
+                selectedActionIds.clear()
                 title.textContent = RoomsStore.localizedName(rooms[index], Town.language)
                 val selection = pager.asDynamic().querySelectorAll(".room-selection-ledger")
                 for (i in 0 until (selection.length as Int)) selection[i].textContent = ""
                 val selectedPeople = pager.asDynamic().querySelectorAll(".room-person.selected")
                 for (i in 0 until (selectedPeople.length as Int)) selectedPeople[i].classList.remove("selected")
+                val selectedActions = pager.asDynamic().querySelectorAll(".room-action-bubble.selected")
+                for (i in 0 until (selectedActions.length as Int)) selectedActions[i].classList.remove("selected")
                 val buttons = pager.asDynamic().querySelectorAll(".room-screen-action")
                 for (i in 0 until (buttons.length as Int)) {
                     val room = rooms.getOrNull(i) ?: continue
@@ -362,46 +533,85 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         }
     }
 
-    var dragPointerId: Double? = null
-    var dragStartX = 0.0
-    var dragStartScroll = 0.0
-    var dragMoved = false
     pager.asDynamic().addEventListener("pointerdown", { event: dynamic ->
         if (event.pointerType != "mouse" || num(event.button).toInt() != 0) return@addEventListener
         val target = event.target
         if (target != null && target.closest != undefined &&
             target.closest("button, a, input, textarea, select, [contenteditable='true']") != null
         ) return@addEventListener
+        settleWasInterrupted = settleFrame != null
+        if (settleWasInterrupted) {
+            dragStartScroll = virtualOffset
+            cancelSettle()
+            pager.asDynamic().classList.add("is-dragging")
+        } else {
+            dragStartScroll = num(pager.asDynamic().scrollLeft)
+            virtualOffset = dragStartScroll
+        }
         dragPointerId = num(event.pointerId)
         dragStartX = num(event.clientX)
-        dragStartScroll = num(pager.asDynamic().scrollLeft)
+        dragLastX = dragStartX
+        dragLastTime = num(event.timeStamp)
+        dragVelocity = 0.0
+        val width = num(pager.asDynamic().clientWidth)
+        val rooms = JsSharedHolder.client.rooms.state.value.rooms
+        dragStartPage = if (width > 0.0 && rooms.isNotEmpty()) {
+            (dragStartScroll / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
+        } else {
+            0
+        }
         dragMoved = false
-        if (pager.asDynamic().setPointerCapture != undefined) pager.asDynamic().setPointerCapture(event.pointerId)
     })
     pager.asDynamic().addEventListener("pointermove", { event: dynamic ->
         if (dragPointerId != num(event.pointerId)) return@addEventListener
         val deltaX = num(event.clientX) - dragStartX
-        if (!dragMoved && kotlin.math.abs(deltaX) < 6) return@addEventListener
-        dragMoved = true
+        if (!dragMoved) {
+            if (kotlin.math.abs(deltaX) < 6) return@addEventListener
+            dragMoved = true
+            if (pager.asDynamic().setPointerCapture != undefined) pager.asDynamic().setPointerCapture(event.pointerId)
+        }
         pager.asDynamic().classList.add("is-dragging")
-        pager.asDynamic().scrollLeft = dragStartScroll - deltaX
+        val x = num(event.clientX)
+        val time = num(event.timeStamp)
+        val dt = (time - dragLastTime).coerceAtLeast(1.0)
+        dragVelocity = (x - dragLastX) / dt
+        dragLastX = x
+        dragLastTime = time
+        applyPagerOffset(dragStartScroll - deltaX)
         event.preventDefault()
     })
     val finishMouseDrag = { event: dynamic ->
         if (dragPointerId == num(event.pointerId)) {
             dragPointerId = null
-            pager.asDynamic().classList.remove("is-dragging")
-            if (dragMoved) {
+            val moved = dragMoved
+            if (moved || settleWasInterrupted) {
                 val width = num(pager.asDynamic().clientWidth)
                 val rooms = JsSharedHolder.client.rooms.state.value.rooms
-                if (width > 0 && rooms.isNotEmpty()) {
-                    val targetPage = (num(pager.asDynamic().scrollLeft) / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
-                    pager.asDynamic().scrollTo(targetPage * width, 0)
+                if (width > 0.0 && rooms.isNotEmpty()) {
+                    val targetPage = if (kotlin.math.abs(dragVelocity) > 0.45) {
+                        (dragStartPage + (if (dragVelocity < 0.0) 1 else -1)).coerceIn(0, rooms.lastIndex)
+                    } else {
+                        (virtualOffset / width + 0.5).toInt().coerceIn(0, rooms.lastIndex)
+                    }
+                    if (moved) suppressClickUntil = currentTime() + 500.0
+                    settleTo(targetPage, width)
+                } else {
+                    cancelSettle(resetTransform = true)
                 }
+            } else {
+                pager.asDynamic().classList.remove("is-dragging")
             }
             dragMoved = false
+            settleWasInterrupted = false
         }
     }
+    pager.asDynamic().addEventListener("click", { event: dynamic ->
+        if (num(event.detail) > 0.0 && currentTime() <= suppressClickUntil) {
+            event.preventDefault()
+            event.stopPropagation()
+            suppressClickUntil = 0.0
+        }
+    }, true)
     pager.asDynamic().addEventListener("pointerup", finishMouseDrag)
     pager.asDynamic().addEventListener("pointercancel", finishMouseDrag)
     pager.asDynamic().addEventListener("lostpointercapture", finishMouseDrag)
@@ -476,7 +686,17 @@ internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {
                 router,
                 deleting = room.id in state.deletingRoomIds,
                 onEdit = { openRoomCreateDialog(shell, router, existingRoom = room) },
-            ) {
+                onEditAction = { action -> openRoomActionDialog(shell, room, action) },
+                onDeleteAction = { action ->
+                    confirmDialog(shell, Town.t("deleteRoomActionAsk"), Town.t("deleteRoomActionHint"), Town.t("delete")) {
+                        launchAction(JsSharedHolder.scope) {
+                            if (JsSharedHolder.client.rooms.deleteMyRoomAction(room.id, action.id) == null) {
+                                toast(shell, JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable"))
+                            }
+                        }
+                    }
+                },
+                onDelete = {
                 confirmDialog(shell, Town.t("deleteRoomAsk"), Town.t("deleteRoomHint"), Town.t("delete")) {
                     launchAction(JsSharedHolder.scope) {
                         if (!JsSharedHolder.client.rooms.deleteMyRoom(room.id)) {
@@ -484,7 +704,8 @@ internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {
                         }
                     }
                 }
-            })
+                },
+            ))
         }
     }
 
@@ -529,8 +750,11 @@ private fun myRoomRow(
     deleting: Boolean = false,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onEditAction: ((RoomActionDto) -> Unit)? = null,
+    onDeleteAction: ((RoomActionDto) -> Unit)? = null,
 ): HTMLElement {
     val row = el("article", "my-room-row")
+    val heading = el("div", "my-room-heading")
     val open = el("button", "my-room-open")
     open.setAttribute("type", "button")
     room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
@@ -541,12 +765,12 @@ private fun myRoomRow(
     }
     open.appendChild(el("strong", text = RoomsStore.localizedName(room, Town.language)))
     open.onClick { router.navigate("/rooms/${encodeQuery(room.id)}") }
-    row.appendChild(open)
+    heading.appendChild(open)
     if (onEdit != null) {
         val edit = el("button", "tiny secondary", text = Town.t("edit"))
         edit.setAttribute("type", "button")
         edit.onClick(onEdit)
-        row.appendChild(edit)
+        heading.appendChild(edit)
     }
     if (onDelete != null) {
         val remove = el("button", "tiny danger", text = Town.t("delete"))
@@ -554,7 +778,30 @@ private fun myRoomRow(
         if (deleting) remove.setAttribute("disabled", "disabled")
         remove.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
         remove.onClick(onDelete)
-        row.appendChild(remove)
+        heading.appendChild(remove)
+    }
+    row.appendChild(heading)
+    if (onEditAction != null || onDeleteAction != null) {
+        val actionList = el("div", "my-room-action-list")
+        if (room.actions.isNotEmpty()) actionList.appendChild(el("strong", text = Town.t("roomActions")))
+        room.actions.forEach { action ->
+            val actionRow = el("div", "my-room-action")
+            actionRow.appendChild(el("span", text = action.text))
+            onEditAction?.let { editAction ->
+                val edit = el("button", "tiny secondary", text = Town.t("edit"))
+                edit.setAttribute("type", "button")
+                edit.onClick { editAction(action) }
+                actionRow.appendChild(edit)
+            }
+            onDeleteAction?.let { deleteAction ->
+                val remove = el("button", "tiny danger", text = Town.t("delete"))
+                remove.setAttribute("type", "button")
+                remove.onClick { deleteAction(action) }
+                actionRow.appendChild(remove)
+            }
+            actionList.appendChild(actionRow)
+        }
+        if (room.actions.isNotEmpty()) row.appendChild(actionList)
     }
     return row
 }

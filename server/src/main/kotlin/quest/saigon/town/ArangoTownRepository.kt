@@ -16,7 +16,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     fun ensureSchema() {
         listOf(
             USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES,
-            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, ROOMS, ROOM_MEMBERSHIPS, EVENT_ATTENDANCES,
+            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, ROOMS, ROOM_MEMBERSHIPS, ROOM_ACTIONS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
             CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS, CURRENT_STATUSES,
@@ -48,6 +48,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(ROOMS).ensurePersistentIndex(listOf("placeId", "createdAt"), PersistentIndexOptions())
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "joinedAt"), PersistentIndexOptions())
+        db.collection(ROOM_ACTIONS).ensurePersistentIndex(listOf("roomKey", "createdAt"), PersistentIndexOptions())
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "joinedAt"), PersistentIndexOptions())
         db.collection(POLL_VOTES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
@@ -1888,6 +1889,10 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             "FOR m IN $ROOM_MEMBERSHIPS FILTER m.roomKey == @roomKey REMOVE m IN $ROOM_MEMBERSHIPS RETURN OLD",
             mapOf("roomKey" to id),
         )
+        exec(
+            "FOR a IN $ROOM_ACTIONS FILTER a.roomKey == @roomKey REMOVE a IN $ROOM_ACTIONS RETURN OLD",
+            mapOf("roomKey" to id),
+        )
         db.collection(ROOMS).deleteDocument(id)
         return existing
     }
@@ -1943,6 +1948,38 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             intro = string(row, "intro"),
             joinedAt = long(row, "joinedAt"),
         )
+    }
+
+    override fun insertRoomAction(action: RoomActionRecord): RoomActionRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("roomKey", action.roomId)
+        doc.addAttribute("text", action.text)
+        doc.addAttribute("createdAt", action.createdAt)
+        val key = db.collection(ROOM_ACTIONS).insertDocument(doc).key
+        return action.copy(id = key)
+    }
+
+    override fun findRoomAction(id: String): RoomActionRecord? =
+        db.collection(ROOM_ACTIONS).getDocument(id, BaseDocument::class.java)?.let(::roomActionFrom)
+
+    override fun roomActions(roomId: String): List<RoomActionRecord> = queryList(
+        "FOR a IN $ROOM_ACTIONS FILTER a.roomKey == @roomKey SORT a.createdAt ASC, a._key ASC RETURN a",
+        mapOf("roomKey" to roomId),
+    ).map(::roomActionFrom)
+
+    override fun updateRoomAction(action: RoomActionRecord): RoomActionRecord? {
+        val existing = findRoomAction(action.id) ?: return null
+        val patch = BaseDocument(action.id)
+        patch.addAttribute("roomKey", existing.roomId)
+        patch.addAttribute("text", action.text)
+        db.collection(ROOM_ACTIONS).updateDocument(action.id, patch)
+        return findRoomAction(action.id)
+    }
+
+    override fun deleteRoomAction(id: String): RoomActionRecord? {
+        val existing = findRoomAction(id) ?: return null
+        db.collection(ROOM_ACTIONS).deleteDocument(id)
+        return existing
     }
 
     override fun joinRoom(roomId: String, userId: String, joinedAt: Long): Boolean {
@@ -4155,6 +4192,13 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         locationId = doc.getAttribute("locationId")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
     )
 
+    private fun roomActionFrom(doc: BaseDocument) = RoomActionRecord(
+        id = doc.key,
+        roomId = string(doc, "roomKey"),
+        text = string(doc, "text"),
+        createdAt = long(doc, "createdAt"),
+    )
+
     private fun first(query: String, bind: Map<String, Any?>): BaseDocument? =
         db.query(query, BaseDocument::class.java, bind).use { cursor ->
             if (cursor.hasNext()) cursor.next() else null
@@ -4930,6 +4974,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val WANT_MEMBERSHIPS = "wantMembers"
         private const val ROOMS = "rooms"
         private const val ROOM_MEMBERSHIPS = "roomMembers"
+        private const val ROOM_ACTIONS = "roomActions"
         private const val EVENT_ATTENDANCES = "eventAttendances"
         private const val POLL_VOTES = "pollVotes"
         private const val QUESTION_ANSWERS = "questionAnswers"

@@ -667,8 +667,32 @@ class TownApiClient(
     suspend fun leaveRoom(id: String): ApiResult<RoomDto> =
         postJson("/api/rooms/$id/leave", RoomDto.serializer(), Unit, EmptySerializer).map(::normalizeRoomUrls)
 
-    suspend fun startRoomChat(id: String, userIds: List<String>): ApiResult<ChatDto> =
-        postJson("/api/rooms/$id/chat", ChatDto.serializer(), RoomStartChatRequest(userIds), RoomStartChatRequest.serializer())
+    suspend fun createRoomAction(id: String, text: String): ApiResult<RoomDto> =
+        postJson(
+            "/api/rooms/$id/actions",
+            RoomDto.serializer(),
+            RoomActionRequest(text),
+            RoomActionRequest.serializer(),
+        ).map(::normalizeRoomUrls)
+
+    suspend fun updateRoomAction(id: String, actionId: String, text: String): ApiResult<RoomDto> =
+        patchJson(
+            "/api/rooms/$id/actions/$actionId",
+            RoomDto.serializer(),
+            RoomActionRequest(text),
+            RoomActionRequest.serializer(),
+        ).map(::normalizeRoomUrls)
+
+    suspend fun deleteRoomAction(id: String, actionId: String): ApiResult<RoomDto> =
+        delete("/api/rooms/$id/actions/$actionId", RoomDto.serializer()).map(::normalizeRoomUrls)
+
+    suspend fun startRoomChat(id: String, userIds: List<String>, actionIds: List<String> = emptyList()): ApiResult<ChatDto> =
+        postJson(
+            "/api/rooms/$id/chat",
+            ChatDto.serializer(),
+            RoomStartChatRequest(userIds, actionIds),
+            RoomStartChatRequest.serializer(),
+        )
             .map(::normalizeChatUrls)
 
     // --- Shop & Products ---

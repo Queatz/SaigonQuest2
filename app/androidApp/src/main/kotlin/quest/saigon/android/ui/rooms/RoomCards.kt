@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import quest.saigon.Copy
+import quest.saigon.Limits
 import quest.saigon.Language
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.theme.SaigonBrushes
@@ -54,6 +55,7 @@ import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonTextButton
 import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.shared.TownSharedClient
+import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.store.RoomsStore
 
@@ -262,6 +264,62 @@ fun CreateRoomDialog(
                             shared.rooms.createRoom(name, description, locationName, placeId, locationId)
                         }
                         saved?.let(onCreated)
+                    }
+                },
+            )
+            SaigonTextButton(text = Copy.text(language, "cancel"), onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+@Composable
+fun RoomActionDialog(
+    shared: TownSharedClient,
+    language: Language,
+    roomId: String,
+    onDismiss: () -> Unit,
+    existingAction: RoomActionDto? = null,
+) {
+    val state by shared.rooms.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var text by androidx.compose.runtime.remember(existingAction?.id) {
+        androidx.compose.runtime.mutableStateOf(existingAction?.text.orEmpty())
+    }
+    val tokens = LocalSaigonTokens.current
+    val mutating = roomId in state.mutatingRoomIds
+
+    SaigonDialog(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = Copy.text(language, if (existingAction == null) "addRoomActionTitle" else "editRoomAction"),
+                color = tokens.text,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            if (existingAction == null) {
+                Text(Copy.text(language, "addRoomActionHint"), color = tokens.muted, fontSize = 14.sp)
+            }
+            SaigonTextField(
+                value = text,
+                onValueChange = { if (it.length <= Limits.ROOM_ACTION_TEXT_MAX) text = it },
+                label = Copy.text(language, "addRoomAction"),
+                placeholder = Copy.text(language, "roomActionPlaceholder"),
+                singleLine = true,
+            )
+            state.error?.let { Text(it, color = tokens.danger, fontSize = 13.sp) }
+            SaigonPrimaryButton(
+                text = Copy.text(language, if (existingAction == null) "addRoomAction" else "save"),
+                enabled = text.isNotBlank() && !mutating,
+                loading = mutating,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    scope.launch {
+                        val saved = if (existingAction == null) {
+                            shared.rooms.addMyRoomAction(roomId, text)
+                        } else {
+                            shared.rooms.editMyRoomAction(roomId, existingAction.id, text)
+                        }
+                        if (saved != null) onDismiss()
                     }
                 },
             )

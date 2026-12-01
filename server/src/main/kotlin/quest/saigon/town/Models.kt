@@ -401,6 +401,7 @@ object NotificationType {
     const val EVENT_STARTING_NOW = "event_starting_now"
     const val WANT_JOINED = "want_joined"
     const val ROOM_JOINED = "room_joined"
+    const val ROOM_ACTION = "room_action"
     const val POLL_VOTED = "poll_voted"
     const val QUESTION_ANSWERED = "question_answered"
     const val CHAT_MESSAGE = "chat_message"
@@ -915,6 +916,14 @@ data class RoomView(
     val room: RoomRecord,
     val joined: Boolean,
     val members: List<RoomMemberView> = emptyList(),
+    val actions: List<RoomActionRecord> = emptyList(),
+)
+
+data class RoomActionRecord(
+    val id: String,
+    val roomId: String,
+    val text: String,
+    val createdAt: Long,
 )
 
 data class RoomPage(

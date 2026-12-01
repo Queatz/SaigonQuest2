@@ -28,6 +28,14 @@ object RoomNames {
     }
 }
 
+object RoomActions {
+    fun clean(raw: String): String? {
+        val text = raw.trim().replace(Regex("\\s+"), " ")
+        if (text.length !in 1..Limits.ROOM_ACTION_TEXT_MAX || text.any { it.isISOControl() }) return null
+        return text
+    }
+}
+
 class RoomService(
     private val repo: TownRepository,
     private val chats: ChatService,
@@ -151,7 +159,7 @@ class RoomService(
         return get(room.id, actor.id)
     }
 
-    fun startChat(actor: UserRecord, roomId: String, userIds: List<String>): ChatSummary {
+    fun startChat(actor: UserRecord, roomId: String, userIds: List<String>, actionIds: List<String> = emptyList()): ChatSummary {
         val room = repo.findRoom(roomId) ?: throw TownException("not_found")
         val allowed = repo.roomMembers(room.id).toSet()
         val selected = userIds
@@ -159,17 +167,57 @@ class RoomService(
             .filter { it.isNotBlank() && it != actor.id && it in allowed }
             .distinct()
         if (selected.isEmpty()) throw TownException("no_chat_members")
+        val selectedActionTexts = repo.roomActions(room.id)
+            .filter { it.id in actionIds }
+            .joinToString("\n") { "• ${it.text}" }
+            .let { ChatService.cleanMessage(it) ?: throw TownException("invalid_chat_message") }
         val attachment = ChatAttachment(type = "room", roomId = room.id, roomName = room.name)
         return if (selected.size == 1) {
-            chats.createDirect(actor, selected.first(), "", attachment)
+            chats.createDirect(actor, selected.first(), selectedActionTexts, attachment)
         } else {
             val groupName = ChatService.cleanName(room.name.take(Limits.CHAT_NAME_MAX))
                 ?: room.name.take(Limits.CHAT_NAME_MAX)
             val group = chats.createGroup(actor, groupName)
             selected.forEach { memberId -> chats.addMember(actor, group.id, memberId) }
-            chats.send(actor, group.id, "", emptyList(), attachment)
+            chats.send(actor, group.id, selectedActionTexts, emptyList(), attachment)
             chats.get(actor, group.id)
         }
+    }
+
+    fun addAction(actor: UserRecord, roomId: String, rawText: String): RoomView {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (room.createdBy != actor.id) throw TownException("forbidden")
+        val text = RoomActions.clean(rawText) ?: throw TownException("invalid_room_action")
+        if (repo.roomActions(roomId).size >= Limits.ROOM_ACTION_LIMIT) throw TownException("room_actions_full")
+        val action = repo.insertRoomAction(RoomActionRecord(id = "", roomId = roomId, text = text, createdAt = clock()))
+        repo.roomMembers(room.id).filter { it != actor.id }.forEach { userId ->
+            notifyMember(
+                userId = userId,
+                actor = actor,
+                room = room,
+                type = NotificationType.ROOM_ACTION,
+                actorName = room.name,
+                preview = action.text,
+            )
+        }
+        return get(roomId, actor.id)
+    }
+
+    fun editAction(actor: UserRecord, roomId: String, actionId: String, rawText: String): RoomView {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (room.createdBy != actor.id) throw TownException("forbidden")
+        val action = repo.findRoomAction(actionId)?.takeIf { it.roomId == roomId } ?: throw TownException("not_found")
+        val text = RoomActions.clean(rawText) ?: throw TownException("invalid_room_action")
+        repo.updateRoomAction(action.copy(text = text)) ?: throw TownException("not_found")
+        return get(roomId, actor.id)
+    }
+
+    fun deleteAction(actor: UserRecord, roomId: String, actionId: String): RoomView {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (room.createdBy != actor.id) throw TownException("forbidden")
+        val action = repo.findRoomAction(actionId)?.takeIf { it.roomId == roomId } ?: throw TownException("not_found")
+        repo.deleteRoomAction(action.id) ?: throw TownException("not_found")
+        return get(roomId, actor.id)
     }
 
     fun retryMissingPhotos() {
@@ -266,6 +314,7 @@ class RoomService(
             room = translated,
             joined = joined,
             members = visibleMembers,
+            actions = repo.roomActions(room.id),
         )
     }
 
@@ -294,17 +343,24 @@ class RoomService(
         return if (blob == null || blob == room.translations) room else room.copy(translations = blob)
     }
 
-    private fun notifyMember(userId: String, actor: UserRecord, room: RoomRecord) {
+    private fun notifyMember(
+        userId: String,
+        actor: UserRecord,
+        room: RoomRecord,
+        type: String = NotificationType.ROOM_JOINED,
+        actorName: String = actor.name,
+        preview: String = room.name,
+    ) {
         val notification = repo.insertNotification(
             NotificationRecord(
                 id = "",
                 userId = userId,
-                type = NotificationType.ROOM_JOINED,
+                type = type,
                 postId = room.id,
                 commentId = "",
                 actorId = actor.id,
-                actorName = actor.name,
-                preview = room.name,
+                actorName = actorName,
+                preview = preview,
                 createdAt = clock(),
             ),
         )

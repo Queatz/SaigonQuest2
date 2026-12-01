@@ -64,6 +64,8 @@ object ApiErrorMapper {
         "invalid_community" -> "invalidCommunity"
         "invalid_want" -> "invalidWant"
         "invalid_room" -> "invalidRoom"
+        "invalid_room_action" -> "invalidRoomAction"
+        "room_actions_full" -> "roomActionsFull"
         "invalid_description" -> "invalidDescription"
         "invalid_event" -> "invalidEvent"
         "invalid_event_end" -> "invalidEventEnd"

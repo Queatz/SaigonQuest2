@@ -226,7 +226,17 @@ class RoomsStore(
         }
     }
 
-    suspend fun startChat(roomId: String, userIds: List<String>) = api.startRoomChat(roomId, userIds)
+    suspend fun startChat(roomId: String, userIds: List<String>, actionIds: List<String> = emptyList()) =
+        api.startRoomChat(roomId, userIds, actionIds)
+
+    suspend fun addMyRoomAction(roomId: String, text: String): RoomDto? =
+        mutateRoom(roomId) { api.createRoomAction(roomId, text) }
+
+    suspend fun editMyRoomAction(roomId: String, actionId: String, text: String): RoomDto? =
+        mutateRoom(roomId) { api.updateRoomAction(roomId, actionId, text) }
+
+    suspend fun deleteMyRoomAction(roomId: String, actionId: String): RoomDto? =
+        mutateRoom(roomId) { api.deleteRoomAction(roomId, actionId) }
 
     suspend fun editMyRoom(roomId: String, name: String, description: String): RoomDto? {
         _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds + roomId, error = null) }
@@ -250,6 +260,21 @@ class RoomsStore(
                 locationRooms = replaceRoom(room, prev.locationRooms),
                 myRooms = replaceRoom(room, prev.myRooms),
             )
+        }
+    }
+
+    private suspend fun mutateRoom(roomId: String, request: suspend () -> ApiResult<RoomDto>): RoomDto? {
+        _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds + roomId, error = null) }
+        return when (val result = request()) {
+            is ApiResult.Success -> {
+                updateRoom(result.value)
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId) }
+                result.value
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId, error = result.message) }
+                null
+            }
         }
     }
 

@@ -40,6 +40,8 @@ object Limits {
     const val ROOM_PAGE_SIZE = 10
     const val ROOM_CARD_MEMBER_LIMIT = 5
     const val ROOM_SCREEN_MEMBER_LIMIT = 50
+    const val ROOM_ACTION_TEXT_MAX = 80
+    const val ROOM_ACTION_LIMIT = 20
     const val LOCATION_DESCRIPTION_MAX = 280
     const val PASSWORD_MIN = 8
     const val PASSWORD_MAX = 72
