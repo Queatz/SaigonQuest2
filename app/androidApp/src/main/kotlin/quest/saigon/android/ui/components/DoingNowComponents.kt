@@ -314,7 +314,7 @@ private fun DoingNowChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
-            .graphicsLayer { rotationZ = (index % 7 - 3).toFloat() }
+            .graphicsLayer { rotationZ = (rotation.value / 2.0f) + (index % 7 - 3).toFloat() }
             .clip(shape)
             .background(tokens.surface.copy(alpha = 0.95f))
             .border(2.dp, borderColor, shape)
