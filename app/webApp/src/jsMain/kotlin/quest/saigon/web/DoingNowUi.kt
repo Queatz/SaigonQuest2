@@ -193,6 +193,7 @@ internal class DoingNowInput(
             input.asDynamic().value = name
             updateShareButton()
             input.asDynamic().focus()
+            input.asDynamic().setSelectionRange(name.length, name.length)
         }
 
         var notificationsOn = item.notificationsEnabled == true

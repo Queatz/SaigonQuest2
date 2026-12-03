@@ -131,6 +131,27 @@ class FeatureStoresTest {
         assertEquals("https://saigon.town/api/users/u2/photo", store.state.value.statuses.single().photoUrl)
         assertEquals("At the cafe", CurrentStatusStore.localizedText(store.state.value.statuses.single(), Language.EN))
         assertEquals("Minh đang Ở quán cà phê", CurrentStatusStore.chipLabel(store.state.value.statuses.single(), Language.VI))
+        assertEquals(
+            "Minh is having coffee",
+            CurrentStatusStore.chipLabel(
+                store.state.value.statuses.single().copy(text = "is having coffee", translations = null),
+                Language.EN,
+            ),
+        )
+        assertEquals(
+            "Minh đang uống cà phê",
+            CurrentStatusStore.chipLabel(
+                store.state.value.statuses.single().copy(text = "ĐANG uống cà phê", translations = null),
+                Language.VI,
+            ),
+        )
+        assertEquals(
+            "Minh is island tour",
+            CurrentStatusStore.chipLabel(
+                store.state.value.statuses.single().copy(text = "island tour", translations = null),
+                Language.EN,
+            ),
+        )
 
         store.loadMine()
         advanceUntilIdle()

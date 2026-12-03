@@ -589,6 +589,7 @@ fun ChatScreen(
                     value = nextName,
                     onValueChange = { if (it.length <= Limits.CHAT_NAME_MAX) nextName = it },
                     singleLine = true,
+                    autoFocus = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SaigonPrimaryButton(

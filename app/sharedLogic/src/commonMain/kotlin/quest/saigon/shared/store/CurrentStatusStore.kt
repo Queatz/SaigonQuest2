@@ -105,7 +105,7 @@ class CurrentStatusStore(
         fun chipLabel(status: CurrentStatusDto, language: Language): String = Copy.text(
             language,
             "currentStatusChip",
-            mapOf("name" to status.userName, "status" to localizedText(status, language)),
+            mapOf("name" to status.userName, "status" to Copy.withoutLeadingCopula(localizedText(status, language))),
         )
     }
 }

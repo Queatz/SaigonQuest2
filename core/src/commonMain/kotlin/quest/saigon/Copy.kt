@@ -36,7 +36,7 @@ object Copy {
         "checkInDialogTitle" to "Check-in",
         "checkInMessagePlaceholder" to "Send {name} a message",
         "sendMessage" to "Send message",
-        "currentStatusAdd" to "What's your status?",
+        "currentStatusAdd" to "Share your status",
         "currentStatusTitle" to "Your current status",
         "currentStatusChip" to "{name} is {status}",
         "currentStatusPlaceholder" to "What are you up to?",
@@ -777,7 +777,7 @@ object Copy {
         "checkInDialogTitle" to "Đang ở",
         "checkInMessagePlaceholder" to "Gửi tin nhắn cho {name}",
         "sendMessage" to "Gửi tin nhắn",
-        "currentStatusAdd" to "Trạng thái của bạn là gì?",
+        "currentStatusAdd" to "Chia sẻ trạng thái của bạn",
         "currentStatusTitle" to "Trạng thái hiện tại của bạn",
         "currentStatusChip" to "{name} đang {status}",
         "currentStatusPlaceholder" to "Bạn đang làm gì thế?",
@@ -1501,6 +1501,9 @@ object Copy {
             current.replace("{$name}", value)
         }
     }
+
+    fun withoutLeadingCopula(value: String): String =
+        Regex("^\\s*(?:is|đang)\\s+", RegexOption.IGNORE_CASE).replaceFirst(value, "")
 
     fun keys(): Set<String> = en.keys.filterNot(::isPluralForm).toSet()
 

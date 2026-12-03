@@ -987,7 +987,7 @@ fun FeedScreen(
                                     language = lang,
                                     enabled = !checkInBubblesHidden,
                                     onClick = { onNavigate(AppRoute.Discover) },
-                                    modifier = Modifier.width(116.dp),
+                                    modifier = Modifier.width(160.dp),
                                 )
                             },
                             modifier = Modifier

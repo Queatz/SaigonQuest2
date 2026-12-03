@@ -166,7 +166,6 @@ private fun openCurrentStatusDialog(host: HTMLElement) {
     input.setAttribute("placeholder", Town.t("currentStatusPlaceholder"))
     input.setAttribute("aria-label", Town.t("currentStatusPlaceholder"))
     card.appendChild(input)
-    card.appendChild(el("label", "current-status-duration-label", text = Town.t("currentStatusDuration")))
     val duration = el("select")
     listOf(
         CurrentStatusDuration.LONG_TERM to "currentStatusLongTerm",

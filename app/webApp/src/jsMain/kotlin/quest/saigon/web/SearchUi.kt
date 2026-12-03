@@ -8,13 +8,18 @@ internal fun postSearchScreen(
     onOpen: (PostCard, List<PostCard>, String, String?) -> Unit,
 ): HTMLElement {
     val body = el("div", "page-body post-search-body")
+    val searchField = el("div", "post-search-field")
+    val searchIcon = el("span", "post-search-icon")
+    searchIcon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+    searchIcon.setAttribute("aria-hidden", "true")
     val input = el("input", "post-search-input")
     input.setAttribute("type", "search")
-    input.setAttribute("placeholder", Town.t("searchPosts"))
     input.setAttribute("aria-label", Town.t("search"))
     input.setAttribute("autocomplete", "off")
+    searchField.appendChild(searchIcon)
+    searchField.appendChild(input)
     val grid = el("div", "location-sheet-grid post-search-grid")
-    body.appendChild(input)
+    body.appendChild(searchField)
     body.appendChild(grid)
 
     var cursor: String? = null

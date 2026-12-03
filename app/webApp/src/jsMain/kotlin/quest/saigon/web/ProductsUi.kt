@@ -13,8 +13,14 @@ internal fun learnCatalog(host: HTMLElement, router: HistoryRouter): HTMLElement
     search.setAttribute("placeholder", Town.t("searchShopProducts"))
     search.setAttribute("aria-label", Town.t("search"))
     search.setAttribute("autocomplete", "off")
+    val searchField = el("div", "shop-search-field")
+    val searchIcon = el("span", "shop-search-icon")
+    searchIcon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+    searchIcon.setAttribute("aria-hidden", "true")
+    searchField.appendChild(searchIcon)
+    searchField.appendChild(search)
     val grid = el("div", "shop-product-grid learn-product-grid")
-    catalog.appendChild(search)
+    catalog.appendChild(searchField)
     catalog.appendChild(grid)
 
     var cursor: String? = null
@@ -195,7 +201,14 @@ private fun openProductChooser(host: HTMLElement, currentId: String?, onPick: (S
     card.appendChild(el("h2", text = Town.t("chooseProduct")))
     val search = el("input")
     search.setAttribute("type", "search")
-    search.setAttribute("placeholder", Town.t("searchProducts"))
+    search.setAttribute("aria-label", Town.t("chooseProduct"))
+    val searchField = el("div", "dialog-search-field")
+    val searchIcon = el("span", "dialog-search-icon")
+    searchIcon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+    searchIcon.setAttribute("aria-hidden", "true")
+    search.setAttribute("class", "dialog-search-input")
+    searchField.appendChild(searchIcon)
+    searchField.appendChild(search)
     val results = el("div", "community-list chooser-list")
     val products = mutableListOf<dynamic>()
     var nextCursor: String? = null
@@ -283,7 +296,7 @@ private fun openProductChooser(host: HTMLElement, currentId: String?, onPick: (S
         query = (search.asDynamic().value as? String).orEmpty().trim()
         paint()
     }
-    card.appendChild(search)
+    card.appendChild(searchField)
     card.appendChild(results)
     card.appendChild(el("button", "text-button", text = Town.t("close")) { button ->
         button.setAttribute("type", "button")

@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -492,12 +493,17 @@ private fun NativeGoogleMapView(
 
     val placeBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
     val thumbSizePx = with(density) { 40.dp.roundToPx().coerceAtLeast(32) }
-    val placePhotoUrls = remember(validPlaces) {
-        validPlaces.mapNotNull { it.photoUrl?.takeIf(String::isNotBlank) }.distinct()
+    val markerPhotoUrls = remember(validPlaces, validEvents) {
+        (
+            validPlaces.mapNotNull { it.photoUrl?.takeIf(String::isNotBlank) } +
+                validEvents.flatMap { event ->
+                    event.attendees.take(4).mapNotNull { person -> person.photoUrl?.takeIf(String::isNotBlank) }
+                }
+            ).distinct()
     }
-    LaunchedEffect(placePhotoUrls, thumbSizePx) {
+    LaunchedEffect(markerPhotoUrls, thumbSizePx) {
         val loader = SingletonImageLoader.get(context)
-        placePhotoUrls.forEach { url ->
+        markerPhotoUrls.forEach { url ->
             if (placeBitmaps.containsKey(url)) return@forEach
             launch(Dispatchers.IO) {
                 val bmp = runCatching {
@@ -1140,6 +1146,8 @@ private fun NativeGoogleMapView(
                             val z = payload.zIndex
                             val anchor = Offset(0.5f, 1.0f)
                             val markerState = rememberUpdatedMarkerState(position = LatLng(ev.lat, ev.lng))
+                            val shownFaces = ev.attendees.take(4)
+                            val shownFaceBitmaps = shownFaces.map { person -> person.photoUrl?.let { placeBitmaps[it] } }
                             val baseBitmap = rememberComposeBitmap(
                                 "event",
                                 ev.postId,
@@ -1150,6 +1158,8 @@ private fun NativeGoogleMapView(
                                 ev.eventStartAt ?: -1L,
                                 ev.attendeeCount,
                                 ev.attendees.size,
+                                shownFaces.map { it.photoUrl.orEmpty() },
+                                shownFaceBitmaps,
                                 tokens.isDark,
                                 language,
                             ) {
@@ -1193,7 +1203,6 @@ private fun NativeGoogleMapView(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        val shownFaces = ev.attendees.take(4)
                                         val count = ev.attendeeCount.coerceAtLeast(shownFaces.size)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1201,7 +1210,8 @@ private fun NativeGoogleMapView(
                                         ) {
                                             if (shownFaces.isNotEmpty()) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
-                                                    shownFaces.forEach { person ->
+                                                    shownFaces.forEachIndexed { index, person ->
+                                                        val faceBitmap = shownFaceBitmaps[index]
                                                         Box(
                                                             contentAlignment = Alignment.Center,
                                                             modifier = Modifier
@@ -1210,12 +1220,25 @@ private fun NativeGoogleMapView(
                                                                 .background(Color(0xFFD9D0C6))
                                                                 .border(1.dp, tokens.surface, CircleShape),
                                                         ) {
-                                                            Text(
-                                                                text = person.name.take(1).uppercase(),
-                                                                color = SaigonColors.Ink,
-                                                                fontSize = 8.sp,
-                                                                fontWeight = FontWeight.ExtraBold,
-                                                            )
+                                                            if (faceBitmap != null) {
+                                                                Image(
+                                                                    bitmap = faceBitmap,
+                                                                    contentDescription = person.name,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier.fillMaxSize(),
+                                                                )
+                                                            } else {
+                                                                Text(
+                                                                    text = person.name.take(1).uppercase(),
+                                                                    color = SaigonColors.Ink,
+                                                                    fontSize = 8.sp,
+                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                    style = TextStyle(
+                                                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                                        lineHeight = 8.sp,
+                                                                    ),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }

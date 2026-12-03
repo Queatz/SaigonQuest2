@@ -286,8 +286,7 @@ fun CurrentStatusCreateDialog(
                 autoFocus = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(Copy.text(language, "currentStatusDuration"), color = tokens.muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Box {
+            Box(modifier = Modifier.padding(top = 8.dp)) {
                 SaigonOutlinedPillButton(
                     text = Copy.text(language, durationOptions.first { it.first == duration }.second),
                     onClick = { menuExpanded = true },

@@ -100,11 +100,27 @@ class TownRulesTest {
         assertEquals("Cập nhật check-in", Copy.text(Language.VI, "updateCheckIn"))
         assertEquals("Check out", Copy.text(Language.EN, "checkOut"))
         assertEquals("Rời khỏi đây", Copy.text(Language.VI, "checkOut"))
-        assertEquals("Add current status", Copy.text(Language.EN, "currentStatusAdd"))
-        assertEquals("Thêm trạng thái hiện tại", Copy.text(Language.VI, "currentStatusAdd"))
+        assertEquals("Share your status", Copy.text(Language.EN, "currentStatusAdd"))
+        assertEquals("Chia sẻ trạng thái của bạn", Copy.text(Language.VI, "currentStatusAdd"))
         assertEquals("Linh is having coffee", Copy.text(Language.EN, "currentStatusChip", mapOf("name" to "Linh", "status" to "having coffee")))
         assertEquals("Linh đang uống cà phê", Copy.text(Language.VI, "currentStatusChip", mapOf("name" to "Linh", "status" to "uống cà phê")))
         assertEquals(140, Limits.STATUS_TEXT_MAX)
+    }
+
+    @Test
+    fun doingNowNotificationsDoNotRepeatLeadingCopulas() {
+        assertEquals(
+            "Minh is having coffee right now",
+            NotificationCopy.title(Language.EN, "doing_now", "Minh", "is having coffee"),
+        )
+        assertEquals(
+            "Minh đang uống cà phê ngay bây giờ",
+            NotificationCopy.title(Language.VI, "doing_now", "Minh", "ĐANG uống cà phê"),
+        )
+        assertEquals(
+            "Minh is island right now",
+            NotificationCopy.title(Language.EN, "doing_now", "Minh", "island"),
+        )
     }
 
     @Test

@@ -17,7 +17,7 @@ object NotificationCopy {
                 "event" to contextName.ifBlank { preview },
                 "poll" to preview,
                 "want" to preview,
-                "doing" to preview,
+                "doing" to Copy.withoutLeadingCopula(preview),
                 "room" to contextName.ifBlank { actorName },
                 "action" to preview,
             ),

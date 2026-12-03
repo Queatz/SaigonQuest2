@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1458,8 +1459,16 @@ private fun ProductChooserDialog(
             SaigonTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = Copy.text(language, "searchProducts"),
+                placeholder = "",
                 singleLine = true,
+                leading = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = tokens.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             when {
@@ -1541,8 +1550,16 @@ private fun GroupChatChooserDialog(
             SaigonTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = Copy.text(language, "searchGroups"),
+                placeholder = "",
                 singleLine = true,
+                leading = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = tokens.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             when {

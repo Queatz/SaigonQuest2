@@ -114,6 +114,17 @@ private enum class DiscoverTab {
 }
 
 @Composable
+private fun DiscoverSearchIcon() {
+    val tokens = LocalSaigonTokens.current
+    Icon(
+        Icons.Default.Search,
+        contentDescription = null,
+        tint = tokens.muted,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+@Composable
 private fun DiscoverTabGrid(
     language: Language,
     selectedTab: DiscoverTab,
@@ -501,6 +512,7 @@ fun DiscoverScreen(
                                 },
                                 placeholder = Copy.text(lang, "searchEvents"),
                                 singleLine = true,
+                                leading = { DiscoverSearchIcon() },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                             )
                         }
@@ -574,6 +586,7 @@ fun DiscoverScreen(
                                 },
                                 placeholder = Copy.text(lang, "searchActivities"),
                                 singleLine = true,
+                                leading = { DiscoverSearchIcon() },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                             )
                         }
@@ -636,6 +649,7 @@ fun DiscoverScreen(
                                 },
                                 placeholder = Copy.text(lang, "searchShopProducts"),
                                 singleLine = true,
+                                leading = { DiscoverSearchIcon() },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                             )
                         }
@@ -707,6 +721,7 @@ fun DiscoverScreen(
                                 },
                                 placeholder = Copy.text(lang, "searchDiscoverPeople"),
                                 singleLine = true,
+                                leading = { DiscoverSearchIcon() },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                             )
                         }
@@ -766,6 +781,7 @@ fun DiscoverScreen(
                                     },
                                     placeholder = Copy.text(lang, "searchCommunities"),
                                     singleLine = true,
+                                    leading = { DiscoverSearchIcon() },
                                     modifier = Modifier.weight(1f),
                                 )
                                 SaigonIconButton(
@@ -834,8 +850,9 @@ fun DiscoverScreen(
                         placeQuery = it
                         shared.discover.searchPlaces(it)
                     },
-                    placeholder = Copy.text(lang, "searchPlaces"),
+                    placeholder = "",
                     singleLine = true,
+                    leading = { DiscoverSearchIcon() },
                     modifier = Modifier.fillMaxWidth(),
                     autoFocus = true,
                 )
@@ -1411,8 +1428,15 @@ private fun PostSearchSheet(
             SaigonTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = Copy.text(language, "searchPosts"),
                 singleLine = true,
+                leading = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = tokens.muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             when {

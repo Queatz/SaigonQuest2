@@ -84,8 +84,14 @@ internal fun composerOpenChatFields(host: HTMLElement): ComposerOpenChat {
         dialog.appendChild(el("h2", text = Town.t("selectGroupChat")))
         val search = el("input")
         search.setAttribute("type", "search")
-        search.setAttribute("placeholder", Town.t("searchGroups"))
         search.setAttribute("aria-label", Town.t("searchGroups"))
+        val searchField = el("div", "dialog-search-field")
+        val searchIcon = el("span", "dialog-search-icon")
+        searchIcon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+        searchIcon.setAttribute("aria-hidden", "true")
+        search.setAttribute("class", "dialog-search-input")
+        searchField.appendChild(searchIcon)
+        searchField.appendChild(search)
         val results = el("div", "community-list chooser-list open-chat-results")
 
         fun close() {
@@ -126,7 +132,7 @@ internal fun composerOpenChatFields(host: HTMLElement): ComposerOpenChat {
 
         state.refreshChooser = ::renderResults
         search.asDynamic().oninput = { renderResults() }
-        dialog.appendChild(search)
+        dialog.appendChild(searchField)
         dialog.appendChild(results)
         dialog.appendChild(el("button", "text-button", text = Town.t("close")) { button ->
             button.setAttribute("type", "button")

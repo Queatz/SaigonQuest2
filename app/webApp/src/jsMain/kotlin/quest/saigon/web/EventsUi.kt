@@ -223,10 +223,10 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
     val activitySearch = discoverSearchInput("searchActivities")
     val peopleSearch = discoverSearchInput("searchDiscoverPeople")
     val communitySearch = discoverSearchInput("searchCommunities")
-    eventCol.appendChild(eventSearch)
-    activityCol.appendChild(activitySearch)
-    peopleCol.appendChild(peopleSearch)
-    communityCol.appendChild(communitySearch)
+    eventCol.appendChild(eventSearch.container)
+    activityCol.appendChild(activitySearch.container)
+    peopleCol.appendChild(peopleSearch.container)
+    communityCol.appendChild(communitySearch.container)
     eventCol.appendChild(eventList)
     activityCol.appendChild(activityList)
     peopleCol.appendChild(peopleList)
@@ -345,7 +345,7 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
             }
         }
     }
-    fun loadCommunities(query: String = (communitySearch.asDynamic().value as? String).orEmpty().trim()) {
+    fun loadCommunities(query: String = (communitySearch.input.asDynamic().value as? String).orEmpty().trim()) {
         val generation = ++communitySearchGeneration
         http("GET", "/api/communities?limit=50&q=${encodeQuery(query)}") { status, body ->
             if (generation != communitySearchGeneration) return@http
@@ -364,11 +364,11 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
             }
         }
     }
-    bindDiscoverSearch(eventSearch, ::loadEvents)
-    bindDiscoverSearch(peopleSearch, ::loadPeople)
-    bindDiscoverSearch(communitySearch, ::loadCommunities)
+    bindDiscoverSearch(eventSearch.input, ::loadEvents)
+    bindDiscoverSearch(peopleSearch.input, ::loadPeople)
+    bindDiscoverSearch(communitySearch.input, ::loadCommunities)
     val loadActivities = loadDiscoverActivities(activityList, shell, router)
-    bindDiscoverSearch(activitySearch, loadActivities)
+    bindDiscoverSearch(activitySearch.input, loadActivities)
 
     val initialEventGeneration = eventSearchGeneration
     val initialPeopleGeneration = peopleSearchGeneration
@@ -387,7 +387,7 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
                 selectTab(activitiesChip)
             } else {
                 renderDiscoverEventCards(eventList, events, shell, router) {
-                    loadEvents((eventSearch.asDynamic().value as? String).orEmpty().trim())
+                    loadEvents((eventSearch.input.asDynamic().value as? String).orEmpty().trim())
                 }
             }
         }
@@ -432,11 +432,21 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
     return shell
 }
 
-private fun discoverSearchInput(key: String): HTMLElement = el("input", "discover-search").apply {
-    setAttribute("type", "search")
-    setAttribute("placeholder", Town.t(key))
-    setAttribute("aria-label", Town.t(key))
-    setAttribute("autocomplete", "off")
+private data class DiscoverSearchField(val container: HTMLElement, val input: HTMLElement)
+
+private fun discoverSearchInput(key: String): DiscoverSearchField {
+    val container = el("div", "discover-search-field")
+    val icon = el("span", "discover-search-icon")
+    icon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+    icon.setAttribute("aria-hidden", "true")
+    val input = el("input", "discover-search")
+    input.setAttribute("type", "search")
+    input.setAttribute("placeholder", Town.t(key))
+    input.setAttribute("aria-label", Town.t(key))
+    input.setAttribute("autocomplete", "off")
+    container.appendChild(icon)
+    container.appendChild(input)
+    return DiscoverSearchField(container, input)
 }
 
 private fun discoverSearchUrl(path: String, query: String): String =
@@ -1158,12 +1168,23 @@ private fun eventsMapSearchPanel(
     navigate: (PlacePick) -> Unit,
     onCreated: (PlacePick) -> Unit,
 ) {
-    val input = el("input", "events-map-search-input")
+    val input = el("input", "events-map-search-input${if (closeOnExisting) " dialog-search-input" else ""}")
     input.setAttribute("type", "search")
-    input.setAttribute("placeholder", Town.t("searchPlaces"))
+    if (!closeOnExisting) input.setAttribute("placeholder", Town.t("searchPlaces"))
+    input.setAttribute("aria-label", Town.t("searchPlaces"))
     input.setAttribute("autocomplete", "off")
     val results = el("div", "events-map-search-results")
-    host.appendChild(input)
+    if (closeOnExisting) {
+        val searchField = el("div", "dialog-search-field")
+        val searchIcon = el("span", "dialog-search-icon")
+        searchIcon.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>"""
+        searchIcon.setAttribute("aria-hidden", "true")
+        searchField.appendChild(searchIcon)
+        searchField.appendChild(input)
+        host.appendChild(searchField)
+    } else {
+        host.appendChild(input)
+    }
     host.appendChild(results)
     host.asDynamic().addEventListener("pointerdown", { event: dynamic -> event.stopPropagation() })
 

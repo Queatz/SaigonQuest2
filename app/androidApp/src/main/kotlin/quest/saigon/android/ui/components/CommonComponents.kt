@@ -97,12 +97,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -639,11 +641,16 @@ fun SaigonSayComposer(
 ) {
     val tokens = LocalSaigonTokens.current
     val focusRequester = remember { FocusRequester() }
+    var fieldValue by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     val shape = RoundedCornerShape(999.dp)
     val inputBackground = if (tokens.isDark) {
         Brush.verticalGradient(listOf(Color(0xFF3A312D), Color(0xFF211C19)))
     } else {
         Brush.verticalGradient(listOf(Color.White, Color(0xFFF5F0EA)))
+    }
+
+    LaunchedEffect(value) {
+        if (fieldValue.text != value) fieldValue = TextFieldValue(value, TextRange(value.length))
     }
 
     Row(
@@ -669,8 +676,11 @@ fun SaigonSayComposer(
                 .padding(horizontal = 14.dp),
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = {
+                    fieldValue = it
+                    onValueChange(it.text)
+                },
                 enabled = enabled,
                 singleLine = true,
                 textStyle = TextStyle(color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.Bold),
@@ -756,6 +766,7 @@ fun SaigonTextField(
     borderWidth: Dp = 2.dp,
     cornerRadius: Dp = 14.dp,
     autoFocus: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalSaigonTokens.current
     val focusRequester = remember { FocusRequester() }
@@ -797,6 +808,10 @@ fun SaigonTextField(
                 .border(borderWidth, resolvedBorderColor, shape)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(8.dp))
+            }
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
