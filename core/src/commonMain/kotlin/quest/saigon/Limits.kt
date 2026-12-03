@@ -35,6 +35,8 @@ object Limits {
     const val FEATURE_MAX = 280
     const val COMMUNITY_DESCRIPTION_MAX = 280
     const val WANT_NAME_MAX = 80
+    const val DOING_NOW_NAME_MAX = 120
+    const val DOING_NOW_PAGE_SIZE = 50
     const val WANT_CARD_MEMBER_LIMIT = 5
     const val WANT_SHEET_MEMBER_LIMIT = 50
     const val ROOM_NAME_MAX = 80

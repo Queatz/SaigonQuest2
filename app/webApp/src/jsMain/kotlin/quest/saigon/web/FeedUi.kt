@@ -26,6 +26,7 @@ private var swipeHintDone = false
 private var photoPeekTimer: dynamic = null
 private var feedCheckInBubbles: CheckInBubbles? = null
 private var feedWantsOverlay: WantsSpaceOverlay? = null
+private var feedDoingNowInput: DoingNowInput? = null
 
 internal fun clearFeedKeys() {
     feedKeyHandler = null
@@ -37,6 +38,8 @@ internal fun clearFeedKeys() {
     feedCheckInBubbles = null
     feedWantsOverlay?.destroyForRouteChange()
     feedWantsOverlay = null
+    feedDoingNowInput?.destroyForRouteChange()
+    feedDoingNowInput = null
     clearCurrentStatusFeed()
     stopFeedAudio()
     clearChatTimers()
@@ -123,6 +126,10 @@ internal fun feedScreen(
     shell.appendChild(stage)
     shell.appendChild(top)
     if (communityId == null && onBack == null && searchQuery.isNullOrBlank()) {
+        shell.asDynamic().classList.add("has-doing-now-entry")
+        val doingNowInput = DoingNowInput(shell)
+        shell.appendChild(doingNowInput.root)
+        feedDoingNowInput = doingNowInput
         shell.asDynamic().classList.add("has-current-status-row")
         val statusSection = currentStatusRow(shell, router)
         shell.appendChild(statusSection)

@@ -483,6 +483,21 @@ class TownRulesTest {
     }
 
     @Test
+    fun doingNowNotificationCopyHasLocalizedTextAndChatActions() {
+        assertEquals(
+            "Minh is doing a coffee walk right now",
+            NotificationCopy.title(Language.EN, "doing_now", "Minh", "doing a coffee walk"),
+        )
+        assertEquals(
+            "Minh đang đi uống cà phê ngay bây giờ",
+            NotificationCopy.title(Language.VI, "doing_now", "Minh", "đi uống cà phê"),
+        )
+        assertEquals("Open group chat", NotificationCopy.actionLabel(Language.EN, "doing_now", "Minh"))
+        assertEquals("Chat with Minh", NotificationCopy.secondaryActionLabel(Language.EN, "doing_now", "Minh"))
+        assertEquals("/messages", NotificationCopy.path("doing_now", "share-123"))
+    }
+
+    @Test
     fun longPostMessagesKeepAShortPreview() {
         assertEquals(5000, Limits.MESSAGE_MAX)
         assertEquals(100, Limits.MESSAGE_PREVIEW)

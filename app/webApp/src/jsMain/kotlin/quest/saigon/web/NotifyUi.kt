@@ -176,6 +176,8 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
                     backdrop.asDynamic().remove()
                     if (type == "room_message" && actorId.isNotBlank()) {
                         openDirectChat(host, router, actorId, actor)
+                    } else if (type == "doing_now") {
+                        openDoingNowGroupChat(host, router, postId)
                     } else {
                         router.navigate(NotificationCopy.path(type, postId, chatId, actorId))
                     }
@@ -199,14 +201,18 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
                 primaryAction()
             })
             actions.appendChild(primary)
-            NotificationCopy.secondaryActionLabel(Town.language, type)?.let { label ->
+            NotificationCopy.secondaryActionLabel(Town.language, type, actor)?.let { label ->
                 val secondary = el("button", "secondary notify-action", text = label)
                 secondary.setAttribute("type", "button")
                 secondary.asDynamic().addEventListener("click", { event: dynamic ->
                     event.stopPropagation()
                     NotifyInbox.markRead(id) {
                         backdrop.asDynamic().remove()
-                        NotificationCopy.secondaryPath(type, postId)?.let(router::navigate)
+                        if (type == "doing_now" && actorId.isNotBlank()) {
+                            openDirectChat(host, router, actorId, actor)
+                        } else {
+                            NotificationCopy.secondaryPath(type, postId)?.let(router::navigate)
+                        }
                     }
                 })
                 actions.appendChild(secondary)
@@ -214,6 +220,17 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
             item.appendChild(actions)
             list.appendChild(item)
         }
+    }
+}
+
+private fun openDoingNowGroupChat(host: HTMLElement, router: HistoryRouter, shareId: String) {
+    http("POST", "/api/doing-now-shares/${encodeQuery(shareId)}/chat") { status, body ->
+        if (status !in 200..299) {
+            toast(host, errorText(body, status))
+            return@http
+        }
+        val chatId = parseJson(body).id as? String ?: return@http
+        router.navigate("/messages/${encodeQuery(chatId)}")
     }
 }
 

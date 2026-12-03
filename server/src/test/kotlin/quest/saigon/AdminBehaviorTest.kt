@@ -263,6 +263,62 @@ class AdminBehaviorTest {
     }
 
     @Test
+    fun adminListsAndDeletesDoingNowWithAllMembers() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+
+        val admin = createClient { install(HttpCookies) }
+        admin.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Linh","phone":"0901112233","password":"secretpass"}""")
+        }
+        assertEquals(HttpStatusCode.OK, admin.get("/api/admin/me").status)
+
+        val member = createClient { install(HttpCookies) }
+        member.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"An","phone":"0903334455","password":"secretpass"}""")
+        }
+        val adminId = mapper.readTree(admin.get("/api/me").bodyAsText()).path("id").asText()
+        val memberId = mapper.readTree(member.get("/api/me").bodyAsText()).path("id").asText()
+
+        val firstDoingNow = mapper.readTree(
+            admin.post("/api/doing-nows") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Coffee walk"}""")
+            }.bodyAsText(),
+        ).path("id").asText()
+        assertEquals(HttpStatusCode.OK, member.post("/api/doing-nows") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Coffee walk"}""")
+        }.status)
+        val secondDoingNow = mapper.readTree(
+            member.post("/api/doing-nows") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"name":"Take a walk"}""")
+            }.bodyAsText(),
+        ).path("id").asText()
+
+        val page1 = mapper.readTree(admin.get("/api/admin/doing-nows?limit=1").bodyAsText())
+        assertEquals(secondDoingNow, page1.path("doingNows").path(0).path("id").asText())
+        assertTrue(page1.path("nextCursor").asText().isNotBlank())
+        val page2 = mapper.readTree(
+            admin.get("/api/admin/doing-nows?limit=1&cursor=${page1.path("nextCursor").asText()}").bodyAsText(),
+        )
+        assertEquals(firstDoingNow, page2.path("doingNows").path(0).path("id").asText())
+        assertEquals(2, page2.path("doingNows").path(0).path("memberCount").asInt())
+        assertTrue(page2.path("nextCursor").isNull)
+
+        assertEquals(HttpStatusCode.Forbidden, member.delete("/api/admin/doing-nows/$firstDoingNow").status)
+        assertEquals(HttpStatusCode.OK, admin.delete("/api/admin/doing-nows/$firstDoingNow").status)
+        assertNull(services.repo.findDoingNow(firstDoingNow))
+        assertTrue(services.repo.doingNowSubscribers(firstDoingNow).isEmpty())
+        assertFalse(services.repo.doingNowNotificationsEnabled(firstDoingNow, adminId))
+        assertFalse(services.repo.doingNowNotificationsEnabled(firstDoingNow, memberId))
+        assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/doing-nows/$firstDoingNow").status)
+    }
+
+    @Test
     fun adminListsRoomsAndCanDeleteAnotherUsersRoomAndPhoto() = testApplication {
         val services = services()
         application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }

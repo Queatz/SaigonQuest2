@@ -7,6 +7,7 @@ import quest.saigon.ai.AvatarRenderer
 import quest.saigon.ai.CommunityEmojiSuggester
 import quest.saigon.ai.CommunityPrompts
 import quest.saigon.ai.CommunitySuggester
+import quest.saigon.ai.DoingNowEmojiPipeline
 import quest.saigon.ai.MusicPipeline
 import quest.saigon.ai.QuickReplyPipeline
 import quest.saigon.ai.QwenClient
@@ -48,6 +49,7 @@ class TownServices(
     val translations: TranslationService = TranslationService(),
     val currentStatuses: CurrentStatusService = CurrentStatusService(repo, chats, clock, translations, hub, pusher),
     val wants: WantService = WantService(repo, hub, clock, pusher, chats, uploads, translations = translations),
+    val doingNows: DoingNowService = DoingNowService(repo, hub, clock, pusher, chats),
     val products: ProductService = ProductService(repo, uploads, hub, clock, pusher, chats),
     val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads, hub, pusher),
     val rooms: RoomService = RoomService(repo, chats, uploads, translations = translations, clock = clock, hub = hub, pusher = pusher),
@@ -112,6 +114,14 @@ class TownServices(
                 configured = config.qwenConfigured,
                 translations = translations,
             ).also { it.start() }
+            val doingNows = DoingNowService(
+                repo = repo,
+                hub = hub,
+                clock = clock,
+                pusher = pusher,
+                chats = chats,
+                emojiSuggester = DoingNowEmojiPipeline(qwen),
+            )
             val roomPhotoRenderer = WantPipeline(qwen)
             val rooms = RoomService(
                 repo = repo,
@@ -147,6 +157,7 @@ class TownServices(
                 chatHub = chatHub,
                 chats = chats,
                 wants = wants,
+                doingNows = doingNows,
                 translations = translations,
                 rooms = rooms,
                 postPhotos = postPhotos,

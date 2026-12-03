@@ -405,6 +405,7 @@ object NotificationType {
     const val EVENT_STARTING_SOON = "event_starting_soon"
     const val EVENT_STARTING_NOW = "event_starting_now"
     const val WANT_JOINED = "want_joined"
+    const val DOING_NOW = "doing_now"
     const val ROOM_JOINED = "room_joined"
     const val ROOM_ACTION = "room_action"
     const val POLL_VOTED = "poll_voted"
@@ -908,6 +909,60 @@ data class WantMember(
 data class WantPage(
     val items: List<WantRecord>,
     val nextCursor: String?,
+)
+
+data class DoingNowRecord(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val emoji: String,
+    val createdAt: Long,
+    val memberCount: Long = 0,
+    val totalJoins: Long = 0,
+)
+
+data class DoingNowMemberRecord(
+    val doingNowId: String,
+    val userId: String,
+    val notificationsEnabled: Boolean,
+    val joinedAt: Long,
+)
+
+data class DoingNowShareRecord(
+    val id: String,
+    val doingNowId: String,
+    val userId: String,
+    val createdAt: Long,
+    val chatId: String? = null,
+)
+
+data class DoingNowPage(
+    val items: List<DoingNowRecord>,
+    val nextCursor: String?,
+)
+
+data class DoingNowListItem(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val memberCount: Long,
+    val totalJoins: Long,
+    val notificationsEnabled: Boolean,
+)
+
+data class DoingNowListPage(
+    val doingNows: List<DoingNowListItem>,
+    val nextCursor: String?,
+)
+
+data class DoingNowShareResult(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val memberCount: Long,
+    val totalJoins: Long,
+    val shareId: String,
+    val created: Boolean,
 )
 
 data class RoomRecord(

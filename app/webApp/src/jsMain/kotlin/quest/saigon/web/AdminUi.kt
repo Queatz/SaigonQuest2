@@ -30,12 +30,15 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
     commentsChip.setAttribute("type", "button")
     val wantsChip = el("button", "chip", text = Town.t("adminWants"))
     wantsChip.setAttribute("type", "button")
+    val doingNowsChip = el("button", "chip", text = Town.t("adminDoingNows"))
+    doingNowsChip.setAttribute("type", "button")
     val roomsChip = el("button", "chip", text = Town.t("adminRooms"))
     roomsChip.setAttribute("type", "button")
     chips.appendChild(usersChip)
     chips.appendChild(postsChip)
     chips.appendChild(commentsChip)
     chips.appendChild(wantsChip)
+    chips.appendChild(doingNowsChip)
     chips.appendChild(roomsChip)
     val pane = el("div", "admin-pane")
     body.appendChild(chips)
@@ -46,6 +49,7 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
         postsChip.asDynamic().classList.toggle("selected", tab == "posts")
         commentsChip.asDynamic().classList.toggle("selected", tab == "comments")
         wantsChip.asDynamic().classList.toggle("selected", tab == "wants")
+        doingNowsChip.asDynamic().classList.toggle("selected", tab == "doing-nows")
         roomsChip.asDynamic().classList.toggle("selected", tab == "rooms")
         pane.clear()
         when (tab) {
@@ -64,6 +68,11 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
                 pane.appendChild(list)
                 loadAdminWants(list, shell, null)
             }
+            "doing-nows" -> {
+                val list = el("div", "admin-doing-nows")
+                pane.appendChild(list)
+                loadAdminDoingNows(list, shell, null)
+            }
             "rooms" -> {
                 val list = el("div", "admin-rooms")
                 pane.appendChild(list)
@@ -81,6 +90,7 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
     postsChip.onClick { select("posts") }
     commentsChip.onClick { select("comments") }
     wantsChip.onClick { select("wants") }
+    doingNowsChip.onClick { select("doing-nows") }
     roomsChip.onClick { select("rooms") }
     select("users")
 }
@@ -356,6 +366,65 @@ private fun adminWantRow(wantNode: dynamic, shell: HTMLElement): HTMLElement {
         button.onClick {
             confirmDialog(shell, Town.t("deleteWantAsk"), Town.t("deleteWantHint")) {
                 http("DELETE", "/api/admin/wants/${encodeQuery(want.id)}") { code, body ->
+                    if (code == 200) row.asDynamic().remove()
+                    else toast(shell, errorText(body, code))
+                }
+            }
+        }
+    })
+    return row
+}
+
+private fun loadAdminDoingNows(list: HTMLElement, shell: HTMLElement, cursor: String?) {
+    val query = if (cursor.isNullOrBlank()) {
+        "/api/admin/doing-nows?limit=50"
+    } else {
+        "/api/admin/doing-nows?limit=50&cursor=${encodeQuery(cursor)}"
+    }
+    http("GET", query) { status, text ->
+        if (status != 200) {
+            if (list.childNodes.length == 0) list.appendChild(el("p", "hint", text = Town.t("unavailable")))
+            return@http
+        }
+        val parsed = parseJson(text)
+        val doingNows = parsed.doingNows
+        val length = nodeCount(doingNows)
+        if (length == 0 && list.childNodes.length == 0) {
+            list.appendChild(el("p", "hint", text = Town.t("noDoingNows")))
+            return@http
+        }
+        for (index in 0 until length) list.appendChild(adminDoingNowRow(doingNows[index], shell))
+        val next = parsed.nextCursor as? String
+        if (!next.isNullOrBlank()) {
+            list.appendChild(el("button", "text-button", text = Town.t("loadMore")) { button ->
+                button.setAttribute("type", "button")
+                button.onClick {
+                    button.asDynamic().remove()
+                    loadAdminDoingNows(list, shell, next)
+                }
+            })
+        }
+    }
+}
+
+private fun adminDoingNowRow(doingNow: dynamic, shell: HTMLElement): HTMLElement {
+    val id = (doingNow.id as? String).orEmpty()
+    val row = el("article", "admin-doing-now")
+    val main = el("div", "admin-doing-now-main")
+    val copy = el("div", "admin-user-copy")
+    val title = el("div", "admin-user-title")
+    title.appendChild(el("strong", text = doingNow.name as? String ?: ""))
+    copy.appendChild(title)
+    copy.appendChild(
+        el("p", "admin-user-count", text = Town.t("wantMembersCount", mapOf("count" to num(doingNow.memberCount).toLong().toString()))),
+    )
+    main.appendChild(copy)
+    row.appendChild(main)
+    row.appendChild(el("button", "tiny danger", text = Town.t("delete")) { button ->
+        button.setAttribute("type", "button")
+        button.onClick {
+            confirmDialog(shell, Town.t("deleteDoingNowAsk"), Town.t("deleteDoingNowHint")) {
+                http("DELETE", "/api/admin/doing-nows/${encodeQuery(id)}") { code, body ->
                     if (code == 200) row.asDynamic().remove()
                     else toast(shell, errorText(body, code))
                 }

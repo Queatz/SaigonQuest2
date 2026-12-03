@@ -123,6 +123,17 @@ interface TownRepository {
     fun joinWant(wantId: String, userId: String, joinedAt: Long): Boolean
     fun leaveWant(wantId: String, userId: String): Boolean
     fun isWantMember(wantId: String, userId: String): Boolean
+    fun insertDoingNow(doingNow: DoingNowRecord): DoingNowRecord
+    fun findDoingNow(id: String): DoingNowRecord?
+    fun findDoingNowBySlug(slug: String): DoingNowRecord?
+    fun doingNowsPage(cursor: String?, limit: Int, popularFirst: Boolean = true): DoingNowPage
+    fun setDoingNowNotifications(doingNowId: String, userId: String, enabled: Boolean, joinedAt: Long): Boolean
+    fun doingNowNotificationsEnabled(doingNowId: String, userId: String): Boolean
+    fun doingNowSubscribers(doingNowId: String): List<String>
+    fun insertDoingNowShare(share: DoingNowShareRecord): DoingNowShareRecord
+    fun findDoingNowShare(id: String): DoingNowShareRecord?
+    fun updateDoingNowShareChat(shareId: String, chatId: String): DoingNowShareRecord?
+    fun deleteDoingNow(id: String): DoingNowRecord?
     fun insertRoom(room: RoomRecord): RoomRecord
     fun findRoom(id: String): RoomRecord?
     fun updateRoom(room: RoomRecord): RoomRecord?

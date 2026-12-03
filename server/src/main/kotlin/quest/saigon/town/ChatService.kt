@@ -236,6 +236,28 @@ class ChatService(
         return repo.chatSummary(chat.id, actor.id) ?: throw TownException("not_found")
     }
 
+    fun joinDoingNowGroup(actor: UserRecord, chatId: String, doerId: String): ChatSummary {
+        val chat = repo.findChat(chatId) ?: throw TownException("not_found")
+        if (chat.type != ChatType.GROUP) throw TownException("not_found")
+        var joined = false
+        if (repo.findChatMember(chat.id, actor.id) == null) {
+            repo.upsertChatMember(
+                ChatMemberRecord(chat.id, actor.id, owner = false, joinedAt = clock(), unreadCount = 1),
+            )
+            joined = true
+        }
+        if (doerId != actor.id && repo.findChatMember(chat.id, doerId) == null) {
+            return addMember(actor, chat.id, doerId)
+        }
+        if (joined) {
+            repo.chatMemberIds(chat.id).forEach { memberId ->
+                val summary = repo.chatSummary(chat.id, memberId) ?: return@forEach
+                publish(memberId, event("chat", memberId, summary = summary))
+            }
+        }
+        return repo.chatSummary(chat.id, actor.id) ?: throw TownException("not_found")
+    }
+
     fun joinOpenChat(actor: UserRecord, postId: String): ChatSummary {
         val post = repo.findPost(postId) ?: throw TownException("not_found")
         val chatId = post.openChatId ?: throw TownException("not_found")

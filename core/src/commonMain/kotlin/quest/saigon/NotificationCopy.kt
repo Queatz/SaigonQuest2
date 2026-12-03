@@ -17,6 +17,7 @@ object NotificationCopy {
                 "event" to contextName.ifBlank { preview },
                 "poll" to preview,
                 "want" to preview,
+                "doing" to preview,
                 "room" to contextName.ifBlank { actorName },
                 "action" to preview,
             ),
@@ -28,8 +29,11 @@ object NotificationCopy {
     fun actionLabel(language: Language, type: String, actorName: String): String =
         Copy.text(language, actionKey(type), mapOf("name" to actorName))
 
-    fun secondaryActionLabel(language: Language, type: String): String? =
-        if (type == "room_message") Copy.text(language, "notificationActionOpenRoom") else null
+    fun secondaryActionLabel(language: Language, type: String, actorName: String = ""): String? = when (type) {
+        "room_message" -> Copy.text(language, "notificationActionOpenRoom")
+        "doing_now" -> Copy.text(language, "notificationActionChatWith", mapOf("name" to actorName))
+        else -> null
+    }
 
     fun secondaryPath(type: String, postId: String): String? =
         if (type == "room_message") "/rooms/$postId" else null
@@ -37,6 +41,7 @@ object NotificationCopy {
     fun path(postId: String): String = "/p/$postId"
 
     fun path(type: String, postId: String, chatId: String = "", actorId: String = ""): String = when (type) {
+        "doing_now" -> "/messages"
         "product_order" -> "/profile/orders"
         "want_joined" -> actorId.takeIf { it.isNotBlank() }?.let { "/u/$it" } ?: "/profile"
         "room_joined", "room_action", "room_message", "friend_room_joined" -> "/rooms/$postId"
@@ -67,10 +72,12 @@ object NotificationCopy {
         "friend_check_in" -> "notificationActionViewCheckIn"
         "chat_message", "chat_added" -> "notificationActionOpenChat"
         "chat_removed", "chat_deleted" -> "notificationActionOpenMessages"
+        "doing_now" -> "notificationActionOpenDoingNow"
         else -> "notificationActionViewPost"
     }
 
     fun titleKey(type: String): String = when (type) {
+        "doing_now" -> "notificationDoingNow"
         "want_joined" -> "notificationWantJoined"
         "comment_reply" -> "notificationCommentReply"
         "thread_comment" -> "notificationThreadComment"

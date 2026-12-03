@@ -2111,6 +2111,52 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("wants" to services.wants.listAll(viewer?.id).map(::wantPayload)))
     }
 
+    get("/doing-nows") {
+        val viewer = call.user(services)
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: Limits.DOING_NOW_PAGE_SIZE
+        val page = services.doingNows.list(viewer?.id, call.request.queryParameters["cursor"], limit)
+        call.respondJson(page)
+    }
+
+    post("/doing-nows") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val result = try {
+            services.doingNows.share(user, Jsons.text(body, "name"))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(result, if (result.created) HttpStatusCode.Created else HttpStatusCode.OK)
+    }
+
+    post("/doing-nows/{id}/notifications") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val enabled = body.path("enabled")
+        if (!enabled.isBoolean) return@post call.fail("invalid_doing_now")
+        val item = try {
+            services.doingNows.toggleNotifications(user, call.parameters["id"].orEmpty(), enabled.asBoolean())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(item)
+    }
+
+    post("/doing-now-shares/{id}/chat") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val shareId = call.parameters["id"].orEmpty()
+        val existing = services.repo.findDoingNowShare(shareId)?.chatId?.let(services.repo::findChat) != null
+        val chat = try {
+            services.doingNows.openGroupChat(user, shareId)
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(
+            ChatService.chatPayload(chat),
+            if (existing) HttpStatusCode.OK else HttpStatusCode.Created,
+        )
+    }
+
     post("/wants") {
         val user = call.user(services) ?: return@post call.fail("unauthorized")
         val body = Jsons.parse(call.receiveText())
@@ -2388,6 +2434,24 @@ fun Route.townApi(services: TownServices) {
         call.requireAdmin(services) ?: return@delete
         try {
             services.wants.delete(call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
+    get("/admin/doing-nows") {
+        val admin = call.requireAdmin(services) ?: return@get
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, Limits.DOING_NOW_PAGE_SIZE)
+            ?: Limits.DOING_NOW_PAGE_SIZE
+        val page = services.doingNows.list(admin.id, call.request.queryParameters["cursor"], limit, popularFirst = false)
+        call.respondJson(page)
+    }
+
+    delete("/admin/doing-nows/{id}") {
+        call.requireAdmin(services) ?: return@delete
+        try {
+            services.doingNows.delete(call.parameters["id"].orEmpty())
         } catch (error: TownException) {
             return@delete call.fail(error.code)
         }

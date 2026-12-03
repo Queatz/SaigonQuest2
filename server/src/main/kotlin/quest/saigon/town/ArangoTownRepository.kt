@@ -16,7 +16,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     fun ensureSchema() {
         listOf(
             USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES, FRIENDS,
-            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, ROOMS, ROOM_MEMBERSHIPS, ROOM_ACTIONS, EVENT_ATTENDANCES,
+            NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS,
+            DOING_NOWS, DOING_NOW_MEMBERS, DOING_NOW_SHARES, ROOMS, ROOM_MEMBERSHIPS, ROOM_ACTIONS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
             CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS, CURRENT_STATUSES,
@@ -42,6 +43,12 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("wantKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("userKey", "joinedAt"), PersistentIndexOptions())
         db.collection(WANT_MEMBERSHIPS).ensurePersistentIndex(listOf("wantKey", "joinedAt"), PersistentIndexOptions())
+        db.collection(DOING_NOWS).ensurePersistentIndex(listOf("slug"), PersistentIndexOptions().unique(true))
+        db.collection(DOING_NOWS).ensurePersistentIndex(listOf("totalJoins"), PersistentIndexOptions())
+        db.collection(DOING_NOWS).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
+        db.collection(DOING_NOW_MEMBERS).ensurePersistentIndex(listOf("doingNowKey", "userKey"), PersistentIndexOptions().unique(true))
+        db.collection(DOING_NOW_MEMBERS).ensurePersistentIndex(listOf("doingNowKey", "notificationsEnabled"), PersistentIndexOptions())
+        db.collection(DOING_NOW_SHARES).ensurePersistentIndex(listOf("doingNowKey", "createdAt"), PersistentIndexOptions())
         db.collection(ROOMS).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
         db.collection(ROOMS).ensurePersistentIndex(listOf("createdBy", "createdAt"), PersistentIndexOptions())
         db.collection(ROOMS).ensurePersistentIndex(listOf("locationId", "createdAt"), PersistentIndexOptions())
@@ -1827,6 +1834,165 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun isWantMember(wantId: String, userId: String): Boolean =
         db.collection(WANT_MEMBERSHIPS).documentExists(wantMembershipKey(wantId, userId))
+
+    override fun insertDoingNow(doingNow: DoingNowRecord): DoingNowRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("name", doingNow.name)
+        doc.addAttribute("slug", doingNow.slug)
+        doc.addAttribute("emoji", doingNow.emoji)
+        doc.addAttribute("createdAt", doingNow.createdAt)
+        doc.addAttribute("memberCount", doingNow.memberCount)
+        doc.addAttribute("totalJoins", doingNow.totalJoins)
+        val key = try {
+            db.collection(DOING_NOWS).insertDocument(doc).key
+        } catch (error: ArangoDBException) {
+            if (error.errorNum == 1210) throw TownException("doing_now_taken")
+            throw error
+        }
+        return doingNow.copy(id = key)
+    }
+
+    override fun findDoingNow(id: String): DoingNowRecord? =
+        db.collection(DOING_NOWS).getDocument(id, BaseDocument::class.java)?.let(::doingNowFrom)
+
+    override fun findDoingNowBySlug(slug: String): DoingNowRecord? = first(
+        "FOR d IN $DOING_NOWS FILTER d.slug == @slug LIMIT 1 RETURN d",
+        mapOf("slug" to slug),
+    )?.let(::doingNowFrom)
+
+    override fun doingNowsPage(cursor: String?, limit: Int, popularFirst: Boolean): DoingNowPage {
+        val parsed = Cursors.parse(cursor)
+        val pageSize = limit.coerceAtLeast(1)
+        val rows = queryList(
+            if (popularFirst) {
+                """
+                FOR d IN $DOING_NOWS
+                  FILTER @hasCursor == false OR d.totalJoins < @cursorAt OR (d.totalJoins == @cursorAt AND d._key < @cursorKey)
+                  SORT d.totalJoins DESC, d._key DESC
+                  LIMIT @limit
+                  RETURN d
+                """.trimIndent()
+            } else {
+                """
+                FOR d IN $DOING_NOWS
+                  FILTER @hasCursor == false OR d.createdAt < @cursorAt OR (d.createdAt == @cursorAt AND d._key < @cursorKey)
+                  SORT d.createdAt DESC, d._key DESC
+                  LIMIT @limit
+                  RETURN d
+                """.trimIndent()
+            },
+            mapOf(
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+                "limit" to (pageSize + 1),
+            ),
+        )
+        val page = rows.take(pageSize)
+        val nextCursor = if (rows.size > pageSize) {
+            page.lastOrNull()?.let { Cursors.encode(if (popularFirst) long(it, "totalJoins") else long(it, "createdAt"), it.key) }
+        } else {
+            null
+        }
+        return DoingNowPage(page.map(::doingNowFrom), nextCursor)
+    }
+
+    override fun setDoingNowNotifications(doingNowId: String, userId: String, enabled: Boolean, joinedAt: Long): Boolean {
+        if (findDoingNow(doingNowId) == null) return false
+        val bind = mapOf("doingNowKey" to doingNowId, "userKey" to userId)
+        val existing = first(
+            """
+            FOR m IN $DOING_NOW_MEMBERS
+              FILTER m.doingNowKey == @doingNowKey AND m.userKey == @userKey
+              LIMIT 1
+              RETURN m
+            """.trimIndent(),
+            bind,
+        )
+        if (existing != null) {
+            if (boolean(existing, "notificationsEnabled") == enabled) return false
+            exec(
+                "UPDATE @memberKey WITH { notificationsEnabled: @enabled } IN $DOING_NOW_MEMBERS",
+                mapOf("memberKey" to string(existing, "_key"), "enabled" to enabled),
+            )
+            exec(
+                """
+                FOR d IN $DOING_NOWS
+                  FILTER d._key == @doingNowKey
+                  UPDATE d WITH { memberCount: MAX([0, (d.memberCount == null ? 0 : d.memberCount) + (@enabled ? 1 : -1)]) } IN $DOING_NOWS
+                  RETURN NEW
+                """.trimIndent(),
+                mapOf("doingNowKey" to doingNowId, "enabled" to enabled),
+            )
+            return true
+        }
+        if (!enabled) return false
+
+        val doc = BaseDocument(doingNowMemberKey(doingNowId, userId))
+        doc.addAttribute("doingNowKey", doingNowId)
+        doc.addAttribute("userKey", userId)
+        doc.addAttribute("notificationsEnabled", true)
+        doc.addAttribute("joinedAt", joinedAt)
+        try {
+            db.collection(DOING_NOW_MEMBERS).insertDocument(doc)
+        } catch (error: ArangoDBException) {
+            if (error.errorNum == 1210) return false
+            throw error
+        }
+        exec(
+            """
+            FOR d IN $DOING_NOWS
+              FILTER d._key == @doingNowKey
+              UPDATE d WITH {
+                memberCount: (d.memberCount == null ? 0 : d.memberCount) + 1,
+                totalJoins: (d.totalJoins == null ? 0 : d.totalJoins) + 1
+              } IN $DOING_NOWS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("doingNowKey" to doingNowId),
+        )
+        return true
+    }
+
+    override fun doingNowNotificationsEnabled(doingNowId: String, userId: String): Boolean = first(
+        "FOR m IN $DOING_NOW_MEMBERS FILTER m.doingNowKey == @doingNowKey AND m.userKey == @userKey LIMIT 1 RETURN m",
+        mapOf("doingNowKey" to doingNowId, "userKey" to userId),
+    )?.let { boolean(it, "notificationsEnabled") } == true
+
+    override fun doingNowSubscribers(doingNowId: String): List<String> = queryList(
+        "FOR m IN $DOING_NOW_MEMBERS FILTER m.doingNowKey == @doingNowKey AND m.notificationsEnabled == true RETURN m",
+        mapOf("doingNowKey" to doingNowId),
+    ).map { string(it, "userKey") }
+
+    override fun insertDoingNowShare(share: DoingNowShareRecord): DoingNowShareRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("doingNowKey", share.doingNowId)
+        doc.addAttribute("userKey", share.userId)
+        doc.addAttribute("createdAt", share.createdAt)
+        doc.addAttribute("chatKey", share.chatId)
+        return share.copy(id = db.collection(DOING_NOW_SHARES).insertDocument(doc).key)
+    }
+
+    override fun findDoingNowShare(id: String): DoingNowShareRecord? =
+        db.collection(DOING_NOW_SHARES).getDocument(id, BaseDocument::class.java)?.let(::doingNowShareFrom)
+
+    override fun updateDoingNowShareChat(shareId: String, chatId: String): DoingNowShareRecord? {
+        val share = findDoingNowShare(shareId) ?: return null
+        if (share.chatId == null) {
+            val patch = BaseDocument(shareId)
+            patch.addAttribute("chatKey", chatId)
+            db.collection(DOING_NOW_SHARES).updateDocument(shareId, patch)
+        }
+        return findDoingNowShare(shareId)
+    }
+
+    override fun deleteDoingNow(id: String): DoingNowRecord? {
+        val existing = findDoingNow(id) ?: return null
+        exec("FOR m IN $DOING_NOW_MEMBERS FILTER m.doingNowKey == @id REMOVE m IN $DOING_NOW_MEMBERS RETURN OLD", mapOf("id" to id))
+        exec("FOR s IN $DOING_NOW_SHARES FILTER s.doingNowKey == @id REMOVE s IN $DOING_NOW_SHARES RETURN OLD", mapOf("id" to id))
+        db.collection(DOING_NOWS).deleteDocument(id)
+        return existing
+    }
 
     override fun insertRoom(room: RoomRecord): RoomRecord {
         val doc = BaseDocument()
@@ -4245,6 +4411,24 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         translations = translationBlobFrom(doc),
     )
 
+    private fun doingNowFrom(doc: BaseDocument) = DoingNowRecord(
+        id = doc.key,
+        name = string(doc, "name"),
+        slug = string(doc, "slug"),
+        emoji = string(doc, "emoji").ifBlank { "✨" },
+        createdAt = long(doc, "createdAt"),
+        memberCount = long(doc, "memberCount"),
+        totalJoins = long(doc, "totalJoins"),
+    )
+
+    private fun doingNowShareFrom(doc: BaseDocument) = DoingNowShareRecord(
+        id = doc.key,
+        doingNowId = string(doc, "doingNowKey"),
+        userId = string(doc, "userKey"),
+        createdAt = long(doc, "createdAt"),
+        chatId = doc.getAttribute("chatKey")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
+    )
+
     private fun roomFrom(doc: BaseDocument) = RoomRecord(
         id = doc.key,
         name = string(doc, "name"),
@@ -5048,6 +5232,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val MEMBERSHIPS = "memberships"
         private const val WANTS = "wants"
         private const val WANT_MEMBERSHIPS = "wantMembers"
+        private const val DOING_NOWS = "doingNows"
+        private const val DOING_NOW_MEMBERS = "doingNowMembers"
+        private const val DOING_NOW_SHARES = "doingNowShares"
         private const val ROOMS = "rooms"
         private const val ROOM_MEMBERSHIPS = "roomMembers"
         private const val ROOM_ACTIONS = "roomActions"
@@ -5083,4 +5270,6 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     }
 
     private fun friendKey(userId: String, friendId: String): String = "$userId-$friendId"
+
+    private fun doingNowMemberKey(doingNowId: String, userId: String): String = "$doingNowId-$userId"
 }

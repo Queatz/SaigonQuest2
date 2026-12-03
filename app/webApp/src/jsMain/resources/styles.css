@@ -245,7 +245,7 @@ button { cursor: pointer; }
 
 .android-app-peek {
     position: absolute;
-    top: calc(148px + env(safe-area-inset-top));
+    top: calc(198px + env(safe-area-inset-top));
     right: 10px;
     z-index: 7;
     display: flex;
@@ -2175,9 +2175,9 @@ button.busy .avatar-spinner {
     background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 
-.notify-item strong { font-size: 14px; }
-.notify-item span { color: var(--muted); font-size: 13px; }
-.notify-item em { font-style: normal; color: var(--muted); font-size: 12px; }
+.notify-item strong { font-size: 18px; }
+.notify-item span { }
+.notify-item em { font-style: normal; color: var(--muted); }
 .notify-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .notify-action { flex: 1 1 120px; min-height: 40px; }
 .notify-item:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -4150,7 +4150,6 @@ span.event-face {
 .room-create-card { justify-content: center; border-style: dashed; background: rgba(255,255,255,.1); color: var(--text); }
 .feed-explore-card { gap: 5px; border-style: solid; border-color: var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); font-weight: 800; line-height: 1.15; white-space: normal; }
 .feed-explore-emoji { font-size: 22px; line-height: 1; }
-.feed-explore-copy { font-size: 11px; }
 .room-create-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: 24px; font-weight: 300; }
 .room-create-card strong { font-size: 12px; line-height: 1.15; }
 .room-create-form { width: min(460px, 100%); }
@@ -6476,11 +6475,11 @@ span.event-face {
 .events-tab-label { display: block; max-width: none; white-space: nowrap; }
 .events-col > .event-list, .events-col > .member-list, .events-col > .community-list, .events-col > .activity-list { display: grid; flex: 0 0 auto; gap: 10px; overflow: visible; }
 .current-status-track { align-items: center; }
-.current-status-add { display: inline-flex; width: max-content; max-width: none; height: 42px; min-height: 42px; align-items: center; justify-content: flex-start; padding: 4px 12px; border: 2px dashed rgba(255, 255, 255, .9); line-height: 1.05; text-align: left; white-space: nowrap; }
+.current-status-add { display: inline-flex; width: max-content; max-width: none; height: 42px; min-height: 42px; align-items: center; justify-content: flex-start; padding: 4px 12px; border: 2px solid #fff; background: rgba(25, 22, 20, .52); font-size: 13px; line-height: 1.05; text-align: left; white-space: nowrap; }
 .current-status-add > span { white-space: nowrap; }
 .current-status-discover { display: flex; width: 132px; max-width: 132px; min-height: 42px; flex: 0 0 auto; align-items: center; justify-content: flex-start; gap: 6px; padding: 5px 9px; border: 2px solid #fff; background: rgba(25, 22, 20, .52); color: #fff; box-shadow: 0 3px 12px rgba(0, 0, 0, .28); white-space: normal; }
 .current-status-discover .feed-explore-emoji { flex: 0 0 auto; font-size: 19px; }
-.current-status-discover .feed-explore-copy { min-width: 0; color: #fff; font-size: 10px; font-weight: 900; line-height: 1.1; text-align: left; white-space: pre-line; }
+.current-status-discover .feed-explore-copy { min-width: 0; color: #fff; font-size: 13px; font-weight: 900; line-height: 1.1; text-align: left; white-space: pre-line; }
 .post-author { position: absolute; top: -16px; left: 16px; z-index: 20; display: flex; width: fit-content; max-width: calc(100% - 32px); flex-direction: column; align-items: flex-start; }
 .post-author > .name-chip { position: relative; top: auto; left: auto; z-index: 2; width: max-content; max-width: 100%; height: 36px; box-sizing: border-box; }
 .community-chip.author-community-chip { position: absolute; top: 0; left: calc(100% - 36px); z-index: 1; display: flex; align-items: center; box-sizing: border-box; width: max-content; height: 36px; max-width: min(240px, calc(100vw - 80px)); overflow: hidden; margin: 0; padding: 0 10px 0 46px; border: 2px solid #000; border-radius: 999px; background: #171514 !important; color: #fff !important; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
@@ -6493,6 +6492,237 @@ span.event-face {
 .plan-date-time, .plan-duration, .plan-attendee-limit, .plan-price { color: var(--text); font-size: 14px; line-height: 1.35; }
 .plan-location { font-size: 14px; }
 .plan-spots-left { color: var(--text); font-size: 13px; font-weight: 700; }
+
+.has-doing-now-entry .feed-status-section {
+    top: calc(126px + env(safe-area-inset-top));
+}
+
+.has-doing-now-entry .check-in-bubbles {
+    --check-in-top: calc(184px + env(safe-area-inset-top));
+}
+
+.doing-now-ui {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+}
+
+.doing-now-entry {
+    position: absolute;
+    top: calc(72px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.doing-now-input {
+    min-width: 0;
+    flex: 1 1 auto;
+    box-sizing: border-box;
+    height: 46px;
+    border: 2px solid rgba(255, 255, 255, .88);
+    outline: 0;
+    border-radius: 999px;
+    padding: 0 14px;
+    box-shadow: 0 5px 16px rgba(0, 0, 0, .2);
+    background: rgba(255, 255, 255, .94);
+    color: #24201d;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.doing-now-input:focus {
+    border-color: #fff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, .25), 0 5px 16px rgba(0, 0, 0, .2);
+}
+
+.doing-now-input::placeholder { color: #6b625d; opacity: 1; }
+
+.doing-now-share { border: 2px solid #fff; box-shadow: 0 5px 16px rgba(0, 0, 0, .2); }
+
+.doing-now-overlay {
+    position: absolute;
+    top: calc(130px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: calc(75vh - 130px);
+    min-height: 220px;
+    max-height: calc(100% - 140px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 8px 18px;
+    box-sizing: border-box;
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .95) 0%, rgba(255, 255, 255, .65) 68%, rgba(255, 255, 255, 0) 100%);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: opacity .2s ease, visibility .2s ease, transform .2s ease;
+    pointer-events: none;
+    scrollbar-width: thin;
+    margin: 0 12px;
+}
+
+.is-doing-now-open .doing-now-overlay {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+.doing-now-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 12px 10px;
+    min-height: 100%;
+    padding: 22px 4px 34px;
+    box-sizing: border-box;
+}
+
+.doing-now-chip {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    border: 2px solid rgba(29, 25, 22, .62);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .96);
+    color: #211d1a;
+    box-shadow: 0 3px 11px rgba(0, 0, 0, .18);
+    transition: border-color .16s ease, color .16s ease, background .16s ease;
+}
+
+.doing-now-chip.notifications-on {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.doing-now-chip-main {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px 0 0 999px;
+    padding: 8px 5px 8px 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.doing-now-chip-emoji { flex: 0 0 auto; font-size: 16px; line-height: 1; }
+.doing-now-chip-name { max-width: min(52vw, 260px); overflow: hidden; font-size: 13px; font-weight: 850; text-overflow: ellipsis; white-space: nowrap; }
+.doing-now-chip-count { flex: 0 0 auto; color: var(--muted); font-size: 10px; font-weight: 800; }
+
+.doing-now-bell {
+    display: grid;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    margin-right: 3px;
+    background: transparent;
+    color: #766d66;
+    cursor: pointer;
+}
+
+.doing-now-chip.notifications-on .doing-now-bell { color: var(--accent); }
+.doing-now-bell svg { width: 16px; height: 16px; }
+.doing-now-bell.jiggle { animation: doing-now-jiggle .48s ease-in-out; }
+
+@keyframes doing-now-jiggle {
+    0%, 100% { transform: rotate(0); }
+    20% { transform: rotate(-18deg); }
+    40% { transform: rotate(16deg); }
+    60% { transform: rotate(-12deg); }
+    80% { transform: rotate(8deg); }
+}
+
+.doing-now-close {
+    position: sticky;
+    top: 3px;
+    right: auto;
+    z-index: 2;
+    float: right;
+    margin-right: 2px;
+    transform: none;
+}
+
+.doing-now-empty { width: 100%; margin: 14px 0; color: var(--text); font-weight: 700; text-align: center; }
+
+.doing-now-how {
+    position: absolute;
+    top: calc(128px + env(safe-area-inset-top));
+    left: 20px;
+    z-index: 4;
+    width: min(360px, calc(100% - 40px));
+    box-sizing: border-box;
+    padding: 12px 38px 12px 14px;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.35;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, .2);
+    pointer-events: auto;
+}
+
+.doing-now-how-close {
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.admin-doing-nows { display: grid; gap: 10px; }
+.admin-doing-now { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px; border: 2px solid var(--line); border-radius: 16px; background: var(--surface); }
+.admin-doing-now-main { display: flex; min-width: 0; align-items: center; gap: 12px; }
+
+@media (max-width: 720px) {
+    .has-doing-now-entry .feed-status-section { top: calc(184px + env(safe-area-inset-top)); }
+    .has-doing-now-entry .check-in-bubbles { --check-in-top: calc(244px + env(safe-area-inset-top)); }
+    .doing-now-entry { left: 10px; right: 10px; }
+    .doing-now-how { top: calc(130px + env(safe-area-inset-top)); }
+    .doing-now-overlay { height: calc(75vh - 130px); }
+}
+
+@media (prefers-color-scheme: dark) {
+    .doing-now-overlay {
+        background: linear-gradient(180deg, rgba(0, 0, 0, .85) 0%, rgba(0, 0, 0, .35) 68%, rgba(0, 0, 0, 0) 100%);
+    }
+    .doing-now-chip { border-color: rgba(0, 0, 0, .65); background: rgba(30, 26, 23, .96); color: #fff; }
+    .doing-now-chip.notifications-on { border-color: var(--accent); }
+    .doing-now-chip-count { color: rgba(255, 255, 255, .66); }
+    .doing-now-input {
+        box-shadow: 0px -1px 1px 1px #000000eb inset, 0px -2px 4px 0px rgba(255, 255, 255, 0.25) inset, 0 2px 4px rgba(0, 0, 0, .25);
+        background: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.75));
+        color: #fff;
+    }
+    .doing-now-input::placeholder { color: rgba(255, 255, 255, .68); }
+    .doing-now-close { border-color: rgba(255, 255, 255, .5); background: rgba(30, 26, 23, .96); color: #fff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doing-now-overlay, .doing-now-chip { transition: none; }
+    .doing-now-bell.jiggle { animation: none; }
+}
 
 @media (min-width: 800px) {
     .events-map-pane { display: block; }

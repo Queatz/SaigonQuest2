@@ -1,0 +1,268 @@
+package quest.saigon.web
+
+import quest.saigon.Limits
+import web.dom.document
+import web.html.HTMLElement
+import web.window.window
+
+internal class DoingNowInput(
+    private val host: HTMLElement,
+) {
+    val root = el("div", "doing-now-ui")
+    private val entry = el("form", "doing-now-entry")
+    private val input = el("input", "doing-now-input")
+    private val shareButton = el("button", "primary room-say-send doing-now-share", text = "➤")
+    private val how = el("div", "doing-now-how", text = Town.t("doingNowHow"))
+    private val overlay = el("div", "doing-now-overlay")
+    private val chips = el("div", "doing-now-chips")
+    private val empty = el("p", "doing-now-empty", text = Town.t("noDoingNows"))
+    private val rotations = mutableListOf<Int>()
+    private val timers = mutableListOf<dynamic>()
+    private var nextCursor: String? = null
+    private var loading = false
+    private var loaded = false
+    private var open = false
+    private var removeHistoryEntry: (() -> Unit)? = null
+    private val keyHandler: (dynamic) -> Unit = { event ->
+        if (event.key == "Escape" && open) {
+            event.preventDefault()
+            closeOverlay(updateHistory = true)
+            input.asDynamic().blur()
+        }
+    }
+
+    init {
+        input.setAttribute("type", "text")
+        input.setAttribute("maxlength", Limits.DOING_NOW_NAME_MAX.toString())
+        input.setAttribute("placeholder", Town.t("doingNowPlaceholder"))
+        input.setAttribute("aria-label", Town.t("doingNowPlaceholder"))
+        input.setAttribute("autocomplete", "off")
+        input.asDynamic().required = false
+        shareButton.setAttribute("type", "submit")
+        shareButton.setAttribute("aria-label", Town.t("send"))
+        entry.appendChild(input)
+        entry.appendChild(shareButton)
+        val close = el("button", "icon-btn sheet-close doing-now-close", text = "×")
+        close.setAttribute("type", "button")
+        close.setAttribute("aria-label", Town.t("close"))
+        close.onClick { closeOverlay(updateHistory = true) }
+        overlay.appendChild(close)
+        overlay.appendChild(chips)
+        chips.appendChild(empty)
+        root.appendChild(overlay)
+        root.appendChild(entry)
+        if (showHow()) {
+            rememberHowDismissed()
+            val dismiss = el("button", "doing-now-how-close", text = "×")
+            dismiss.setAttribute("type", "button")
+            dismiss.setAttribute("aria-label", Town.t("close"))
+            dismiss.onClick {
+                rememberHowDismissed()
+                how.asDynamic().remove()
+            }
+            how.appendChild(dismiss)
+            root.appendChild(how)
+        }
+
+        input.asDynamic().addEventListener("focus", { _: dynamic -> openOverlay() })
+        input.asDynamic().addEventListener("blur", { event: dynamic ->
+            val nextTarget = event.relatedTarget
+            if (nextTarget == null || overlay.asDynamic().contains(nextTarget) != true) {
+                closeOverlay(updateHistory = true)
+            }
+        })
+        input.asDynamic().addEventListener("input", { _: dynamic -> updateShareButton() })
+        entry.asDynamic().addEventListener("submit", { event: dynamic ->
+            event.preventDefault()
+            submit()
+        })
+        overlay.asDynamic().addEventListener("scroll", { _: dynamic -> loadNearEnd() })
+        document.asDynamic().addEventListener("keydown", keyHandler)
+    }
+
+    fun destroyForRouteChange() {
+        closeOverlay(updateHistory = false)
+        document.asDynamic().removeEventListener("keydown", keyHandler)
+        timers.forEach { window.asDynamic().clearTimeout(it) }
+        timers.clear()
+    }
+
+
+    private fun openOverlay() {
+        if (open) return
+        open = true
+        root.asDynamic().classList.add("is-doing-now-open")
+        removeHistoryEntry = pushOverlayHistory(
+            onPop = {
+                closeOverlay(updateHistory = false)
+                input.asDynamic().blur()
+            },
+            onRouteChange = { closeOverlay(updateHistory = false) },
+        )
+        if (!loaded) loadPage(null)
+    }
+
+    private fun closeOverlay(updateHistory: Boolean) {
+        if (!open) return
+        open = false
+        root.asDynamic().classList.remove("is-doing-now-open")
+        val remove = removeHistoryEntry
+        removeHistoryEntry = null
+        if (updateHistory && remove != null) popOverlayHistory(remove) else remove?.invoke()
+        if (updateHistory) input.asDynamic().blur()
+    }
+
+    private fun updateShareButton() {
+        val visible = input.asDynamic().value.toString().trim().isNotBlank()
+        shareButton.asDynamic().classList.toggle("is-visible", visible)
+    }
+
+    private fun submit() {
+        val name = input.asDynamic().value.toString().trim().replace(Regex("\\s+"), " ")
+        if (name.isBlank()) return
+        if (Town.me == null) {
+            showAuthDialog(host, onSuccess = ::submit)
+            return
+        }
+        shareButton.setAttribute("disabled", "disabled")
+        http("POST", "/api/doing-nows", """{"name":${jsonStringify(name.asDynamic())}}""") { status, body ->
+            shareButton.removeAttribute("disabled")
+            if (status !in 200..299) {
+                toast(host, errorText(body, status))
+                return@http
+            }
+            input.asDynamic().value = ""
+            updateShareButton()
+            toast(host, Town.t("doingNowSent"))
+            chips.clear()
+            empty.asDynamic().hidden = false
+            chips.appendChild(empty)
+            nextCursor = null
+            loaded = false
+            loadPage(null)
+        }
+    }
+
+    private fun loadPage(cursor: String?) {
+        if (loading) return
+        loading = true
+        val query = buildString {
+            append("/api/doing-nows?limit=")
+            append(Limits.DOING_NOW_PAGE_SIZE)
+            if (!cursor.isNullOrBlank()) append("&cursor=${encodeQuery(cursor)}")
+        }
+        http("GET", query) { status, body ->
+            loading = false
+            if (status != 200) {
+                if (!loaded) {
+                    empty.textContent = errorText(body, status)
+                    chips.appendChild(empty)
+                }
+                return@http
+            }
+            val page = parseJson(body)
+            val values = page.doingNows
+            val length = values.length as Int
+            if (loaded && empty.parentNode != null) empty.asDynamic().remove()
+            if (length == 0 && !loaded) {
+                empty.textContent = Town.t("noDoingNows")
+                chips.appendChild(empty)
+            } else {
+                if (empty.parentNode != null) empty.asDynamic().remove()
+                for (index in 0 until length) appendChip(values[index])
+            }
+            nextCursor = page.nextCursor as? String
+            loaded = true
+        }
+    }
+
+    private fun appendChip(item: dynamic) {
+        val id = item.id as? String ?: return
+        val chip = el("div", "doing-now-chip")
+        val main = el("button", "doing-now-chip-main")
+        main.setAttribute("type", "button")
+        val emoji = el("span", "doing-now-chip-emoji", text = item.emoji as? String ?: "✨")
+        emoji.setAttribute("aria-hidden", "true")
+        val name = item.name as? String ?: ""
+        main.appendChild(emoji)
+        main.appendChild(el("span", "doing-now-chip-name", text = name))
+        val memberCount = el("span", "doing-now-chip-count", text = num(item.memberCount).toLong().toString())
+        memberCount.setAttribute("aria-label", Town.t("wantMembersCount", mapOf("count" to memberCount.textContent.orEmpty())))
+        main.appendChild(memberCount)
+        main.onClick {
+            input.asDynamic().value = name
+            updateShareButton()
+            input.asDynamic().focus()
+        }
+
+        var notificationsOn = item.notificationsEnabled == true
+        chip.asDynamic().classList.toggle("notifications-on", notificationsOn)
+        val bell = el("button", "doing-now-bell")
+        bell.setAttribute("type", "button")
+        bell.setAttribute("aria-label", Town.t(if (notificationsOn) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
+        bell.asDynamic().innerHTML = """
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm7-6.2V11a7 7 0 0 0-5-6.7V3.8a2 2 0 1 0-4 0v.5A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2z"/></svg>
+        """.trimIndent()
+        bell.onClick {
+            val requested = !notificationsOn
+            if (Town.me == null) {
+                showAuthDialog(host, onSuccess = {
+                    toggleNotifications(id, requested, chip, bell, memberCount) { notificationsOn = it }
+                })
+            } else {
+                toggleNotifications(id, requested, chip, bell, memberCount) { notificationsOn = it }
+            }
+        }
+        chip.appendChild(main)
+        chip.appendChild(bell)
+        val rotation = rotations.size % 7 - 3
+        rotations += rotation
+        chip.asDynamic().style.transform = "rotate(${rotation}deg)"
+        chips.appendChild(chip)
+    }
+
+    private fun toggleNotifications(
+        id: String,
+        enabled: Boolean,
+        chip: HTMLElement,
+        bell: HTMLElement,
+        memberCount: HTMLElement,
+        onUpdated: (Boolean) -> Unit,
+    ) {
+        bell.setAttribute("disabled", "disabled")
+        bell.asDynamic().classList.add("jiggle")
+        timers.add(window.asDynamic().setTimeout({ bell.asDynamic().classList.remove("jiggle") }, 500))
+        playNotifySound()
+        http("POST", "/api/doing-nows/${encodeQuery(id)}/notifications", """{"enabled":$enabled}""") { status, body ->
+            bell.removeAttribute("disabled")
+            if (status !in 200..299) {
+                toast(host, errorText(body, status))
+                return@http
+            }
+            val updated = parseJson(body)
+            val isEnabled = updated.notificationsEnabled == true
+            onUpdated(isEnabled)
+            chip.asDynamic().classList.toggle("notifications-on", isEnabled)
+            bell.setAttribute("aria-label", Town.t(if (isEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
+            memberCount.textContent = num(updated.memberCount).toLong().toString()
+        }
+    }
+
+    private fun loadNearEnd() {
+        val offset = num(overlay.asDynamic().scrollHeight) - num(overlay.asDynamic().scrollTop) - num(overlay.asDynamic().clientHeight)
+        if (offset < 240.0 && !nextCursor.isNullOrBlank()) loadPage(nextCursor)
+    }
+
+    private fun showHow(): Boolean = try {
+        window.asDynamic().localStorage.getItem("saigon.doing-now-how-dismissed") != "1"
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun rememberHowDismissed() {
+        try {
+            window.asDynamic().localStorage.setItem("saigon.doing-now-how-dismissed", "1")
+        } catch (_: Exception) {
+        }
+    }
+}

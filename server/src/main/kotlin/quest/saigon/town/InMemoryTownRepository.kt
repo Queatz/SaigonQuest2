@@ -27,6 +27,9 @@ class InMemoryTownRepository : TownRepository {
     private val memberships = ConcurrentHashMap<String, Membership>()
     private val wants = ConcurrentHashMap<String, WantRecord>()
     private val wantMemberships = ConcurrentHashMap<String, WantMember>()
+    private val doingNows = ConcurrentHashMap<String, DoingNowRecord>()
+    private val doingNowMembers = ConcurrentHashMap<String, DoingNowMemberRecord>()
+    private val doingNowShares = ConcurrentHashMap<String, DoingNowShareRecord>()
     private val rooms = ConcurrentHashMap<String, RoomRecord>()
     private val roomMemberships = ConcurrentHashMap<String, RoomMember>()
     private val roomActions = ConcurrentHashMap<String, RoomActionRecord>()
@@ -933,6 +936,82 @@ class InMemoryTownRepository : TownRepository {
 
     override fun isWantMember(wantId: String, userId: String): Boolean =
         wantMemberships.containsKey(wantMembershipKey(wantId, userId))
+
+    override fun insertDoingNow(doingNow: DoingNowRecord): DoingNowRecord = synchronized(this) {
+        if (doingNows.values.any { it.slug == doingNow.slug }) throw TownException("doing_now_taken")
+        val stored = if (doingNow.id.isBlank()) doingNow.copy(id = newId()) else doingNow
+        doingNows[stored.id] = stored
+        stored
+    }
+
+    override fun findDoingNow(id: String): DoingNowRecord? = doingNows[id]
+
+    override fun findDoingNowBySlug(slug: String): DoingNowRecord? = doingNows.values.firstOrNull { it.slug == slug }
+
+    override fun doingNowsPage(cursor: String?, limit: Int, popularFirst: Boolean): DoingNowPage = synchronized(this) {
+        val pageSize = limit.coerceAtLeast(1)
+        val parsed = Cursors.parse(cursor)
+        val sorted = if (popularFirst) {
+            doingNows.values
+                .filter { parsed == null || it.totalJoins < parsed.first || (it.totalJoins == parsed.first && it.id < parsed.second) }
+                .sortedWith(compareByDescending<DoingNowRecord> { it.totalJoins }.thenByDescending { it.id })
+        } else {
+            doingNows.values
+                .filter { parsed == null || it.createdAt < parsed.first || (it.createdAt == parsed.first && it.id < parsed.second) }
+                .sortedWith(compareByDescending<DoingNowRecord> { it.createdAt }.thenByDescending { it.id })
+        }
+        val items = sorted.take(pageSize)
+        val nextCursor = if (sorted.size > pageSize) {
+            items.lastOrNull()?.let { Cursors.encode(if (popularFirst) it.totalJoins else it.createdAt, it.id) }
+        } else {
+            null
+        }
+        DoingNowPage(items, nextCursor)
+    }
+
+    override fun setDoingNowNotifications(doingNowId: String, userId: String, enabled: Boolean, joinedAt: Long): Boolean = synchronized(this) {
+        val doingNow = doingNows[doingNowId] ?: return@synchronized false
+        val key = doingNowMemberKey(doingNowId, userId)
+        val existing = doingNowMembers[key]
+        if (existing == null) {
+            if (!enabled) return@synchronized false
+            doingNowMembers[key] = DoingNowMemberRecord(doingNowId, userId, true, joinedAt)
+            doingNows[doingNowId] = doingNow.copy(memberCount = doingNow.memberCount + 1, totalJoins = doingNow.totalJoins + 1)
+            return@synchronized true
+        }
+        if (existing.notificationsEnabled == enabled) return@synchronized false
+        doingNowMembers[key] = existing.copy(notificationsEnabled = enabled)
+        doingNows[doingNowId] = doingNow.copy(memberCount = (doingNow.memberCount + if (enabled) 1 else -1).coerceAtLeast(0))
+        true
+    }
+
+    override fun doingNowNotificationsEnabled(doingNowId: String, userId: String): Boolean =
+        doingNowMembers[doingNowMemberKey(doingNowId, userId)]?.notificationsEnabled == true
+
+    override fun doingNowSubscribers(doingNowId: String): List<String> = doingNowMembers.values
+        .filter { it.doingNowId == doingNowId && it.notificationsEnabled }
+        .map { it.userId }
+
+    override fun insertDoingNowShare(share: DoingNowShareRecord): DoingNowShareRecord {
+        val stored = if (share.id.isBlank()) share.copy(id = newId()) else share
+        doingNowShares[stored.id] = stored
+        return stored
+    }
+
+    override fun findDoingNowShare(id: String): DoingNowShareRecord? = doingNowShares[id]
+
+    override fun updateDoingNowShareChat(shareId: String, chatId: String): DoingNowShareRecord? = synchronized(this) {
+        val share = doingNowShares[shareId] ?: return@synchronized null
+        if (share.chatId == null) doingNowShares[shareId] = share.copy(chatId = chatId)
+        doingNowShares[shareId]
+    }
+
+    override fun deleteDoingNow(id: String): DoingNowRecord? = synchronized(this) {
+        val removed = doingNows.remove(id) ?: return@synchronized null
+        doingNowMembers.entries.removeIf { it.value.doingNowId == id }
+        doingNowShares.entries.removeIf { it.value.doingNowId == id }
+        removed
+    }
 
     override fun insertRoom(room: RoomRecord): RoomRecord = synchronized(this) {
         val stored = if (room.id.isBlank()) room.copy(id = newId()) else room
@@ -2238,6 +2317,8 @@ class InMemoryTownRepository : TownRepository {
     }
 
     private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
+
+    private fun doingNowMemberKey(doingNowId: String, userId: String): String = "$doingNowId-$userId"
 
     private fun currentStatusView(status: CurrentStatusRecord): CurrentStatusView? {
         val user = users[status.userId] ?: return null
