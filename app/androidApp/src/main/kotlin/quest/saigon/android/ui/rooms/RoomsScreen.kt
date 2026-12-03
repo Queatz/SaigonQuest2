@@ -5,9 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,9 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,8 +75,9 @@ import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.SaigonIconButton
 import quest.saigon.android.ui.components.SaigonDialog
 import quest.saigon.android.ui.components.SaigonPrimaryButton
-import quest.saigon.android.ui.components.SaigonTextButton
 import quest.saigon.android.ui.components.SaigonTextField
+import quest.saigon.android.ui.components.SaigonTextButton
+import quest.saigon.android.ui.components.SaigonSayComposer
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.RoomActionDto
@@ -287,31 +282,16 @@ fun RoomsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 ) {
-                    SaigonTextField(
+                    SaigonSayComposer(
                         value = roomMessageText,
                         onValueChange = { roomMessageText = it.take(Limits.ROOM_MESSAGE_MAX) },
                         placeholder = Copy.text(lang, "saySomethingInRoom", mapOf("name" to RoomsStore.localizedName(currentRoom, lang))),
+                        onSend = { sendRoomMessage() },
                         enabled = roomsState.sendingRoomMessageId != currentRoom.id,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { sendRoomMessage() }),
+                        sendEnabled = roomsState.sendingRoomMessageId != currentRoom.id,
+                        sendVisible = roomMessageText.isNotBlank(),
                         modifier = Modifier.weight(1f),
-                        containerColor = Color.White.copy(alpha = 0.96f),
                     )
-                    AnimatedVisibility(
-                        visible = roomMessageText.isNotBlank(),
-                        enter = scaleIn(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(tokens.accent)
-                                .clickable(enabled = roomsState.sendingRoomMessageId != currentRoom.id) { sendRoomMessage() },
-                        ) {
-                            Text("➤", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
                 }
             }
         }

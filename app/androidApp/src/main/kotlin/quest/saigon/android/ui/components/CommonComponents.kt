@@ -6,12 +6,20 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -64,6 +72,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -90,6 +99,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -608,6 +618,102 @@ fun SaigonTinyPill(
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+fun SaigonSayComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    sendEnabled: Boolean = true,
+    sendVisible: Boolean = value.isNotBlank(),
+    onFocusChanged: (Boolean) -> Unit = {},
+) {
+    val tokens = LocalSaigonTokens.current
+    val focusRequester = remember { FocusRequester() }
+    val shape = RoundedCornerShape(999.dp)
+    val inputBackground = if (tokens.isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF3A312D), Color(0xFF211C19)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White, Color(0xFFF5F0EA)))
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth().height(46.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .height(46.dp)
+                .shadow(6.dp, shape)
+                .clip(shape)
+                .background(inputBackground, shape)
+                .border(2.dp, Color.White.copy(alpha = if (tokens.isDark) 0.5f else 0.82f), shape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = enabled,
+                    onClick = { focusRequester.requestFocus() },
+                )
+                .padding(horizontal = 14.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = TextStyle(color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (enabled && sendEnabled) onSend() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { onFocusChanged(it.isFocused) },
+                decorationBox = { innerTextField ->
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) {
+                            Text(
+                                text = placeholder,
+                                color = tokens.muted,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+        }
+        AnimatedVisibility(
+            visible = sendVisible,
+            enter = expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(200), clip = false) +
+                fadeIn(tween(160)) +
+                scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)),
+            exit = shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(160), clip = false) + fadeOut(tween(100)),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .shadow(6.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(SaigonBrushes.primaryGradient, CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.42f), CircleShape)
+                    .clickable(enabled = enabled && sendEnabled, onClick = onSend),
+            ) {
+                Text("➤", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            }
+        }
     }
 }
 
@@ -1162,6 +1268,7 @@ fun NotificationsSheet(
     onDismiss: () -> Unit,
     onNavigatePath: (String) -> Unit,
     onOpenDirectMessage: (String, String) -> Unit,
+    onOpenDoingNowGroup: (String) -> Unit,
 ) {
     val state by store.state.collectAsState()
     val tokens = LocalSaigonTokens.current
@@ -1215,11 +1322,15 @@ fun NotificationsSheet(
                             NotificationRow(
                                 item = item,
                                 language = language,
-                                onSecondaryAction = NotificationCopy.secondaryActionLabel(language, item.type)?.let {
+                                onSecondaryAction = NotificationCopy.secondaryActionLabel(language, item.type, item.actorName)?.let {
                                     {
                                         scope.launch { store.markRead(item.id) }
                                         onDismiss()
-                                        NotificationCopy.secondaryPath(item.type, item.postId)?.let(onNavigatePath)
+                                        if (item.type == "doing_now" && item.actorId.isNotBlank()) {
+                                            onOpenDirectMessage(item.actorId, item.actorName)
+                                        } else {
+                                            NotificationCopy.secondaryPath(item.type, item.postId)?.let(onNavigatePath)
+                                        }
                                     }
                                 },
                                 onClick = {
@@ -1227,6 +1338,8 @@ fun NotificationsSheet(
                                     onDismiss()
                                     if (item.type == "room_message" && item.actorId.isNotBlank()) {
                                         onOpenDirectMessage(item.actorId, item.actorName)
+                                    } else if (item.type == "doing_now") {
+                                        onOpenDoingNowGroup(item.postId)
                                     } else {
                                         onNavigatePath(NotificationCopy.path(item.type, item.postId, item.chatId, item.actorId))
                                     }

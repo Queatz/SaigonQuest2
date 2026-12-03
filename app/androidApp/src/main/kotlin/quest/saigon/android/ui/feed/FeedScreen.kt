@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -131,6 +132,7 @@ import quest.saigon.android.ui.components.CheckInDetailDialog
 import quest.saigon.android.ui.components.CurrentStatusCreateDialog
 import quest.saigon.android.ui.components.CurrentStatusDeleteDialog
 import quest.saigon.android.ui.components.CurrentStatusRow
+import quest.saigon.android.ui.components.DoingNowFeedEntry
 import quest.saigon.balancedTwoLineText
 import quest.saigon.android.ui.components.FirstPostBubble
 import quest.saigon.android.ui.components.FirstDirectMessageDialog
@@ -936,6 +938,23 @@ fun FeedScreen(
                     }
 
                     if (communityId == null && onBack == null && focusPostId == null) {
+                        if (!showWantsScreen) {
+                            DoingNowFeedEntry(
+                                store = shared.doingNows,
+                                language = lang,
+                                signedIn = sessionState.me != null,
+                                onRequireAuth = onRequireAuth,
+                                onShareSent = {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        Copy.text(lang, "doingNowSent"),
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                },
+                                enabled = !peeking,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                         CurrentStatusRow(
                             statuses = statusState.statuses,
                             language = lang,
@@ -1031,6 +1050,18 @@ fun FeedScreen(
             onDismiss = { showNotifications = false },
             onNavigatePath = onNavigatePath,
             onOpenDirectMessage = openDirectMessage,
+            onOpenDoingNowGroup = { shareId ->
+                if (sessionState.me == null) {
+                    onRequireAuth()
+                } else {
+                    scope.launch {
+                        shared.doingNows.openGroupChat(shareId)?.let { chat ->
+                            showNotifications = false
+                            onNavigate(AppRoute.Chat(chat.id))
+                        }
+                    }
+                }
+            },
         )
     }
 
@@ -1376,8 +1407,8 @@ private fun EventsSummaryRotatingButton(
             Text(
                 text = balancedTwoLineText(message.substringAfter(' ')),
                 color = tokens.text,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
+                fontSize = 13.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Start,
                 maxLines = 2,
@@ -2030,15 +2061,21 @@ private fun FeedPostSlide(
                                         .clip(RoundedCornerShape(999.dp))
                                         .clickable { onOpenCommunity(post.communityId!!) },
                                 ) {
-                                    Text(
-                                        text = "${post.communityEmoji.orEmpty()} ${post.communityName}".trim(),
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(start = 46.dp, end = 10.dp),
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.CenterStart,
+                                        modifier = Modifier.fillMaxSize().padding(start = 46.dp, end = 10.dp),
+                                    ) {
+                                        Text(
+                                            text = "${post.communityEmoji.orEmpty()} ${post.communityName}".trim(),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
                         }

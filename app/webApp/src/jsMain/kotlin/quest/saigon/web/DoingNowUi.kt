@@ -232,7 +232,7 @@ internal class DoingNowInput(
         bell.setAttribute("disabled", "disabled")
         bell.asDynamic().classList.add("jiggle")
         timers.add(window.asDynamic().setTimeout({ bell.asDynamic().classList.remove("jiggle") }, 500))
-        playNotifySound()
+        playDoingNowToggleSound(enabled)
         http("POST", "/api/doing-nows/${encodeQuery(id)}/notifications", """{"enabled":$enabled}""") { status, body ->
             bell.removeAttribute("disabled")
             if (status !in 200..299) {
@@ -245,6 +245,31 @@ internal class DoingNowInput(
             chip.asDynamic().classList.toggle("notifications-on", isEnabled)
             bell.setAttribute("aria-label", Town.t(if (isEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
             memberCount.textContent = num(updated.memberCount).toLong().toString()
+        }
+    }
+
+    private fun playDoingNowToggleSound(enabled: Boolean) {
+        try {
+            val context = js("new (window.AudioContext || window.webkitAudioContext)()")
+            if (context.state == "suspended") context.resume()
+            val frequencies = if (enabled) doubleArrayOf(784.0, 1174.66) else doubleArrayOf(698.46, 523.25)
+            val start = context.currentTime as Double
+            for (index in frequencies.indices) {
+                val noteStart = start + index * 0.09
+                val oscillator = context.createOscillator()
+                val gain = context.createGain()
+                oscillator.type = "triangle"
+                oscillator.frequency.setValueAtTime(frequencies[index], noteStart)
+                gain.gain.setValueAtTime(0.0001, noteStart)
+                gain.gain.exponentialRampToValueAtTime(if (enabled) 0.055 else 0.04, noteStart + 0.012)
+                gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.075)
+                oscillator.connect(gain)
+                gain.connect(context.destination)
+                oscillator.start(noteStart)
+                oscillator.stop(noteStart + 0.08)
+            }
+            window.asDynamic().setTimeout({ context.close() }, 300)
+        } catch (_: Throwable) {
         }
     }
 

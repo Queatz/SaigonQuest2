@@ -112,6 +112,43 @@ data class CreateWantRequest(
 )
 
 @Serializable
+data class DoingNowDto(
+    val id: String,
+    val name: String = "",
+    val emoji: String = "✨",
+    val memberCount: Long = 0L,
+    val totalJoins: Long = 0L,
+    val notificationsEnabled: Boolean = false,
+)
+
+@Serializable
+data class DoingNowsPageDto(
+    val doingNows: List<DoingNowDto> = emptyList(),
+    val nextCursor: String? = null,
+)
+
+@Serializable
+data class DoingNowShareDto(
+    val id: String,
+    val name: String = "",
+    val emoji: String = "✨",
+    val memberCount: Long = 0L,
+    val totalJoins: Long = 0L,
+    val shareId: String,
+    val created: Boolean = false,
+)
+
+@Serializable
+data class CreateDoingNowRequest(
+    val name: String,
+)
+
+@Serializable
+data class DoingNowNotificationsRequest(
+    val enabled: Boolean,
+)
+
+@Serializable
 data class WantStartChatRequest(
     val userIds: List<String>,
 )

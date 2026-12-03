@@ -450,6 +450,12 @@ class FeatureStoresTest {
                         jsonHeaders,
                     )
                     path == "/api/admin/wants/w1" && req.method == HttpMethod.Delete -> respond("""{"ok":true}""", HttpStatusCode.OK, jsonHeaders)
+                    path == "/api/admin/doing-nows" && req.method == HttpMethod.Get -> respond(
+                        """{"doingNows":[{"id":"dn1","name":"Coffee","emoji":"☕","memberCount":3,"totalJoins":4} ],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    path == "/api/admin/doing-nows/dn1" && req.method == HttpMethod.Delete -> respond("""{"ok":true}""", HttpStatusCode.OK, jsonHeaders)
                     path == "/api/admin/rooms" && req.method == HttpMethod.Get -> respond(
                         """{"rooms":[{"id":"r1","name":"Weekend hikes","photoUrl":"/media/rooms/hike.jpg","memberCount":3} ],"nextCursor":null}""",
                         HttpStatusCode.OK,
@@ -481,6 +487,7 @@ class FeatureStoresTest {
         assertTrue(admin.verifyAdmin())
         admin.loadUsers()
         admin.loadWants()
+        admin.loadDoingNows()
         admin.loadRooms()
         advanceUntilIdle()
         assertTrue(admin.setUserPaused("u2", true))
@@ -489,6 +496,9 @@ class FeatureStoresTest {
         assertEquals("https://saigon.town/media/wants/hike.jpg", admin.state.value.wants.first().photoUrl)
         assertTrue(admin.deleteWant("w1"))
         assertTrue(admin.state.value.wants.isEmpty())
+        assertEquals("Coffee", admin.state.value.doingNows.single().name)
+        assertTrue(admin.deleteDoingNow("dn1"))
+        assertTrue(admin.state.value.doingNows.isEmpty())
         assertEquals(1, admin.state.value.rooms.size)
         assertEquals("https://saigon.town/media/rooms/hike.jpg", admin.state.value.rooms.first().photoUrl)
         assertTrue(admin.deleteRoom("r1"))
@@ -864,5 +874,75 @@ class FeatureStoresTest {
         assertEquals("/api/rooms/r1/say", requests[2].second)
         assertTrue(requests[2].third.contains("\"text\":\"Hello room\""), requests[2].third)
         assertNull(rooms.state.value.sendingRoomMessageId)
+    }
+
+    @Test
+    fun doingNowStoreLoadsPagesSharesTogglesNotificationsAndOpensGroupChat() = runTest {
+        val requests = mutableListOf<Triple<HttpMethod, String, String>>()
+        val doingNowCursors = mutableListOf<String?>()
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+                requests += Triple(req.method, req.url.encodedPath, body)
+                if (req.method == HttpMethod.Get && req.url.encodedPath == "/api/doing-nows") {
+                    doingNowCursors += req.url.parameters["cursor"]
+                }
+                when {
+                    req.method == HttpMethod.Get && req.url.encodedPath == "/api/doing-nows" && req.url.parameters["cursor"] == null -> respond(
+                        """{"doingNows":[{"id":"dn1","name":"Coffee","emoji":"☕","memberCount":2,"totalJoins":5,"notificationsEnabled":false}],"nextCursor":"page-2"}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Get && req.url.encodedPath == "/api/doing-nows" -> respond(
+                        """{"doingNows":[{"id":"dn1","name":"Duplicate"},{"id":"dn2","name":"Walk"}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && req.url.encodedPath == "/api/doing-nows" -> respond(
+                        """{"id":"dn2","name":"Cafe","emoji":"✨","memberCount":1,"totalJoins":1,"shareId":"share-1","created":true}""",
+                        HttpStatusCode.Created,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && req.url.encodedPath == "/api/doing-nows/dn1/notifications" -> respond(
+                        """{"id":"dn1","name":"Coffee","emoji":"☕","memberCount":1,"totalJoins":5,"notificationsEnabled":false}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && req.url.encodedPath == "/api/doing-now-shares/share-1/chat" -> respond(
+                        """{"id":"chat-1","type":"group","name":"Cafe"}""",
+                        HttpStatusCode.Created,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val store = DoingNowStore(api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        store.loadFirst()
+        advanceUntilIdle()
+        assertEquals(listOf("dn1"), store.state.value.doingNows.map { it.id })
+        assertEquals(5L, store.state.value.doingNows.single().totalJoins)
+
+        store.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("dn1", "dn2"), store.state.value.doingNows.map { it.id })
+
+        val share = store.share("  Cafe   ")
+        assertEquals("share-1", share?.shareId)
+        assertEquals("Cafe", requests[2].third.substringAfter("\"name\":\"").substringBefore("\""))
+        assertTrue(store.state.value.doingNows.first { it.id == "dn2" }.notificationsEnabled)
+
+        val disabled = store.toggleNotifications("dn1", enabled = false)
+        assertFalse(disabled?.notificationsEnabled ?: true)
+        assertTrue(requests[3].third.contains("\"enabled\":false"), requests[3].third)
+
+        val chat = store.openGroupChat("share-1")
+        assertEquals("chat-1", chat?.id)
+        assertEquals("/api/doing-nows", requests[1].second)
+        assertEquals(listOf(null, "page-2"), doingNowCursors)
+        assertEquals("/api/doing-now-shares/share-1/chat", requests[4].second)
     }
 }

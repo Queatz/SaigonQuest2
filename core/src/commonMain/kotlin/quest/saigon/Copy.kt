@@ -920,7 +920,7 @@ object Copy {
         "yourWants" to "Những điều bạn muốn",
         "wants" to "Điều muốn làm",
         "doingNow" to "Đang làm gì",
-        "doingNowPlaceholder" to "Bạn đang làm gì vậy?",
+        "doingNowPlaceholder" to "Giờ bạn đang làm gì vậy?",
         "sendDoingNow" to "Chia sẻ",
         "doingNowSent" to "Đã gửi! Những người bật thông báo cho hoạt động này sẽ biết.",
         "doingNowHow" to "Cho mọi người biết bạn đang làm gì. Chỉ những người bật thông báo mới biết.",

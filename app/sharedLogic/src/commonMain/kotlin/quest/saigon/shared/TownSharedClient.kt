@@ -15,6 +15,7 @@ import quest.saigon.shared.store.AdminStore
 import quest.saigon.shared.store.ComposerStore
 import quest.saigon.shared.store.CurrentStatusStore
 import quest.saigon.shared.store.DiscoverStore
+import quest.saigon.shared.store.DoingNowStore
 import quest.saigon.shared.store.FeedStore
 import quest.saigon.shared.store.MessagesStore
 import quest.saigon.shared.store.NotificationStore
@@ -62,6 +63,7 @@ class TownSharedClient(
     val stats: StatsStore = StatsStore(api, scope)
     val admin: AdminStore = AdminStore(api, scope)
     val wants: WantsStore = WantsStore(api, scope)
+    val doingNows: DoingNowStore = DoingNowStore(api, scope)
     val rooms: RoomsStore = RoomsStore(api, scope)
 
     suspend fun bootstrap() {

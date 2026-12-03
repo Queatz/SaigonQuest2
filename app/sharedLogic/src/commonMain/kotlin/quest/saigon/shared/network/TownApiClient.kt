@@ -582,6 +582,28 @@ class TownApiClient(
     suspend fun getAllWants(): ApiResult<WantsResponse> =
         get("/api/wants", WantsResponse.serializer()).map(::normalizeWantsUrls)
 
+    suspend fun getDoingNows(cursor: String? = null, limit: Int = 50): ApiResult<DoingNowsPageDto> =
+        get(buildQuery("/api/doing-nows", mapOf("cursor" to cursor, "limit" to limit.toString())), DoingNowsPageDto.serializer())
+
+    suspend fun shareDoingNow(name: String): ApiResult<DoingNowShareDto> =
+        postJson(
+            "/api/doing-nows",
+            DoingNowShareDto.serializer(),
+            CreateDoingNowRequest(name),
+            CreateDoingNowRequest.serializer(),
+        )
+
+    suspend fun setDoingNowNotifications(id: String, enabled: Boolean): ApiResult<DoingNowDto> =
+        postJson(
+            "/api/doing-nows/$id/notifications",
+            DoingNowDto.serializer(),
+            DoingNowNotificationsRequest(enabled),
+            DoingNowNotificationsRequest.serializer(),
+        )
+
+    suspend fun openDoingNowChat(shareId: String): ApiResult<ChatDto> =
+        postJson("/api/doing-now-shares/$shareId/chat", ChatDto.serializer(), Unit, EmptySerializer).map(::normalizeChatUrls)
+
     suspend fun createWant(name: String): ApiResult<WantDto> =
         postJson("/api/wants", WantDto.serializer(), CreateWantRequest(name), CreateWantRequest.serializer()).map(::normalizeWantUrls)
 
@@ -1107,6 +1129,12 @@ class TownApiClient(
 
     suspend fun deleteAdminWant(wantId: String): ApiResult<OkResponse> =
         delete("/api/admin/wants/$wantId", OkResponse.serializer())
+
+    suspend fun getAdminDoingNows(cursor: String? = null, limit: Int = 50): ApiResult<AdminDoingNowsPageDto> =
+        get(buildQuery("/api/admin/doing-nows", mapOf("cursor" to cursor, "limit" to limit.toString())), AdminDoingNowsPageDto.serializer())
+
+    suspend fun deleteAdminDoingNow(doingNowId: String): ApiResult<OkResponse> =
+        delete("/api/admin/doing-nows/$doingNowId", OkResponse.serializer())
 
     suspend fun getAdminRooms(cursor: String? = null, limit: Int = 20): ApiResult<AdminRoomsPageDto> =
         get(buildQuery("/api/admin/rooms", mapOf("cursor" to cursor, "limit" to limit.toString())), AdminRoomsPageDto.serializer())

@@ -37,11 +37,12 @@ import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.AdminPostDto
 import quest.saigon.shared.model.CommentCardDto
+import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.platform.currentTimeMillis
 
-private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, ROOMS }
+private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, DOING_NOWS, ROOMS }
 
 @Composable
 fun AdminScreen(
@@ -56,6 +57,7 @@ fun AdminScreen(
     var pendingDeletePost by remember { mutableStateOf<AdminPostDto?>(null) }
     var pendingDeleteComment by remember { mutableStateOf<CommentCardDto?>(null) }
     var pendingDeleteWant by remember { mutableStateOf<WantDto?>(null) }
+    var pendingDeleteDoingNow by remember { mutableStateOf<DoingNowDto?>(null) }
     var pendingDeleteRoom by remember { mutableStateOf<RoomDto?>(null) }
 
     LaunchedEffect(Unit) {
@@ -64,6 +66,7 @@ fun AdminScreen(
             shared.admin.loadPosts()
             shared.admin.loadComments()
             shared.admin.loadWants()
+            shared.admin.loadDoingNows()
             shared.admin.loadRooms()
         }
     }
@@ -93,6 +96,7 @@ fun AdminScreen(
                     SaigonPillChip(selected = tab == AdminTab.POSTS, onClick = { tab = AdminTab.POSTS }, label = Copy.text(lang, "adminPosts"))
                     SaigonPillChip(selected = tab == AdminTab.COMMENTS, onClick = { tab = AdminTab.COMMENTS }, label = Copy.text(lang, "adminComments"))
                     SaigonPillChip(selected = tab == AdminTab.WANTS, onClick = { tab = AdminTab.WANTS }, label = Copy.text(lang, "adminWants"))
+                    SaigonPillChip(selected = tab == AdminTab.DOING_NOWS, onClick = { tab = AdminTab.DOING_NOWS }, label = Copy.text(lang, "adminDoingNows"))
                     SaigonPillChip(selected = tab == AdminTab.ROOMS, onClick = { tab = AdminTab.ROOMS }, label = Copy.text(lang, "adminRooms"))
                 }
 
@@ -409,6 +413,58 @@ fun AdminScreen(
                         }
                     }
 
+                    AdminTab.DOING_NOWS -> if (state.isLoading && state.doingNows.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaigonSpinner() }
+                    } else if (state.doingNows.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(Copy.text(lang, "noDoingNows"), color = tokens.muted)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.navigationBarsPadding(),
+                        ) {
+                            items(state.doingNows, key = { it.id }) { doingNow ->
+                                SaigonCard(
+                                    borderWidth = 1.dp,
+                                    cornerRadius = 16.dp,
+                                    contentPadding = PaddingValues(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(doingNow.emoji, fontSize = 25.sp)
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                            Text(doingNow.name, color = tokens.text, fontWeight = FontWeight.ExtraBold)
+                                            Text(
+                                                Copy.text(lang, "wantMembersCount", mapOf("count" to doingNow.memberCount.toString())),
+                                                fontSize = 13.sp,
+                                                color = tokens.muted,
+                                            )
+                                        }
+                                        SaigonTinyPill(
+                                            label = Copy.text(lang, "delete"),
+                                            danger = true,
+                                            onClick = { pendingDeleteDoingNow = doingNow },
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.doingNowsNextCursor != null) {
+                                item {
+                                    SaigonTextButton(
+                                        text = Copy.text(lang, "loadMore"),
+                                        onClick = { shared.admin.loadDoingNows(loadMore = true) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     AdminTab.ROOMS -> if (state.isLoading && state.rooms.isEmpty()) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaigonSpinner() }
                     } else if (state.rooms.isEmpty()) {
@@ -526,6 +582,24 @@ fun AdminScreen(
                 }
             },
             onDismiss = { pendingDeleteWant = null },
+        )
+    }
+
+    pendingDeleteDoingNow?.let { target ->
+        SaigonConfirmDialog(
+            title = Copy.text(lang, "deleteDoingNowAsk"),
+            hint = Copy.text(lang, "deleteDoingNowHint"),
+            confirmLabel = Copy.text(lang, "delete"),
+            cancelLabel = Copy.text(lang, "cancel"),
+            loading = state.isMutating,
+            onConfirm = {
+                scope.launch {
+                    if (shared.admin.deleteDoingNow(target.id)) {
+                        pendingDeleteDoingNow = null
+                    }
+                }
+            },
+            onDismiss = { pendingDeleteDoingNow = null },
         )
     }
 

@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import quest.saigon.shared.model.AdminPostDto
 import quest.saigon.shared.model.AdminUserDto
 import quest.saigon.shared.model.CommentCardDto
+import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.network.ApiResult
@@ -25,6 +26,8 @@ data class AdminUiState(
     val commentsNextCursor: String? = null,
     val wants: List<WantDto> = emptyList(),
     val wantsNextCursor: String? = null,
+    val doingNows: List<DoingNowDto> = emptyList(),
+    val doingNowsNextCursor: String? = null,
     val rooms: List<RoomDto> = emptyList(),
     val roomsNextCursor: String? = null,
     val isLoading: Boolean = false,
@@ -192,6 +195,42 @@ class AdminStore(
             is ApiResult.Success -> {
                 _state.update { prev ->
                     prev.copy(wants = prev.wants.filterNot { it.id == wantId }, isMutating = false)
+                }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isMutating = false, error = res.message) }
+                false
+            }
+        }
+    }
+
+    fun loadDoingNows(loadMore: Boolean = false) {
+        val current = _state.value
+        val cursor = if (loadMore) current.doingNowsNextCursor ?: return else null
+        scope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            when (val res = api.getAdminDoingNows(cursor = cursor)) {
+                is ApiResult.Success -> _state.update { prev ->
+                    val items = if (loadMore) {
+                        val seen = prev.doingNows.mapTo(HashSet()) { it.id }
+                        prev.doingNows + res.value.doingNows.filter { seen.add(it.id) }
+                    } else {
+                        res.value.doingNows
+                    }
+                    prev.copy(doingNows = items, doingNowsNextCursor = res.value.nextCursor, isLoading = false)
+                }
+                is ApiResult.Failure -> _state.update { it.copy(isLoading = false, error = res.message) }
+            }
+        }
+    }
+
+    suspend fun deleteDoingNow(doingNowId: String): Boolean {
+        _state.update { it.copy(isMutating = true, error = null) }
+        return when (val res = api.deleteAdminDoingNow(doingNowId)) {
+            is ApiResult.Success -> {
+                _state.update { prev ->
+                    prev.copy(doingNows = prev.doingNows.filterNot { it.id == doingNowId }, isMutating = false)
                 }
                 true
             }
