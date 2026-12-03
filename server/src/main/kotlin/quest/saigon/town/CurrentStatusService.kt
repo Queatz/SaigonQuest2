@@ -12,6 +12,8 @@ class CurrentStatusService(
     private val chats: ChatService,
     private val clock: () -> Long = System::currentTimeMillis,
     private val translations: TranslationService = TranslationService(),
+    private val hub: NotificationHub = NotificationHub(),
+    private val pusher: NotificationPusher = NoNotificationPush,
 ) {
     fun list(): List<CurrentStatusView> = repo.currentStatuses(clock(), FEED_LIMIT).map(::ensureTranslations)
 
@@ -31,6 +33,13 @@ class CurrentStatusService(
                 createdAt = now,
                 expiresAt = expiryAt(now, duration),
             ),
+        )
+        FriendNotifications.notifyFollowers(
+            repo = repo, hub = hub, pusher = pusher, clock = clock, actor = actor,
+            type = NotificationType.FRIEND_STATUS_SHARED,
+            postId = record.id,
+            preview = text.take(80),
+            contextName = text.take(80),
         )
         return ensureTranslations(record.view(actor))
     }

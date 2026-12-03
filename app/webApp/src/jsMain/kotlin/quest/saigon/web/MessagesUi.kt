@@ -243,6 +243,8 @@ private fun chatScreen(router: HistoryRouter, chatId: String): Pair<HTMLElement,
     val shell = el("section", "chat-shell")
     var chatType = "direct"
     var owner = false
+    var directPeerId: String? = null
+    var directPeerName = ""
     val head = el("header", "page-head chat-head")
     head.appendChild(el("button", "icon-btn", text = "‹") { button ->
         button.setAttribute("type", "button")
@@ -263,7 +265,7 @@ private fun chatScreen(router: HistoryRouter, chatId: String): Pair<HTMLElement,
         button.setAttribute("aria-label", Town.t("chatMenu"))
         button.asDynamic().innerHTML = MENU_ICON
         button.onClick {
-            openChatMenu(shell, router, chatId, title.textContent.orEmpty(), chatType == "group", owner) { name ->
+            openChatMenu(shell, router, chatId, title.textContent.orEmpty(), chatType == "group", owner, directPeerId, directPeerName) { name ->
                 title.textContent = name
             }
         }
@@ -459,6 +461,8 @@ private fun chatScreen(router: HistoryRouter, chatId: String): Pair<HTMLElement,
         title.textContent = chat.name
         chatType = chat.type
         owner = chat.owner
+        directPeerId = chat.photos.firstOrNull { it.userId != Town.me?.id }?.userId
+        directPeerName = chat.photos.firstOrNull { it.userId == directPeerId }?.name.orEmpty().ifBlank { chat.name }
         membersBtn.asDynamic().hidden = chat.type != "group"
         defaults = readStringList(parsed.defaultReactions).ifEmpty { defaults }
         http("POST", "/api/chats/$chatId/read", "{}") { _, readBody ->
@@ -488,6 +492,8 @@ private fun chatScreen(router: HistoryRouter, chatId: String): Pair<HTMLElement,
             title.textContent = chat.name
             chatType = chat.type
             owner = chat.owner
+            directPeerId = chat.photos.firstOrNull { it.userId != Town.me?.id }?.userId
+            directPeerName = chat.photos.firstOrNull { it.userId == directPeerId }?.name.orEmpty().ifBlank { chat.name }
             membersBtn.asDynamic().hidden = chat.type != "group"
         }
         if (type == "typing" && jsText(event.chatId) == chatId) {
@@ -772,12 +778,23 @@ private fun openChatMenu(
     title: String,
     group: Boolean,
     owner: Boolean,
+    peerId: String?,
+    peerName: String,
     onRenamed: (String) -> Unit = {},
 ) {
     if (host.asDynamic().querySelector(".chat-menu") != null) return
     val backdrop = el("div", "dialog-backdrop chat-menu")
     val card = el("div", "dialog")
     card.appendChild(el("h2", text = title.ifBlank { Town.t("messages") }))
+    if (!group && !peerId.isNullOrBlank()) {
+        card.appendChild(el("button", "text-button", text = Town.t("viewUserProfile", mapOf("name" to peerName))) { button ->
+            button.setAttribute("type", "button")
+            button.onClick {
+                backdrop.asDynamic().remove()
+                router.navigate("/u/${encodeQuery(peerId)}")
+            }
+        })
+    }
     card.appendChild(el("button", "text-button", text = Town.t("leaveChat")) { button ->
         button.setAttribute("type", "button")
         button.onClick {

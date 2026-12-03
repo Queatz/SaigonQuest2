@@ -125,7 +125,6 @@ internal fun feedScreen(
     if (communityId == null && onBack == null && searchQuery.isNullOrBlank()) {
         shell.asDynamic().classList.add("has-current-status-row")
         val statusSection = currentStatusRow(shell, router)
-        statusSection.appendChild(feedRoomsRow(router))
         shell.appendChild(statusSection)
     }
     if (
@@ -138,6 +137,9 @@ internal fun feedScreen(
         feedCheckInBubbles?.close()
         feedCheckInBubbles = CheckInBubbles(shell, router)
     }
+    fun hideOverlaysUntilIdle() {
+        feedCheckInBubbles?.hideUntilIdle()
+    }
     val canOpenWants = communityId == null && onBack == null
     var wantsOverlay: WantsSpaceOverlay? = null
     var emptyTouchStartY: Double? = null
@@ -146,7 +148,7 @@ internal fun feedScreen(
         if (!canOpenWants || wantsOverlay != null) return
         stopSwipeHint()
         stopPhotoPeekTimer()
-        feedCheckInBubbles?.hideUntilIdle()
+        hideOverlaysUntilIdle()
         stopFeedAudio()
         val overlay = WantsSpaceOverlay(
             host = shell,
@@ -215,6 +217,7 @@ internal fun feedScreen(
             isWantsOpen = { wantsOverlay != null },
             onOpenWants = { openWants(explode = true, pushHistory = true) },
             bindResumeAfterWants = { resume -> resumeAfterWants = resume },
+            onHideOverlays = ::hideOverlaysUntilIdle,
         )
     }
     if (startInWants && canOpenWants) {
@@ -320,6 +323,7 @@ private fun mountPager(
     isWantsOpen: () -> Boolean = { false },
     onOpenWants: () -> Unit = {},
     bindResumeAfterWants: (() -> Unit) -> Unit = {},
+    onHideOverlays: () -> Unit = {},
 ) {
     var index = focusPostId?.let { id -> posts.indexOfFirst { it.id == id }.takeIf { it >= 0 } } ?: 0
     var openedFocus = false
@@ -404,11 +408,11 @@ private fun mountPager(
         if (!peeking) return
         peeking = false
         slides[index]?.asDynamic()?.classList?.remove("peeking")
-        feedCheckInBubbles?.hideUntilIdle()
+        onHideOverlays()
     }
 
     fun beginPeek() {
-        feedCheckInBubbles?.hideUntilIdle()
+        onHideOverlays()
         peeking = true
         dragging = false
         drag = 0.0
@@ -667,7 +671,7 @@ private fun mountPager(
             event.preventDefault()
             return@addEventListener
         }
-        feedCheckInBubbles?.hideUntilIdle()
+        onHideOverlays()
         velocity = (y - lastY) / dt
         lastY = y
         lastTime = time
@@ -743,7 +747,7 @@ private fun mountPager(
             return@addEventListener
         }
         if (abs(dy) < 24) return@addEventListener
-        feedCheckInBubbles?.hideUntilIdle()
+        onHideOverlays()
         wheelLock = true
         commit(if (dy > 0) 1 else -1)
         window.asDynamic().setTimeout({ wheelLock = false }, 520)
@@ -754,11 +758,11 @@ private fun mountPager(
         if (!feedDialogOpen() && !isWantsOpen()) {
             when (key) {
                 "ArrowDown", "PageDown" -> {
-                    feedCheckInBubbles?.hideUntilIdle()
+                    onHideOverlays()
                     commit(1)
                 }
                 "ArrowUp", "PageUp" -> {
-                    feedCheckInBubbles?.hideUntilIdle()
+                    onHideOverlays()
                     commit(-1)
                 }
                 "ArrowRight" -> currentPhotos()?.takeIf { it.size > 1 }?.go(1)
@@ -865,8 +869,9 @@ private fun buildSlide(
             router = router
         )
     }
-    card.appendChild(name)
-    val message = el("p", "message")
+    val author = el("div", "post-author")
+    if (!post.authorPhotoUrl.isNullOrBlank()) author.asDynamic().classList.add("has-face")
+    author.appendChild(name)
     val communityId = post.communityId
     val communityName = post.communityName
     if (!communityId.isNullOrBlank() && !communityName.isNullOrBlank()) {
@@ -874,13 +879,12 @@ private fun buildSlide(
             router,
             CommunityCard(communityId, communityName, post.communityEmoji ?: "✨"),
         )
-        chip.asDynamic().classList.add("in-message")
-        chip.asDynamic().addEventListener("click", { event: dynamic ->
-            event.stopPropagation()
-        })
-        message.appendChild(chip)
-        message.asDynamic().classList.add("has-community")
+        chip.asDynamic().classList.add("author-community-chip")
+        chip.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
+        author.appendChild(chip)
     }
+    card.appendChild(author)
+    val message = el("p", "message")
     message.appendChild(el("span", "message-copy"))
     if (postMessageNeedsMore(post.message)) {
         val openMore = {
@@ -1116,6 +1120,52 @@ internal fun openMiniProfile(
                 openDirectChat(host, router, userId, name)
             }
         })
+        var isFriend = false
+        var addedYou = false
+        val relationship = el("p", "mini-friendship")
+        relationship.asDynamic().hidden = true
+        head.appendChild(relationship)
+        val friendButton = el("button", "secondary profile-sheet-friend", text = Town.t("addFriend"))
+        friendButton.setAttribute("type", "button")
+        friendButton.asDynamic().disabled = true
+        fun renderFriendState() {
+            friendButton.textContent = Town.t(if (isFriend) "removeFriend" else "addFriend")
+            if (addedYou) {
+                relationship.textContent = Town.t(
+                    if (isFriend) "bothAddedEachOtherAsFriends" else "addedYouAsFriend",
+                    mapOf("name" to name),
+                )
+                relationship.asDynamic().hidden = false
+            } else {
+                relationship.asDynamic().hidden = true
+            }
+        }
+        friendButton.onClick {
+            if (Town.me == null) {
+                showAuthDialog(host, onSuccess = { friendButton.click() })
+                return@onClick
+            }
+            friendButton.asDynamic().disabled = true
+            http(if (isFriend) "DELETE" else "POST", "/api/users/${encodeQuery(userId)}/friend") { status, body ->
+                if (status in 200..299) {
+                    isFriend = !isFriend
+                    renderFriendState()
+                } else {
+                    toast(host, errorText(body, status))
+                }
+                friendButton.asDynamic().disabled = false
+            }
+        }
+        actions.appendChild(friendButton)
+        http("GET", "/api/users/${encodeQuery(userId)}") { status, response ->
+            if (status == 200 && head.asDynamic().isConnected != false) {
+                val profile = parseJson(response)
+                isFriend = profile.isFriend == true
+                addedYou = profile.addedYou == true
+                renderFriendState()
+                friendButton.asDynamic().disabled = false
+            }
+        }
         val addToGroup = el("button", "icon-btn profile-sheet-add-to-group")
         addToGroup.setAttribute("type", "button")
         addToGroup.setAttribute("aria-label", Town.t("addToGroup", mapOf("name" to name)))

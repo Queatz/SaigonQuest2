@@ -40,6 +40,9 @@ internal fun openLocationSheet(
         ?: encodeLocationToken(place)
     actions.appendChild(copyLinkIconButton(host, "/l/$linkId", "location-sheet-copy-link"))
     body.appendChild(actions)
+    val (roomsSection, stopRoomsObserve) = locationRoomsSection(host, router, place, placeId, customLocationId)
+    stopLocationRooms = stopRoomsObserve
+    body.appendChild(roomsSection)
     val galleryLocationId = customLocationId?.takeIf { it.isNotBlank() }
     val galleryPlaceId = placeId?.takeIf { it.isNotBlank() && galleryLocationId == null }
     val galleryQuery = when {
@@ -68,13 +71,10 @@ internal fun openLocationSheet(
         ) { photoId -> "/api/places/photos/${encodeQuery(photoId)}" },
     )
     val activityList = el("div", "activity-list")
-    val (roomsSection, stopRoomsObserve) = locationRoomsSection(host, router, place, placeId, customLocationId)
-    stopLocationRooms = stopRoomsObserve
     val activitiesHead = el("div", "section-head")
     activitiesHead.appendChild(el("h3", text = Town.t("activities")))
     body.appendChild(activitiesHead)
     body.appendChild(activityList)
-    body.appendChild(roomsSection)
     body.appendChild(countHead)
     body.appendChild(grid)
     chrome.sheet.appendChild(body)

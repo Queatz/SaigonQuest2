@@ -20,6 +20,20 @@ class TownRulesTest {
     }
 
     @Test
+    fun friendAndRoomNotificationCopyHasLocalizedActionsAndDestinations() {
+        assertEquals("You both added each other as friends.", Copy.text(Language.EN, "bothAddedEachOtherAsFriends"))
+        assertEquals("Hai bạn đã thêm nhau làm bạn bè.", Copy.text(Language.VI, "bothAddedEachOtherAsFriends"))
+        assertEquals("Coffee room", NotificationCopy.title(Language.EN, "room_message", "Minh", "Minh: Hello", "Coffee room"))
+        assertEquals("Minh checked in at Bitexco until 17:30", NotificationCopy.title(Language.EN, "friend_check_in", "Minh", "17:30", "Bitexco"))
+        assertEquals("Minh answered a question from Linh", NotificationCopy.title(Language.EN, "friend_question_answered", "Minh", "Where should we meet?", "Linh"))
+        assertEquals("Reply to Minh", NotificationCopy.actionLabel(Language.EN, "room_message", "Minh"))
+        assertEquals("Open room", NotificationCopy.secondaryActionLabel(Language.EN, "room_message"))
+        assertEquals("/rooms/r1", NotificationCopy.secondaryPath("room_message", "r1"))
+        assertEquals("/c/c1", NotificationCopy.path("friend_community_joined", "c1"))
+        assertEquals("View want", NotificationCopy.actionLabel(Language.EN, "friend_want_joined", "Minh"))
+    }
+
+    @Test
     fun locationTokensRoundTripNamesAndRejectInvalidTokens() {
         listOf("Cafe", "  Quán cà phê  ").forEach { name ->
             assertEquals(name.trim(), decodeLocationToken(encodeLocationToken(name)))

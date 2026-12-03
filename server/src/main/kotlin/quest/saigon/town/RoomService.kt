@@ -149,13 +149,51 @@ class RoomService(
             existingMembers.filter { it != actor.id }.forEach { userId ->
                 notifyMember(userId, actor, room)
             }
+            FriendNotifications.notifyFollowers(
+                repo, hub, pusher, clock, actor,
+                NotificationType.FRIEND_ROOM_JOINED,
+                room.id,
+                room.name,
+                contextName = room.name,
+                excludedUserIds = existingMembers.toSet(),
+            )
         }
         return get(room.id, actor.id)
+    }
+
+    fun say(actor: UserRecord, roomId: String, rawText: String) {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (!repo.isRoomMember(room.id, actor.id)) throw TownException("forbidden")
+        val text = rawText.replace("\r\n", "\n").trim()
+        if (text.isEmpty() || text.length > Limits.ROOM_MESSAGE_MAX || text.any { it.isISOControl() && it !in listOf('\n', '\t') }) {
+            throw TownException("invalid_room_message")
+        }
+        FriendNotifications.notifyUsers(
+            repo = repo,
+            hub = hub,
+            pusher = pusher,
+            clock = clock,
+            recipients = repo.roomMembers(room.id),
+            actor = actor,
+            type = NotificationType.ROOM_MESSAGE,
+            postId = room.id,
+            preview = "${actor.name}: $text",
+            contextName = room.name,
+        )
     }
 
     fun leave(actor: UserRecord, roomId: String): RoomView {
         val room = repo.findRoom(roomId) ?: throw TownException("not_found")
         repo.leaveRoom(room.id, actor.id)
+        return get(room.id, actor.id)
+    }
+
+    fun changeMemberName(actor: UserRecord, roomId: String, rawName: String): RoomView {
+        val room = repo.findRoom(roomId) ?: throw TownException("not_found")
+        if (!repo.isRoomMember(room.id, actor.id)) throw TownException("forbidden")
+        val name = rawName.trim().replace(Regex("\\s+"), " ").takeIf { it.isNotBlank() }
+        if (name != null && name.length > Limits.ROOM_MEMBER_NAME_MAX) throw TownException("invalid_room_member_name")
+        if (!repo.updateRoomMemberName(room.id, actor.id, name)) throw TownException("forbidden")
         return get(room.id, actor.id)
     }
 

@@ -14,6 +14,7 @@ data class NotificationDto(
     val preview: String = "",
     val createdAt: Long = 0L,
     val read: Boolean = false,
+    val contextName: String = "",
 )
 
 @Serializable

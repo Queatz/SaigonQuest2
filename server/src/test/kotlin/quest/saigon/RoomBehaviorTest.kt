@@ -86,6 +86,19 @@ class RoomBehaviorTest {
         assertEquals("Minh", joinNotification.path("actorName").asText())
         assertEquals("Room 1", joinNotification.path("preview").asText())
         assertEquals(roomId, joinNotification.path("postId").asText())
+        val renamed = minh.patch("/api/rooms/$roomId/members/me/name") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Minh in this room"}""")
+        }
+        assertEquals(HttpStatusCode.OK, renamed.status)
+        val renamedMember = mapper.readTree(renamed.bodyAsText()).path("members").first { it.path("name").asText() == "Minh in this room" }
+        assertEquals("Minh in this room", renamedMember.path("name").asText())
+        assertEquals("Minh", renamedMember.path("userName").asText())
+        val invalidRoomName = minh.patch("/api/rooms/$roomId/members/me/name") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"${"x".repeat(41)}"}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, invalidRoomName.status)
         val joinedAgain = minh.post("/api/rooms/$roomId/join")
         assertEquals(2, mapper.readTree(joinedAgain.bodyAsText()).path("memberCount").asInt())
         assertEquals(1, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
@@ -491,6 +504,48 @@ class RoomBehaviorTest {
         assertEquals(2, attempts)
         val detail = mapper.readTree(linh.get("/api/rooms/$roomId").bodyAsText())
         assertTrue(detail.path("photoUrl").asText().startsWith("/media/rooms/"))
+    }
+
+    @Test
+    fun roomMessagesNotifyOnlyOtherRoomMembersAndRequireMembership() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        val an = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550191")
+        register(minh, "Minh", "0905550192")
+        register(an, "An", "0905550193")
+        val roomId = createRoom(linh, "Coffee room")
+        assertEquals(HttpStatusCode.OK, minh.post("/api/rooms/$roomId/join").status)
+
+        val sent = linh.post("/api/rooms/$roomId/say") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Coffee after work?"}""")
+        }
+        assertEquals(HttpStatusCode.OK, sent.status)
+        assertTrue(mapper.readTree(sent.bodyAsText()).path("ok").asBoolean())
+        val minhNote = mapper.readTree(minh.get("/api/notifications").bodyAsText())
+            .path("notifications").first { it.path("type").asText() == "room_message" }
+        assertEquals(roomId, minhNote.path("postId").asText())
+        assertEquals("Coffee room", minhNote.path("contextName").asText())
+        assertEquals("Linh: Coffee after work?", minhNote.path("preview").asText())
+        assertTrue(mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").none { it.path("type").asText() == "room_message" })
+
+        assertEquals(
+            HttpStatusCode.Forbidden,
+            an.post("/api/rooms/$roomId/say") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"Not a member"}""")
+            }.status,
+        )
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            linh.post("/api/rooms/$roomId/say") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"  "}""")
+            }.status,
+        )
     }
 
     private suspend fun createRoom(client: io.ktor.client.HttpClient, name: String): String =

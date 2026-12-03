@@ -131,6 +131,7 @@ import quest.saigon.android.ui.components.CheckInDetailDialog
 import quest.saigon.android.ui.components.CurrentStatusCreateDialog
 import quest.saigon.android.ui.components.CurrentStatusDeleteDialog
 import quest.saigon.android.ui.components.CurrentStatusRow
+import quest.saigon.balancedTwoLineText
 import quest.saigon.android.ui.components.FirstPostBubble
 import quest.saigon.android.ui.components.FirstDirectMessageDialog
 import quest.saigon.android.ui.components.LinkifiedText
@@ -151,7 +152,6 @@ import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.components.openLocationDestination
 import quest.saigon.android.ui.components.rememberDirectMessageOpener
-import quest.saigon.android.ui.rooms.RoomCardsRow
 import quest.saigon.feedMotion
 import quest.saigon.postMessageNeedsMore
 import quest.saigon.previewPostMessage
@@ -201,7 +201,6 @@ fun FeedScreen(
     val notifState by shared.notifications.state.collectAsState()
     val msgState by shared.messages.state.collectAsState()
     val discoverState by shared.discover.state.collectAsState()
-    val roomsState by shared.rooms.state.collectAsState()
     val statusState by shared.currentStatuses.state.collectAsState()
     val audioState by audioPlayer.state.collectAsState()
     val lang = sessionState.language
@@ -305,7 +304,6 @@ fun FeedScreen(
             activeCommunity = null
             shared.discover.refreshCheckIns()
             shared.discover.loadSummary()
-            shared.rooms.loadFirst()
         }
     }
 
@@ -962,6 +960,17 @@ fun FeedScreen(
                                     }
                                 }
                             },
+                            leadingContent = {
+                                EventsSummaryRotatingButton(
+                                    today = discoverState.summary.today,
+                                    tomorrow = discoverState.summary.tomorrow,
+                                    week = discoverState.summary.week,
+                                    language = lang,
+                                    enabled = !checkInBubblesHidden,
+                                    onClick = { onNavigate(AppRoute.Discover) },
+                                    modifier = Modifier.width(116.dp),
+                                )
+                            },
                             modifier = Modifier
                                 .layout { measurable, constraints ->
                                     val inset = 16.dp.roundToPx()
@@ -982,42 +991,6 @@ fun FeedScreen(
                         )
                     }
 
-                    if (communityId == null) {
-                        RoomCardsRow(
-                            rooms = roomsState.rooms.take(Limits.ROOM_PAGE_SIZE),
-                            language = lang,
-                            onCreateRoom = {},
-                            onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
-                            horizontalPadding = 16.dp,
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    val inset = 16.dp.roundToPx()
-                                    val extraWidth = inset * 2
-                                    val placeable = measurable.measure(
-                                        constraints.copy(
-                                            minWidth = constraints.minWidth + extraWidth,
-                                            maxWidth = constraints.maxWidth + extraWidth,
-                                        ),
-                                    )
-                                    layout(
-                                        (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth),
-                                        placeable.height,
-                                    ) {
-                                        placeable.place(-inset, 0)
-                                    }
-                                }
-                                .padding(top = 10.dp),
-                            leadingContent = {
-                                EventsSummaryRotatingButton(
-                                    today = discoverState.summary.today,
-                                    tomorrow = discoverState.summary.tomorrow,
-                                    week = discoverState.summary.week,
-                                    language = lang,
-                                    onClick = { onNavigate(AppRoute.Discover) },
-                                )
-                            },
-                        )
-                    }
                 }
 
                 if (communityId == null && discoverState.checkIns.isNotEmpty()) {
@@ -1029,6 +1002,7 @@ fun FeedScreen(
                         modifier = Modifier.offset { IntOffset(0, topOverlayHeightPx) },
                     )
                 }
+
             }
         }
         }
@@ -1056,6 +1030,7 @@ fun FeedScreen(
             language = lang,
             onDismiss = { showNotifications = false },
             onNavigatePath = onNavigatePath,
+            onOpenDirectMessage = openDirectMessage,
         )
     }
 
@@ -1348,6 +1323,7 @@ private fun EventsSummaryRotatingButton(
     week: Long,
     language: Language,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalSaigonTokens.current
@@ -1383,29 +1359,30 @@ private fun EventsSummaryRotatingButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .width(90.dp)
-            .aspectRatio(3f / 4f)
+            .heightIn(min = 42.dp)
             .clip(shape)
             .background(tokens.surface.copy(alpha = 0.6f), shape)
-            .border(1.5.dp, tokens.line, shape)
-            .clickable(onClick = onClick)
-            .padding(8.dp),
+            .border(2.dp, tokens.line, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         val message = messages[idx]
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = message.substringBefore(' '), fontSize = 21.sp, lineHeight = 24.sp)
+            Text(text = message.substringBefore(' '), fontSize = 16.sp, lineHeight = 18.sp)
             Text(
-                text = message.substringAfter(' '),
+                text = balancedTwoLineText(message.substringAfter(' ')),
                 color = tokens.text,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                maxLines = 4,
+                textAlign = TextAlign.Start,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -1777,10 +1754,8 @@ private fun FeedPostSlide(
                                         .fillMaxWidth()
                                         .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 14.dp),
                                 ) {
-                                    // Message on the left + Community chip on the right (.message .community-chip.in-message)
-                                    val hasCommunity = !post.communityId.isNullOrBlank() && !post.communityName.isNullOrBlank()
                                     val hasMessage = post.message.isNotBlank()
-                                    if (hasMessage || hasCommunity) {
+                                    if (hasMessage) {
                                         Row(
                                             verticalAlignment = Alignment.Top,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1830,32 +1805,6 @@ private fun FeedPostSlide(
                                                             modifier = Modifier.padding(top = 2.dp),
                                                         )
                                                     }
-                                                }
-                                            } else {
-                                                Spacer(Modifier.weight(1f))
-                                            }
-                                            if (hasCommunity) {
-                                                val chipBg = if (tokens.isDark) Color(0xDB161311) else Color(0xFFFFFDF8)
-                                                val chipFg = if (tokens.isDark) Color(0xFFF6F1EA) else SaigonColors.Ink
-                                                val chipBorder = if (tokens.isDark) Color(0x59F6F1EA) else SaigonColors.Ink.copy(alpha = 0.16f)
-                                                Surface(
-                                                    color = chipBg,
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    border = BorderStroke(1.dp, chipBorder),
-                                                    modifier = Modifier
-                                                        .widthIn(max = 170.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .clickable { onOpenCommunity(post.communityId!!) },
-                                                ) {
-                                                    Text(
-                                                        text = "${post.communityEmoji.orEmpty()} ${post.communityName}".trim(),
-                                                        color = chipFg,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                    )
                                                 }
                                             }
                                         }
@@ -2018,43 +1967,80 @@ private fun FeedPostSlide(
                             }
                         }
 
-                        // Overlapping .name-chip at top = -16.dp, start = 16.dp
                         val hasFace = !post.authorPhotoUrl.isNullOrBlank()
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        var authorNameChipWidthPx by remember(post.id) { mutableIntStateOf(0) }
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .zIndex(2f)
                                 .padding(start = 16.dp, end = 16.dp)
-                                .offset(y = (-16).dp)
-                                .shadow(3.dp, RoundedCornerShape(999.dp))
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(SaigonBrushes.primaryGradient)
-                                .clickable(onClick = onSelectAuthor)
-                                .padding(
-                                    start = if (hasFace) 4.dp else 16.dp,
-                                    end = if (hasFace) 14.dp else 16.dp,
-                                    top = if (hasFace) 4.dp else 6.dp,
-                                    bottom = if (hasFace) 4.dp else 6.dp,
-                                ),
+                                .offset(y = (-16).dp),
                         ) {
-                            if (hasFace) {
-                                UserAvatar(
-                                    photoUrl = post.authorPhotoUrl,
-                                    name = post.authorName,
-                                    size = 28.dp,
-                                    borderWidth = 0.dp,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .shadow(3.dp, RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(SaigonBrushes.primaryGradient)
+                                    .clickable(onClick = onSelectAuthor)
+                                    .height(36.dp)
+                                    .zIndex(2f)
+                                    .onGloballyPositioned { authorNameChipWidthPx = it.size.width }
+                                    .padding(
+                                        start = if (hasFace) 4.dp else 16.dp,
+                                        end = if (hasFace) 14.dp else 16.dp,
+                                        top = if (hasFace) 4.dp else 6.dp,
+                                        bottom = if (hasFace) 4.dp else 6.dp,
+                                    ),
+                            ) {
+                                if (hasFace) {
+                                    UserAvatar(
+                                        photoUrl = post.authorPhotoUrl,
+                                        name = post.authorName,
+                                        size = 28.dp,
+                                        borderWidth = 0.dp,
+                                    )
+                                }
+                                Text(
+                                    text = post.authorName,
+                                    color = Color.White,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(
-                                text = post.authorName,
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (!post.communityId.isNullOrBlank() && !post.communityName.isNullOrBlank()) {
+                                Surface(
+                                    color = Color(0xFF171514),
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(2.dp, Color.Black),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset {
+                                            IntOffset(
+                                                x = (authorNameChipWidthPx - with(density) { 36.dp.roundToPx() }).coerceAtLeast(0),
+                                                y = 0,
+                                            )
+                                        }
+                                        .height(36.dp)
+                                        .zIndex(1f)
+                                        .widthIn(max = 190.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onOpenCommunity(post.communityId!!) },
+                                ) {
+                                    Text(
+                                        text = "${post.communityEmoji.orEmpty()} ${post.communityName}".trim(),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 46.dp, end = 10.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

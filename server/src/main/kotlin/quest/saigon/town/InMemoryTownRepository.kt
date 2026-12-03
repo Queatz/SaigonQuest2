@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 class InMemoryTownRepository : TownRepository {
     private val users = ConcurrentHashMap<String, UserRecord>()
     private val phones = ConcurrentHashMap<String, String>()
+    private val friends = ConcurrentHashMap<String, Boolean>()
     private val sessions = ConcurrentHashMap<String, SessionRecord>()
     private val avatars = ConcurrentHashMap<String, AvatarRecord>()
     private val music = ConcurrentHashMap<String, MusicRecord>()
@@ -61,6 +62,23 @@ class InMemoryTownRepository : TownRepository {
     override fun findUserByPhone(phone: String): UserRecord? = phones[phone]?.let { users[it] }
 
     override fun findUser(id: String): UserRecord? = users[id]
+
+    override fun addFriend(userId: String, friendId: String): Boolean {
+        if (userId == friendId || users[userId] == null || users[friendId] == null) return false
+        return friends.putIfAbsent(friendKey(userId, friendId), true) == null
+    }
+
+    override fun removeFriend(userId: String, friendId: String): Boolean =
+        friends.remove(friendKey(userId, friendId)) != null
+
+    override fun isFriend(userId: String, friendId: String): Boolean =
+        friends.containsKey(friendKey(userId, friendId))
+
+    override fun followersOf(userId: String): List<String> =
+        friends.keys.asSequence()
+            .filter { it.substringAfter(':') == userId }
+            .map { it.substringBefore(':') }
+            .toList()
 
     override fun updateUser(user: UserRecord) {
         synchronized(this) {
@@ -191,6 +209,16 @@ class InMemoryTownRepository : TownRepository {
         val stored = if (post.id.isBlank()) post.copy(id = newId()) else post
         posts[stored.id] = stored
         return stored
+    }
+
+    override fun postsWithoutPhoto(): List<PostRecord> = posts.values
+        .filter { it.photoPath.isBlank() }
+        .sortedBy { it.createdAt }
+
+    override fun updatePostPhoto(id: String, photoPath: String): Boolean {
+        val post = posts[id] ?: return false
+        posts[id] = post.copy(photoPath = photoPath)
+        return true
     }
 
     override fun feed(cursor: String?, limit: Int, viewerId: String?): FeedPage = pagePosts(
@@ -365,6 +393,9 @@ class InMemoryTownRepository : TownRepository {
 
     override fun findComment(id: String): CommentRecord? = comments[id]
 
+    override fun hasCommented(postId: String, userId: String): Boolean =
+        comments.values.any { it.postId == postId && it.userId == userId }
+
     override fun deleteComment(id: String) {
         val comment = comments.remove(id) ?: return
         val post = posts[comment.postId] ?: return
@@ -518,6 +549,8 @@ class InMemoryTownRepository : TownRepository {
             eventStartAt = post.eventStartAt,
             eventEndAt = post.eventEndAt,
             eventPrice = post.eventPrice,
+            eventMinAttendees = post.eventMinAttendees,
+            eventMaxAttendees = post.eventMaxAttendees,
             attendeeCount = post.attendeeCount,
             joined = viewerId != null && isAttending(post.id, viewerId),
             attendees = previewAttendees(post.id),
@@ -1005,7 +1038,8 @@ class InMemoryTownRepository : TownRepository {
                 val user = users[membership.userId] ?: return@mapNotNull null
                 RoomMemberView(
                     id = user.id,
-                    name = user.name,
+                    name = membership.displayName?.takeIf { it.isNotBlank() } ?: user.name,
+                    userName = membership.displayName?.takeIf { it.isNotBlank() && it != user.name }?.let { user.name },
                     profilePhotoPath = user.profilePhotoPath,
                     location = user.location,
                     intro = user.intro,
@@ -1052,6 +1086,13 @@ class InMemoryTownRepository : TownRepository {
 
     override fun isRoomMember(roomId: String, userId: String): Boolean =
         roomMemberships.containsKey(roomMembershipKey(roomId, userId))
+
+    override fun updateRoomMemberName(roomId: String, userId: String, name: String?): Boolean = synchronized(this) {
+        val key = roomMembershipKey(roomId, userId)
+        val member = roomMemberships[key] ?: return@synchronized false
+        roomMemberships[key] = member.copy(displayName = name)
+        true
+    }
 
     override fun members(communityId: String, cursor: String?, limit: Int): CommunityMemberPage {
         val parsed = Cursors.parse(cursor)
@@ -2159,6 +2200,8 @@ class InMemoryTownRepository : TownRepository {
             }
 
     private fun chatKey(chatId: String, userId: String): String = "$chatId:$userId"
+
+    private fun friendKey(userId: String, friendId: String): String = "$userId:$friendId"
 
     private fun chatFaces(chat: ChatRecord, members: List<ChatMemberRecord>, viewerId: String): List<ChatFace> {
         if (chat.type == ChatType.DIRECT) {

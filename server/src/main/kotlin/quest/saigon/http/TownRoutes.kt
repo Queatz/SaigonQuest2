@@ -22,6 +22,9 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import quest.saigon.maps.isGooglePlacePhotoName
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import io.ktor.utils.io.writeStringUtf8
@@ -52,6 +55,7 @@ import quest.saigon.town.CommentItem
 import quest.saigon.town.CommentService
 import quest.saigon.town.CurrentStatusView
 import quest.saigon.town.FcmTokenRecord
+import quest.saigon.town.FriendNotifications
 import quest.saigon.town.FeatureSuggestionView
 import quest.saigon.town.FeedItem
 import quest.saigon.town.LocationDescriptionRecord
@@ -742,8 +746,22 @@ fun Route.townApi(services: TownServices) {
         } catch (_: TownException) {
             return@post call.fail("invalid_event_price")
         }
+        val eventMinAttendees = form.text("eventMinAttendees").trim().takeIf(String::isNotBlank)?.toIntOrNull()
+            ?: if (form.text("eventMinAttendees").isBlank()) null else return@post call.fail("invalid_event_attendees")
+        val eventMaxAttendees = form.text("eventMaxAttendees").trim().takeIf(String::isNotBlank)?.toIntOrNull()
+            ?: if (form.text("eventMaxAttendees").isBlank()) null else return@post call.fail("invalid_event_attendees")
         if (eventEndAt != null && eventStartAt == null) return@post call.fail("invalid_event")
         if (eventPrice != null && eventStartAt == null) return@post call.fail("invalid_event")
+        if ((eventMinAttendees != null || eventMaxAttendees != null) && eventStartAt == null) return@post call.fail("invalid_event")
+        if (eventMinAttendees != null && eventMinAttendees !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX) {
+            return@post call.fail("invalid_event_attendees")
+        }
+        if (eventMaxAttendees != null && eventMaxAttendees !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX) {
+            return@post call.fail("invalid_event_attendees")
+        }
+        if (eventMinAttendees != null && eventMaxAttendees != null && eventMaxAttendees < eventMinAttendees) {
+            return@post call.fail("invalid_event_attendees")
+        }
         if (eventStartAt != null && eventEndAt != null && eventEndAt < eventStartAt) return@post call.fail("invalid_event_end")
         val pollRaw = (0 until Limits.POLL_OPTIONS_MAX).map { form.text("pollOption$it") }
         val pollOptions = if (pollRaw.all { it.isBlank() }) {
@@ -819,7 +837,6 @@ fun Route.townApi(services: TownServices) {
             null
         }
         val photos = form.files("photo")
-        if (photos.isEmpty()) return@post call.fail("photo_required")
         if (photos.size > Limits.PHOTOS_MAX) return@post call.fail("too_many_photos")
         val paths = mutableListOf<String>()
         for (photo in photos) {
@@ -848,7 +865,7 @@ fun Route.townApi(services: TownServices) {
                 id = "",
                 userId = user.id,
                 avatarId = avatar?.id,
-                photoPath = paths.first(),
+                photoPath = paths.firstOrNull().orEmpty(),
                 message = message,
                 location = location,
                 createdAt = createdAt,
@@ -863,6 +880,8 @@ fun Route.townApi(services: TownServices) {
                 eventStartAt = eventStartAt,
                 eventEndAt = eventEndAt,
                 eventPrice = eventPrice,
+                eventMinAttendees = eventMinAttendees,
+                eventMaxAttendees = eventMaxAttendees,
                 pollOptions = pollOptions,
                 hasQuestion = askQuestion,
                 questionTitle = questionTitle,
@@ -877,8 +896,24 @@ fun Route.townApi(services: TownServices) {
                 checkInUntilAt = checkInUntilAt,
             ),
         )
+        if (paths.isEmpty()) services.postPhotos.enqueuePhoto(post)
         if (eventStartAt != null) services.repo.joinEvent(post.id, user.id, services.clock())
         if (community != null) services.repo.joinCommunity(community.id, user.id, services.clock())
+        if (firstComment == null) {
+            FriendNotifications.notifyFollowers(
+                repo = services.repo,
+                hub = services.hub,
+                pusher = services.pusher,
+                clock = services.clock,
+                actor = user,
+                type = if (checkInUntilAt != null) quest.saigon.town.NotificationType.FRIEND_CHECK_IN
+                else quest.saigon.town.NotificationType.FRIEND_POST_SHARED,
+                postId = post.id,
+                preview = checkInUntilAt?.let(::formatCheckInTime) ?: post.message.take(80),
+                contextName = post.communityId?.let(services.repo::findCommunity)?.name
+                    ?: post.location,
+            )
+        }
         if (firstComment != null) services.comments.add(user, post.id, firstComment, null)
         services.replies.enqueue(post.id, message)
         call.respondJson(
@@ -908,6 +943,8 @@ fun Route.townApi(services: TownServices) {
                     eventStartAt = post.eventStartAt,
                     eventEndAt = post.eventEndAt,
                     eventPrice = post.eventPrice,
+                    eventMinAttendees = post.eventMinAttendees,
+                    eventMaxAttendees = post.eventMaxAttendees,
                     attendeeCount = 1,
                     joined = true,
                     pollOptions = pollOptions.mapIndexed { index, text ->
@@ -1355,6 +1392,13 @@ fun Route.townApi(services: TownServices) {
         val lat = parseLatitude(Jsons.text(body, "lat")) ?: return@post call.fail("invalid_location")
         val lng = parseLongitude(Jsons.text(body, "lng")) ?: return@post call.fail("invalid_location")
         val location = services.repo.insertUserLocation(name, lat, lng, user.id, services.clock())
+        FriendNotifications.notifyFollowers(
+            repo = services.repo, hub = services.hub, pusher = services.pusher, clock = services.clock, actor = user,
+            type = quest.saigon.town.NotificationType.FRIEND_LOCATION_ADDED,
+            postId = location.id,
+            preview = location.name,
+            contextName = location.name,
+        )
         call.respondJson(
             placePayload(
                 PlaceSuggestion(
@@ -1839,8 +1883,11 @@ fun Route.townApi(services: TownServices) {
     post("/communities/{id}/join") {
         val user = call.user(services) ?: return@post call.fail("unauthorized")
         val community = services.repo.findCommunity(call.parameters["id"].orEmpty()) ?: return@post call.fail("not_found")
-        services.repo.joinCommunity(community.id, user.id, services.clock())
-        val fresh = services.repo.findCommunity(community.id) ?: community
+        val fresh = try {
+            services.communities.join(user, community.id)
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
         call.respondJson(communityPayload(fresh, true))
     }
 
@@ -1957,6 +2004,28 @@ fun Route.townApi(services: TownServices) {
             return@get call.fail(error.code)
         }
         call.respondJson(roomPayload(room))
+    }
+
+    patch("/rooms/{id}/members/me/name") {
+        val user = call.user(services) ?: return@patch call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val room = try {
+            services.rooms.changeMemberName(user, call.parameters["id"].orEmpty(), Jsons.text(body, "name"))
+        } catch (error: TownException) {
+            return@patch call.fail(error.code)
+        }
+        call.respondJson(roomPayload(room))
+    }
+
+    post("/rooms/{id}/say") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        try {
+            services.rooms.say(user, call.parameters["id"].orEmpty(), Jsons.text(body, "text"))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
     }
 
     post("/rooms/{id}/actions") {
@@ -2143,6 +2212,7 @@ fun Route.townApi(services: TownServices) {
 
     get("/users/{id}") {
         val user = services.repo.findUser(call.parameters["id"].orEmpty()) ?: return@get call.fail("not_found")
+        val viewer = call.user(services)?.takeIf { it.id != user.id }
         call.respondJson(
             mapOf(
                 "id" to user.id,
@@ -2150,8 +2220,30 @@ fun Route.townApi(services: TownServices) {
                 "photoUrl" to user.profilePhotoPath?.let { "/api/users/${user.id}/photo" },
                 "location" to user.location,
                 "intro" to user.intro,
+                "isFriend" to (viewer?.let { services.repo.isFriend(it.id, user.id) } ?: false),
+                "addedYou" to (viewer?.let { services.repo.isFriend(user.id, it.id) } ?: false),
             ),
         )
+    }
+
+    post("/users/{id}/friend") {
+        val actor = call.user(services) ?: return@post call.fail("unauthorized")
+        try {
+            services.friends.add(actor, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true, "isFriend" to true))
+    }
+
+    delete("/users/{id}/friend") {
+        val actor = call.user(services) ?: return@delete call.fail("unauthorized")
+        try {
+            services.friends.remove(actor, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true, "isFriend" to false))
     }
 
     get("/users/{id}/posts") {
@@ -2944,7 +3036,7 @@ private fun postPayload(item: FeedItem) = mapOf(
     "authorIntro" to item.authorIntro,
     "message" to item.message,
     "location" to item.location,
-    "photoUrl" to "/media/${item.photoPath}",
+    "photoUrl" to item.photoPath.takeIf { it.isNotBlank() }?.let { "/media/$it" },
     "photoUrls" to item.extraPhotoPaths.map { "/media/$it" },
     "avatarUrl" to item.avatarPath?.let { "/media/$it" },
     "createdAt" to item.createdAt,
@@ -2964,6 +3056,8 @@ private fun postPayload(item: FeedItem) = mapOf(
     "eventStartAt" to item.eventStartAt,
     "eventEndAt" to item.eventEndAt,
     "eventPrice" to item.eventPrice,
+    "eventMinAttendees" to item.eventMinAttendees,
+    "eventMaxAttendees" to item.eventMaxAttendees,
     "attendeeCount" to item.attendeeCount,
     "joined" to item.joined,
     "attendees" to item.attendees.map { attendeePayload(it, includePhone = false) },
@@ -3054,6 +3148,7 @@ private fun roomPayload(view: quest.saigon.town.RoomView): Map<String, Any?> {
             mapOf(
                 "id" to member.id,
                 "name" to member.name,
+                "userName" to member.userName,
                 "photoUrl" to member.profilePhotoPath?.let { "/api/users/${member.id}/photo" },
                 "location" to member.location,
                 "intro" to member.intro,
@@ -3250,6 +3345,11 @@ private fun cleanName(raw: String): String? {
     if (name.any { it.isISOControl() }) return null
     return name
 }
+
+private fun formatCheckInTime(untilAt: Long): String =
+    DateTimeFormatter.ofPattern("HH:mm")
+        .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+        .format(Instant.ofEpochMilli(untilAt))
 
 private fun cleanUserLocationName(raw: String): String? {
     val name = raw.trim().replace(Regex("\\s+"), " ")

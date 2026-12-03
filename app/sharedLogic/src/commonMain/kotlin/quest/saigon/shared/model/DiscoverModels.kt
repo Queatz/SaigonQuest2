@@ -120,6 +120,7 @@ data class WantStartChatRequest(
 data class RoomMemberDto(
     val id: String,
     val name: String = "",
+    val userName: String? = null,
     val photoUrl: String? = null,
     val location: String = "",
     val intro: String = "",
@@ -191,6 +192,16 @@ data class RoomStartChatRequest(
 @Serializable
 data class RoomActionRequest(
     val text: String,
+)
+
+@Serializable
+data class RoomMessageRequest(
+    val text: String,
+)
+
+@Serializable
+data class RoomMemberNameRequest(
+    val name: String,
 )
 
 @Serializable

@@ -82,6 +82,14 @@ class WantService(
             existingMembers.filter { it != actor.id }.forEach { userId ->
                 notifyMember(userId, actor, want)
             }
+            FriendNotifications.notifyFollowers(
+                repo = repo, hub = hub, pusher = pusher, clock = clock, actor = actor,
+                type = NotificationType.FRIEND_WANT_JOINED,
+                postId = want.id,
+                preview = want.name,
+                contextName = want.name,
+                excludedUserIds = existingMembers.toSet(),
+            )
         }
         return repo.findWant(want.id) ?: want
     }

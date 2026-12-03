@@ -18,6 +18,7 @@ internal fun currentStatusRow(host: HTMLElement, router: HistoryRouter): HTMLEle
     val section = el("div", "feed-status-section")
     val viewport = el("div", "current-status-scroll")
     val track = el("div", "current-status-track")
+    val summaryButton = eventsSummaryButton(router)
     viewport.appendChild(track)
     section.appendChild(viewport)
     val statusStore = JsSharedHolder.client.currentStatuses
@@ -35,6 +36,7 @@ internal fun currentStatusRow(host: HTMLElement, router: HistoryRouter): HTMLEle
 
     fun paint(statuses: List<CurrentStatusDto>) {
         track.clear()
+        track.appendChild(summaryButton)
         track.appendChild(addCurrentStatusPill(host))
         statuses.forEach { status -> track.appendChild(currentStatusPill(host, router, status)) }
         if (statusScrollTimer != null) window.asDynamic().clearInterval(statusScrollTimer)
@@ -103,7 +105,7 @@ internal fun currentStatusesSettings(host: HTMLElement): HTMLElement {
     return section
 }
 
-private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", "pill-btn") { button ->
+private fun addCurrentStatusPill(host: HTMLElement): HTMLElement = el("button", "pill-btn current-status-add") { button ->
     button.setAttribute("type", "button")
     button.appendChild(el("span", text = Town.t("currentStatusAdd")))
     button.onClick {

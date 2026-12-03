@@ -103,7 +103,7 @@ class TownApiClient(
 
     private fun normalizePostUrls(post: PostCardDto): PostCardDto = post.copy(
         authorPhotoUrl = post.authorPhotoUrl?.let(::resolveUrl),
-        photoUrl = resolveUrl(post.photoUrl),
+        photoUrl = post.photoUrl?.let(::resolveUrl),
         photoUrls = post.photoUrls.map(::resolveUrl),
         avatarUrl = post.avatarUrl?.let(::resolveUrl),
         musicUrl = post.musicUrl?.let(::resolveUrl),
@@ -197,6 +197,12 @@ class TownApiClient(
         get("/api/users/$userId", UserProfileDto.serializer()).map {
             it.copy(photoUrl = it.photoUrl?.let(::resolveUrl))
         }
+
+    suspend fun addFriend(userId: String): ApiResult<OkResponse> =
+        postJson("/api/users/$userId/friend", OkResponse.serializer(), Unit, EmptySerializer)
+
+    suspend fun removeFriend(userId: String): ApiResult<OkResponse> =
+        delete("/api/users/$userId/friend", OkResponse.serializer())
 
     suspend fun getUserPosts(userId: String, cursor: String? = null, limit: Int = 24): ApiResult<FeedPageDto> =
         get(
@@ -666,6 +672,22 @@ class TownApiClient(
 
     suspend fun leaveRoom(id: String): ApiResult<RoomDto> =
         postJson("/api/rooms/$id/leave", RoomDto.serializer(), Unit, EmptySerializer).map(::normalizeRoomUrls)
+
+    suspend fun updateMyRoomMemberName(id: String, name: String): ApiResult<RoomDto> =
+        patchJson(
+            "/api/rooms/$id/members/me/name",
+            RoomDto.serializer(),
+            RoomMemberNameRequest(name),
+            RoomMemberNameRequest.serializer(),
+        ).map(::normalizeRoomUrls)
+
+    suspend fun sayInRoom(id: String, text: String): ApiResult<OkResponse> =
+        postJson(
+            "/api/rooms/$id/say",
+            OkResponse.serializer(),
+            RoomMessageRequest(text),
+            RoomMessageRequest.serializer(),
+        )
 
     suspend fun createRoomAction(id: String, text: String): ApiResult<RoomDto> =
         postJson(

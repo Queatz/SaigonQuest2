@@ -38,7 +38,7 @@ class TownServices(
     val hub: NotificationHub = NotificationHub(),
     val pusher: NotificationPusher = NoNotificationPush,
     val replies: QuickReplyService = QuickReplyService(repo),
-    val communities: CommunityService = CommunityService(repo, clock),
+    val communities: CommunityService = CommunityService(repo, clock, hub = hub, pusher = pusher),
     val places: PlaceLookup = NoPlaces,
     val events: EventService = EventService(repo, hub, clock, pusher),
     val polls: PollService = PollService(repo, hub, clock, pusher),
@@ -46,12 +46,14 @@ class TownServices(
     val chatHub: NotificationHub = NotificationHub(),
     val chats: ChatService = ChatService(repo, chatHub, clock, pusher),
     val translations: TranslationService = TranslationService(),
-    val currentStatuses: CurrentStatusService = CurrentStatusService(repo, chats, clock, translations),
+    val currentStatuses: CurrentStatusService = CurrentStatusService(repo, chats, clock, translations, hub, pusher),
     val wants: WantService = WantService(repo, hub, clock, pusher, chats, uploads, translations = translations),
     val products: ProductService = ProductService(repo, uploads, hub, clock, pusher, chats),
-    val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads),
+    val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads, hub, pusher),
     val rooms: RoomService = RoomService(repo, chats, uploads, translations = translations, clock = clock, hub = hub, pusher = pusher),
+    val postPhotos: PostPhotoService = PostPhotoService(repo, uploads),
 ) {
+    val friends: FriendsService = FriendsService(repo)
     val comments: CommentService = CommentService(repo, hub, clock, pusher)
     val updates: UpdateService = UpdateService(repo, hub, clock, pusher)
     private val photoTimestampLock = Any()
@@ -77,6 +79,13 @@ class TownServices(
             val pusher = CompositeNotificationPusher(listOf(webPush, fcmPush))
             val events = EventService(repo, hub, clock, pusher).also { it.start() }
             val chats = ChatService(repo, chatHub, clock, pusher)
+            val postPhotos = PostPhotoService(
+                repo = repo,
+                uploads = uploads,
+                renderer = WantPipeline(qwen),
+                configured = config.qwenConfigured,
+                clock = clock,
+            ).also { it.start() }
             val translations = TranslationService(
                 translator = Translator { fields, locales ->
                     TranslationPrompts.parse(
@@ -130,6 +139,8 @@ class TownServices(
                     clock,
                     communitySuggester(qwen, config.qwenConfigured),
                     communityEmojiSuggester(qwen, config.qwenConfigured),
+                    hub = hub,
+                    pusher = pusher,
                 ),
                 places = config.googleMapsApiKey?.takeIf { it.isNotBlank() }?.let(::GooglePlaces) ?: NoPlaces,
                 events = events,
@@ -138,6 +149,7 @@ class TownServices(
                 wants = wants,
                 translations = translations,
                 rooms = rooms,
+                postPhotos = postPhotos,
             )
         }
     }

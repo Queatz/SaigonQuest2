@@ -632,6 +632,30 @@ fun PublicUserProfileScreen(
                         if (user.intro.isNotBlank()) {
                             LinkifiedText(text = user.intro, color = tokens.text)
                         }
+                        if (sessionState.me?.id != user.id) {
+                            if (user.addedYou) {
+                                Text(
+                                    text = Copy.text(
+                                        lang,
+                                        if (user.isFriend) "bothAddedEachOtherAsFriends" else "addedYouAsFriend",
+                                        mapOf("name" to user.name),
+                                    ),
+                                    color = tokens.muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            SaigonOutlinedPillButton(
+                                text = Copy.text(lang, if (user.isFriend) "removeFriend" else "addFriend"),
+                                enabled = !profileState.isFriendActionLoading,
+                                onClick = {
+                                    if (sessionState.me == null) {
+                                        onRequireAuth()
+                                    } else {
+                                        scope.launch { shared.profile.setFriend(user.id, !user.isFriend) }
+                                    }
+                                },
+                            )
+                        }
                         if (profileState.viewedUserCommunities.isNotEmpty()) {
                             Text(
                                 text = Copy.text(lang, "communitiesJoined", mapOf("name" to user.name)),

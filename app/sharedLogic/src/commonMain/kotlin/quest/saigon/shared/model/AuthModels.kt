@@ -29,6 +29,8 @@ data class UserProfileDto(
     val photoUrl: String? = null,
     val location: String = "",
     val intro: String = "",
+    val isFriend: Boolean = false,
+    val addedYou: Boolean = false,
 )
 
 @Serializable

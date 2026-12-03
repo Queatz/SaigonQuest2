@@ -23,9 +23,17 @@ class ProductService(
     ): ProductRecord {
         ensureAvailable(actor)
         val cleaned = clean(name, price, category, description, photoPaths)
-        return repo.insertProduct(
+        val product = repo.insertProduct(
             ProductRecord("", actor.id, cleaned.name, cleaned.price, cleaned.category, cleaned.description, photoPaths, clock()),
         )
+        FriendNotifications.notifyFollowers(
+            repo = repo, hub = hub, pusher = pusher, clock = clock, actor = actor,
+            type = NotificationType.FRIEND_LESSON_ADDED,
+            postId = product.id,
+            preview = product.name,
+            contextName = product.name,
+        )
+        return product
     }
 
     fun update(

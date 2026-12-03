@@ -66,6 +66,19 @@ class CommentService(
             }
         }
         repo.armCommentWatch(post.id, actor.id)
+        FriendNotifications.notifyFollowers(
+            repo = repo,
+            hub = hub,
+            pusher = pusher,
+            clock = clock,
+            actor = actor,
+            type = NotificationType.FRIEND_POST_COMMENT,
+            postId = post.id,
+            preview = item.text.take(80),
+            contextName = post.message.take(80),
+            excludedUserIds = notified,
+            onlyIfNotCommented = true,
+        )
     }
 
     private fun push(userId: String, type: String, actor: UserRecord, item: CommentItem) {
@@ -103,6 +116,7 @@ class CommentService(
             "actorId" to item.actorId,
             "actorName" to item.actorName,
             "preview" to item.preview,
+            "contextName" to item.contextName,
             "createdAt" to item.createdAt,
             "read" to (item.readAt != null),
         )

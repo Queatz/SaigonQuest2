@@ -52,7 +52,7 @@ data class PostCardDto(
     val authorIntro: String = "",
     val message: String = "",
     val location: String = "",
-    val photoUrl: String = "",
+    val photoUrl: String? = null,
     val photoUrls: List<String> = emptyList(),
     val avatarUrl: String? = null,
     val createdAt: Long = 0L,
@@ -72,6 +72,8 @@ data class PostCardDto(
     val eventStartAt: Long? = null,
     val eventEndAt: Long? = null,
     val eventPrice: Long? = null,
+    val eventMinAttendees: Int? = null,
+    val eventMaxAttendees: Int? = null,
     val attendeeCount: Int = 0,
     val joined: Boolean = false,
     val attendees: List<EventPersonDto> = emptyList(),
@@ -98,7 +100,7 @@ data class PostCardDto(
 
     fun allPhotoUrls(): List<String> {
         val extras = photoUrls.filter { it.isNotBlank() && it != photoUrl }
-        return if (photoUrl.isBlank()) extras else listOf(photoUrl) + extras
+        return photoUrl?.takeIf { it.isNotBlank() }?.let { listOf(it) + extras } ?: extras
     }
 }
 

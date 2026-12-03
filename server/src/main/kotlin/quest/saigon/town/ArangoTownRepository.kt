@@ -15,7 +15,7 @@ import java.time.LocalDate
 class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     fun ensureSchema() {
         listOf(
-            USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES,
+            USERS, SESSIONS, AVATARS, MUSIC, POSTS, COMMENTS, UPDATES, COMMENT_WATCHES, FRIENDS,
             NOTIFICATIONS, PUSH_SUBSCRIPTIONS, FCM_TOKENS, ADMINS, DAY_STATS, COMMUNITIES, MEMBERSHIPS, WANTS, WANT_MEMBERSHIPS, ROOMS, ROOM_MEMBERSHIPS, ROOM_ACTIONS, EVENT_ATTENDANCES,
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
@@ -77,6 +77,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(COMMENTS).ensurePersistentIndex(listOf("postKey", "createdAt"), PersistentIndexOptions())
         db.collection(UPDATES).ensurePersistentIndex(listOf("targetType", "targetKey", "createdAt"), PersistentIndexOptions())
         db.collection(COMMENT_WATCHES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
+        db.collection(FRIENDS).ensurePersistentIndex(listOf("userKey", "friendKey"), PersistentIndexOptions().unique(true))
+        db.collection(FRIENDS).ensurePersistentIndex(listOf("friendKey"), PersistentIndexOptions())
         db.collection(NOTIFICATIONS).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
         db.collection(NOTIFICATIONS).ensurePersistentIndex(listOf("userKey", "readAt"), PersistentIndexOptions())
         db.collection(PUSH_SUBSCRIPTIONS).ensurePersistentIndex(listOf("endpoint"), PersistentIndexOptions().unique(true))
@@ -127,6 +129,36 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun findUser(id: String): UserRecord? =
         db.collection(USERS).getDocument(id, BaseDocument::class.java)?.let(::userFrom)
+
+    override fun addFriend(userId: String, friendId: String): Boolean {
+        if (userId == friendId || findUser(userId) == null || findUser(friendId) == null) return false
+        val key = friendKey(userId, friendId)
+        if (db.collection(FRIENDS).documentExists(key)) return false
+        val doc = BaseDocument(key)
+        doc.addAttribute("userKey", userId)
+        doc.addAttribute("friendKey", friendId)
+        return try {
+            db.collection(FRIENDS).insertDocument(doc)
+            true
+        } catch (error: ArangoDBException) {
+            if (error.errorNum == 1210) false else throw error
+        }
+    }
+
+    override fun removeFriend(userId: String, friendId: String): Boolean {
+        val key = friendKey(userId, friendId)
+        if (!db.collection(FRIENDS).documentExists(key)) return false
+        db.collection(FRIENDS).deleteDocument(key)
+        return true
+    }
+
+    override fun isFriend(userId: String, friendId: String): Boolean =
+        db.collection(FRIENDS).documentExists(friendKey(userId, friendId))
+
+    override fun followersOf(userId: String): List<String> = queryList(
+        "FOR f IN $FRIENDS FILTER f.friendKey == @friendKey RETURN f",
+        mapOf("friendKey" to userId),
+    ).map { string(it, "userKey") }.filter(String::isNotBlank)
 
     override fun updateUser(user: UserRecord) {
         val doc = BaseDocument(user.id)
@@ -343,6 +375,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("eventStartAt", post.eventStartAt)
         doc.addAttribute("eventEndAt", post.eventEndAt)
         doc.addAttribute("eventPrice", post.eventPrice)
+        doc.addAttribute("eventMinAttendees", post.eventMinAttendees)
+        doc.addAttribute("eventMaxAttendees", post.eventMaxAttendees)
         doc.addAttribute("attendeeCount", post.attendeeCount)
         doc.addAttribute("eventHourNotified", post.eventHourNotified)
         doc.addAttribute("eventNowNotified", post.eventNowNotified)
@@ -361,6 +395,16 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         val key = db.collection(POSTS).insertDocument(doc).key
         return post.copy(id = key)
     }
+
+    override fun postsWithoutPhoto(): List<PostRecord> = queryList(
+        "FOR p IN $POSTS FILTER p.photoPath == null OR p.photoPath == '' SORT p.createdAt ASC RETURN p",
+        emptyMap(),
+    ).mapNotNull { findPost(it.key) }
+
+    override fun updatePostPhoto(id: String, photoPath: String): Boolean = first(
+        "FOR p IN $POSTS FILTER p._key == @id UPDATE p WITH { photoPath: @photoPath } IN $POSTS RETURN NEW",
+        mapOf("id" to id, "photoPath" to photoPath),
+    ) != null
 
     override fun feed(cursor: String?, limit: Int, viewerId: String?): FeedPage = pageFeed(
         "${communityVisibleFilter()} AND (@hasCursor == false OR p.createdAt < @cursorAt OR (p.createdAt == @cursorAt AND p._key < @cursorKey))",
@@ -513,6 +557,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 eventStartAt: p.eventStartAt,
                 eventEndAt: p.eventEndAt,
                 eventPrice: p.eventPrice,
+                eventMinAttendees: p.eventMinAttendees,
+                eventMaxAttendees: p.eventMaxAttendees,
                 attendeeCount: p.attendeeCount == null ? 0 : p.attendeeCount,
                 joined: @viewerId != "" && LENGTH(
                   FOR a IN $EVENT_ATTENDANCES
@@ -575,6 +621,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 eventStartAt = longOrNull(doc, "eventStartAt"),
                 eventEndAt = longOrNull(doc, "eventEndAt"),
                 eventPrice = longOrNull(doc, "eventPrice"),
+                eventMinAttendees = intOrNull(doc, "eventMinAttendees"),
+                eventMaxAttendees = intOrNull(doc, "eventMaxAttendees"),
                 attendeeCount = long(doc, "attendeeCount"),
                 eventHourNotified = boolean(doc, "eventHourNotified"),
                 eventNowNotified = boolean(doc, "eventNowNotified"),
@@ -655,6 +703,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 eventStartAt: p.eventStartAt,
                 eventEndAt: p.eventEndAt,
                 eventPrice: p.eventPrice,
+                eventMinAttendees: p.eventMinAttendees,
+                eventMaxAttendees: p.eventMaxAttendees,
                 attendeeCount: p.attendeeCount == null ? 0 : p.attendeeCount,
                 joined: @viewerId != "" && LENGTH(
                   FOR a IN $EVENT_ATTENDANCES
@@ -850,6 +900,11 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             )
         }
 
+    override fun hasCommented(postId: String, userId: String): Boolean = first(
+        "FOR c IN $COMMENTS FILTER c.postKey == @postKey AND c.userKey == @userKey LIMIT 1 RETURN c",
+        mapOf("postKey" to postId, "userKey" to userId),
+    ) != null
+
     override fun commentItem(id: String): CommentItem? {
         val row = first(
             """
@@ -1031,6 +1086,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("createdAt", notification.createdAt)
         doc.addAttribute("readAt", notification.readAt)
         doc.addAttribute("chatKey", notification.chatId)
+        doc.addAttribute("contextName", notification.contextName)
         val key = db.collection(NOTIFICATIONS).insertDocument(doc).key
         return notification.copy(id = key)
     }
@@ -1093,6 +1149,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("createdAt", updated.createdAt)
         doc.addAttribute("readAt", updated.readAt)
         doc.addAttribute("chatKey", updated.chatId)
+        doc.addAttribute("contextName", updated.contextName)
         db.collection(NOTIFICATIONS).replaceDocument(id, doc)
         return updated
     }
@@ -1931,7 +1988,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
           FILTER u != null
           RETURN {
             id: u._key,
-            name: u.name,
+            name: (m.displayName != null && m.displayName != "") ? m.displayName : u.name,
+            userName: (m.displayName != null && m.displayName != "" && m.displayName != u.name) ? u.name : null,
             profilePhotoPath: u.profilePhotoPath,
             location: u.location,
             intro: u.intro,
@@ -1943,12 +2001,18 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         RoomMemberView(
             id = string(row, "id"),
             name = string(row, "name"),
+            userName = string(row, "userName").takeIf { it.isNotBlank() },
             profilePhotoPath = row.getAttribute("profilePhotoPath")?.toString()?.takeIf { it.isNotBlank() && it != "null" },
             location = string(row, "location"),
             intro = string(row, "intro"),
             joinedAt = long(row, "joinedAt"),
         )
     }
+
+    override fun updateRoomMemberName(roomId: String, userId: String, name: String?): Boolean = first(
+        "FOR m IN $ROOM_MEMBERSHIPS FILTER m.roomKey == @roomId AND m.userKey == @userId UPDATE m WITH { displayName: @name } IN $ROOM_MEMBERSHIPS RETURN NEW",
+        mapOf("roomId" to roomId, "userId" to userId, "name" to name),
+    ) != null
 
     override fun insertRoomAction(action: RoomActionRecord): RoomActionRecord {
         val doc = BaseDocument()
@@ -2240,6 +2304,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 eventStartAt: p.eventStartAt,
                 eventEndAt: p.eventEndAt,
                 eventPrice: p.eventPrice,
+                eventMinAttendees: p.eventMinAttendees,
+                eventMaxAttendees: p.eventMaxAttendees,
                 attendeeCount: p.attendeeCount == null ? 0 : p.attendeeCount,
                 joined: @viewerId != "" && LENGTH(
                   FOR a IN $EVENT_ATTENDANCES
@@ -4513,6 +4579,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         eventStartAt = longOrNull(row, "eventStartAt"),
         eventEndAt = longOrNull(row, "eventEndAt"),
         eventPrice = longOrNull(row, "eventPrice"),
+        eventMinAttendees = intOrNull(row, "eventMinAttendees"),
+        eventMaxAttendees = intOrNull(row, "eventMaxAttendees"),
         attendeeCount = long(row, "attendeeCount"),
         joined = boolean(row, "joined"),
         attendees = attendeeList(row, "attendees"),
@@ -4742,6 +4810,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         createdAt = long(doc, "createdAt"),
         readAt = doc.getAttribute("readAt")?.let { value -> (value as? Number)?.toLong() },
         chatId = string(doc, "chatKey"),
+        contextName = string(doc, "contextName"),
     )
 
     private fun chatDocument(key: String?, chat: ChatRecord): BaseDocument {
@@ -4944,6 +5013,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     private fun longOrNull(doc: BaseDocument, name: String): Long? =
         (doc.getAttribute(name) as? Number)?.toLong()
 
+    private fun intOrNull(doc: BaseDocument, name: String): Int? =
+        (doc.getAttribute(name) as? Number)?.toInt()
+
     private fun doubleOrNull(doc: BaseDocument, name: String): Double? =
         (doc.getAttribute(name) as? Number)?.toDouble()
 
@@ -4965,6 +5037,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val COMMENTS = "comments"
         private const val UPDATES = "updates"
         private const val COMMENT_WATCHES = "commentWatches"
+        private const val FRIENDS = "friends"
         private const val NOTIFICATIONS = "notifications"
         private const val PUSH_SUBSCRIPTIONS = "pushSubscriptions"
         private const val FCM_TOKENS = "fcmTokens"
@@ -5008,4 +5081,6 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             return ArangoTownRepository(database).also { it.ensureSchema() }
         }
     }
+
+    private fun friendKey(userId: String, friendId: String): String = "$userId-$friendId"
 }

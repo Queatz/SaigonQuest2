@@ -898,7 +898,7 @@ private fun NativeGoogleMapView(
                     state = rememberUpdatedMarkerState(position = location),
                     icon = locationIcon,
                     anchor = Offset(0.5f, 0.5f),
-                    zIndex = 1000f,
+                    zIndex = 0f,
                 )
             }
             animatedEntries.values.toList().forEach { entry ->

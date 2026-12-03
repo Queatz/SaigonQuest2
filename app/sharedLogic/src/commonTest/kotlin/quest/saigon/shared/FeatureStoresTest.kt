@@ -837,4 +837,32 @@ class FeatureStoresTest {
         assertTrue(rooms.startChat("r1", listOf("u2"), listOf("a1")) is ApiResult.Success)
         assertTrue(chatRequest.contains("\"actionIds\":[\"a1\"]"), chatRequest)
     }
+
+    @Test
+    fun friendAndRoomMessageClientCallsUseExpectedMethodsAndPayloads() = runTest {
+        val requests = mutableListOf<Triple<HttpMethod, String, String>>()
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val body = (req.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
+                requests += Triple(req.method, req.url.encodedPath, body)
+                respond("""{"ok":true}""", HttpStatusCode.OK, jsonHeaders)
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val rooms = RoomsStore(api, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        assertTrue(api.addFriend("u2") is ApiResult.Success)
+        assertTrue(api.removeFriend("u2") is ApiResult.Success)
+        assertTrue(rooms.say("r1", "Hello room"))
+
+        assertEquals(HttpMethod.Post, requests[0].first)
+        assertEquals("/api/users/u2/friend", requests[0].second)
+        assertEquals(HttpMethod.Delete, requests[1].first)
+        assertEquals("/api/users/u2/friend", requests[1].second)
+        assertEquals(HttpMethod.Post, requests[2].first)
+        assertEquals("/api/rooms/r1/say", requests[2].second)
+        assertTrue(requests[2].third.contains("\"text\":\"Hello room\""), requests[2].third)
+        assertNull(rooms.state.value.sendingRoomMessageId)
+    }
 }

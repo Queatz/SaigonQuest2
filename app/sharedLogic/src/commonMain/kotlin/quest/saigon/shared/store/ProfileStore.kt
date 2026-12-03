@@ -35,6 +35,7 @@ data class ProfileUiState(
     val viewedUserProducts: List<ProductDto> = emptyList(),
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
+    val isFriendActionLoading: Boolean = false,
     val error: String? = null,
 )
 
@@ -477,6 +478,26 @@ class ProfileStore(
                 is ApiResult.Failure -> {
                     _state.update { it.copy(isLoading = false, error = userRes.message) }
                 }
+            }
+        }
+    }
+
+    suspend fun setFriend(userId: String, isFriend: Boolean): Boolean {
+        _state.update { it.copy(isFriendActionLoading = true, error = null) }
+        return when (val result = if (isFriend) api.addFriend(userId) else api.removeFriend(userId)) {
+            is ApiResult.Success -> {
+                _state.update { state ->
+                    state.copy(
+                        viewedUser = state.viewedUser?.takeIf { it.id == userId }?.copy(isFriend = isFriend)
+                            ?: state.viewedUser,
+                        isFriendActionLoading = false,
+                    )
+                }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isFriendActionLoading = false, error = result.message) }
+                false
             }
         }
     }

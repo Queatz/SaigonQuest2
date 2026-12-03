@@ -41,6 +41,18 @@ class PollService(
         )
         hub.publish(post.userId, Jsons.write(CommentService.notificationPayload(notification)))
         pusher.notify(post.userId, notification)
+        FriendNotifications.notifyFollowers(
+            repo = repo,
+            hub = hub,
+            pusher = pusher,
+            clock = clock,
+            actor = actor,
+            type = NotificationType.FRIEND_POLL_VOTED,
+            postId = post.id,
+            preview = pollTitle(post),
+            contextName = pollTitle(post),
+            excludedUserIds = setOf(post.userId),
+        )
     }
 
     companion object {

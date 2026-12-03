@@ -17,14 +17,22 @@ class CommunityService(
         CommunityPrompts.fallbackEmoji(name, existing)
     },
     private val suggestLimiter: RateLimiter = RateLimiter(20, 60_000, clock),
+    private val hub: NotificationHub = NotificationHub(),
+    private val pusher: NotificationPusher = NoNotificationPush,
 ) {
+    fun join(user: UserRecord, communityId: String): CommunityRecord {
+        val community = repo.findCommunity(communityId) ?: throw TownException("not_found")
+        if (repo.joinCommunity(community.id, user.id, clock())) notifyFriends(user, community)
+        return repo.findCommunity(community.id) ?: community
+    }
+
     fun open(user: UserRecord, rawName: String, rawEmoji: String): OpenedCommunity {
         val name = CommunityNames.clean(rawName) ?: throw TownException("invalid_community")
         val emoji = CommunityNames.cleanEmoji(rawEmoji)
         val slug = CommunityNames.slug(name)
         val existing = repo.findCommunityBySlug(slug)
         if (existing != null) {
-            repo.joinCommunity(existing.id, user.id, clock())
+            if (repo.joinCommunity(existing.id, user.id, clock())) notifyFriends(user, existing)
             return OpenedCommunity(repo.findCommunity(existing.id) ?: existing, created = false)
         }
         val created = try {
@@ -41,11 +49,21 @@ class CommunityService(
         } catch (error: TownException) {
             if (error.code != "community_taken") throw error
             val raced = repo.findCommunityBySlug(slug) ?: throw error
-            repo.joinCommunity(raced.id, user.id, clock())
+            if (repo.joinCommunity(raced.id, user.id, clock())) notifyFriends(user, raced)
             return OpenedCommunity(repo.findCommunity(raced.id) ?: raced, created = false)
         }
-        repo.joinCommunity(created.id, user.id, clock())
+        if (repo.joinCommunity(created.id, user.id, clock())) notifyFriends(user, created)
         return OpenedCommunity(repo.findCommunity(created.id) ?: created, created = true)
+    }
+
+    private fun notifyFriends(user: UserRecord, community: CommunityRecord) {
+        FriendNotifications.notifyFollowers(
+            repo = repo, hub = hub, pusher = pusher, clock = clock, actor = user,
+            type = NotificationType.FRIEND_COMMUNITY_JOINED,
+            postId = community.id,
+            preview = community.name,
+            contextName = community.name,
+        )
     }
 
     fun suggest(userId: String, text: String): quest.saigon.ai.CommunitySuggestion {

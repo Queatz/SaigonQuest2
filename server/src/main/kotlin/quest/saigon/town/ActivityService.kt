@@ -9,6 +9,8 @@ class ActivityService(
     private val clock: () -> Long = System::currentTimeMillis,
     private val translations: TranslationService = TranslationService(),
     private val uploads: UploadStore,
+    private val hub: NotificationHub = NotificationHub(),
+    private val pusher: NotificationPusher = NoNotificationPush,
 ) {
     fun create(
         actor: UserRecord,
@@ -138,7 +140,16 @@ class ActivityService(
     fun interest(actor: UserRecord, id: String): ActivityView {
         ensureAvailable(actor)
         val activity = repo.findActivity(id) ?: throw TownException("not_found")
-        repo.addActivityInterest(activity.id, actor.id, clock())
+        if (repo.addActivityInterest(activity.id, actor.id, clock())) {
+            FriendNotifications.notifyFollowers(
+                repo = repo, hub = hub, pusher = pusher, clock = clock, actor = actor,
+                type = NotificationType.FRIEND_ACTIVITY_INTERESTED,
+                postId = activity.id,
+                preview = activity.name,
+                contextName = activity.name,
+                excludedUserIds = setOfNotNull(activity.hostUserId),
+            )
+        }
         return view(ensureTranslations(repo.findActivity(activity.id) ?: activity), actor.id, includePeople = true)
     }
 

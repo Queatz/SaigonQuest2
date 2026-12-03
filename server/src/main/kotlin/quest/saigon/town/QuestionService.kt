@@ -51,6 +51,18 @@ class QuestionService(
         )
         hub.publish(post.userId, Jsons.write(CommentService.notificationPayload(notification)))
         pusher.notify(post.userId, notification)
+        FriendNotifications.notifyFollowers(
+            repo = repo,
+            hub = hub,
+            pusher = pusher,
+            clock = clock,
+            actor = actor,
+            type = NotificationType.FRIEND_QUESTION_ANSWERED,
+            postId = post.id,
+            preview = post.message.take(80),
+            contextName = repo.findUser(post.userId)?.name.orEmpty(),
+            excludedUserIds = setOf(post.userId),
+        )
     }
 
     companion object {

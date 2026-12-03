@@ -60,7 +60,13 @@ class FcmPushService(
         val user = repo.findUser(userId)
         repo.fcmTokensFor(userId).forEach { record ->
             val language = resolveLanguage(record.language, user?.language)
-            val title = NotificationCopy.title(language, notification.type, notification.actorName, notification.preview)
+            val title = NotificationCopy.title(
+                language,
+                notification.type,
+                notification.actorName,
+                notification.preview,
+                notification.contextName,
+            )
             val body = NotificationCopy.body(notification.preview)
             val url = NotificationCopy.path(notification.type, notification.postId, notification.chatId, notification.actorId)
             val data = buildMap {
@@ -69,6 +75,7 @@ class FcmPushService(
                 put("postId", notification.postId)
                 put("chatId", notification.chatId)
                 put("actorId", notification.actorId)
+                put("contextName", notification.contextName)
                 put("url", url)
                 put("title", title)
                 put("body", body)

@@ -68,15 +68,35 @@ class EventBehaviorTest {
         val laterEvent = todayStart + 3 * SaigonDays.DAY_MILLIS + 12 * 60 * 60 * 1000L
         val tooFarEvent = todayStart + 8 * SaigonDays.DAY_MILLIS
 
-        val created = postEvent(linh, "Sunset at the river", todayEvent, todayEvent + 2 * 60 * 60 * 1000L, 50_000, "ChIJ123abc")
+        val created = postEvent(
+            linh,
+            "Sunset at the river",
+            todayEvent,
+            todayEvent + 2 * 60 * 60 * 1000L,
+            50_000,
+            "ChIJ123abc",
+            minAttendees = 2,
+            maxAttendees = 4,
+        )
         assertEquals(HttpStatusCode.Created, created.status)
         val body = mapper.readTree(created.bodyAsText())
         val postId = body.path("id").asText()
         assertEquals(todayEvent, body.path("eventStartAt").asLong())
         assertEquals(50_000, body.path("eventPrice").asLong())
+        assertEquals(2, body.path("eventMinAttendees").asInt())
+        assertEquals(4, body.path("eventMaxAttendees").asInt())
         assertEquals("ChIJ123abc", body.path("placeId").asText())
         assertTrue(body.path("joined").asBoolean())
         assertEquals(1, body.path("attendeeCount").asInt())
+
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            postEvent(linh, "Too few people", todayEvent, null, null, null, minAttendees = 0).status,
+        )
+        assertEquals(
+            HttpStatusCode.BadRequest,
+            postEvent(linh, "Backwards limits", todayEvent, null, null, null, minAttendees = 5, maxAttendees = 4).status,
+        )
 
         postEvent(linh, "Breakfast tomorrow", tomorrowEvent, null, null, null)
         postEvent(linh, "Midweek hang", laterEvent, null, null, null)
@@ -136,7 +156,8 @@ class EventBehaviorTest {
         assertEquals("Cafe", places.path("places").path(0).path("name").asText())
         assertTrue(places.path("recent").path(0).path("photoUrl").asText().startsWith("/media/"))
         assertTrue(places.path("places").path(0).path("photoUrl").asText().startsWith("/media/"), places.toPrettyString())
-        val googlePlace = places.path("places").path(1)
+        val libraryPlaces = mapper.readTree(linh.get("/api/places?q=library").bodyAsText())
+        val googlePlace = libraryPlaces.path("places").path(0)
         assertEquals("library", googlePlace.path("category").asText())
         assertEquals(
             "/api/places/photo?name=places%2FChIJLibrary%2Fphotos%2FPhoto1",
@@ -147,7 +168,7 @@ class EventBehaviorTest {
         assertEquals("image/jpeg", googlePhoto.headers[HttpHeaders.ContentType]?.substringBefore(';'))
         val invalidGooglePhoto = linh.get("/api/places/photo?name=https%3A%2F%2Fexample.org%2Fimage")
         assertEquals(HttpStatusCode.BadRequest, invalidGooglePhoto.status)
-        val details = mapper.readTree(linh.get("/api/places/details?id=ChIJ123").bodyAsText())
+        val details = mapper.readTree(linh.get("/api/places/details?id=ChIJ123abc").bodyAsText())
         assertEquals(10.77, details.path("lat").asDouble(), 0.001)
 
         now = todayEvent - 60 * 60 * 1000L
@@ -168,6 +189,22 @@ class EventBehaviorTest {
         assertEquals("invalid_event_end", mapper.readTree(endBeforeStart.bodyAsText()).path("error").asText())
         val pricey = postEvent(linh, "Too much", todayEvent, null, Limits.EVENT_PRICE_MAX.toLong() + 1, null)
         assertEquals(HttpStatusCode.BadRequest, pricey.status)
+    }
+
+    @Test
+    fun postCanBeCreatedWithoutPhoto() = testApplication {
+        val services = services { 1_700_000_000_000L }
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        linh.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Linh","phone":"0905550100","password":"secretpass"}""")
+        }
+
+        val created = postWithoutPhoto(linh, "Let the town pick a photo")
+        assertEquals(HttpStatusCode.Created, created.status)
+        val body = mapper.readTree(created.bodyAsText())
+        assertTrue(body.path("photoUrl").isMissingNode || body.path("photoUrl").isNull)
     }
 
     @Test
@@ -277,7 +314,7 @@ class EventBehaviorTest {
         assertEquals(2, chij1.path("postCount").asInt())
         val googlePlaces = chooser.path("places")
         assertEquals(1, googlePlaces.size())
-        assertEquals("ChIJ123", googlePlaces.path(0).path("placeId").asText())
+        assertEquals("ChIJ123abc", googlePlaces.path(0).path("placeId").asText())
         assertEquals(0, googlePlaces.path(0).path("postCount").asInt())
         assertEquals(HttpStatusCode.BadRequest, linh.get("/api/places/posts?name=").status)
         assertEquals(HttpStatusCode.BadRequest, linh.get("/api/places/posts").status)
@@ -507,6 +544,8 @@ class EventBehaviorTest {
         end: Long?,
         price: Long?,
         placeId: String?,
+        minAttendees: Int? = null,
+        maxAttendees: Int? = null,
     ) = client.post("/api/posts") {
         setBody(
             MultiPartFormDataContent(
@@ -525,11 +564,24 @@ class EventBehaviorTest {
                     if (start != null) append("eventStartAt", start.toString())
                     if (end != null) append("eventEndAt", end.toString())
                     if (price != null) append("eventPrice", price.toString())
+                    if (minAttendees != null) append("eventMinAttendees", minAttendees.toString())
+                    if (maxAttendees != null) append("eventMaxAttendees", maxAttendees.toString())
                     if (!placeId.isNullOrBlank()) {
                         append("placeId", placeId)
                         append("lat", "10.77")
                         append("lng", "106.70")
                     }
+                },
+            ),
+        )
+    }
+
+    private suspend fun postWithoutPhoto(client: io.ktor.client.HttpClient, message: String) = client.post("/api/posts") {
+        setBody(
+            MultiPartFormDataContent(
+                formData {
+                    append("message", message)
+                    append("location", "Saigon River")
                 },
             ),
         )
@@ -569,9 +621,9 @@ class EventBehaviorTest {
                 override fun search(query: String) = listOf(
                     PlaceSuggestion("Cafe", "D1", "ChIJ123abc", 10.77, 106.70),
                     PlaceSuggestion("Library", "D2", "ChIJLibrary", 10.78, 106.71),
-                )
+                ).filter { it.name.contains(query, ignoreCase = true) }
                 override fun details(placeId: String) = when (placeId) {
-                    "ChIJ123" -> PlaceSuggestion("Cafe", "D1", placeId, 10.77, 106.70)
+                    "ChIJ123abc" -> PlaceSuggestion("Cafe", "D1", placeId, 10.77, 106.70)
                     "ChIJLibrary" -> PlaceSuggestion(
                         "Library",
                         "D2",

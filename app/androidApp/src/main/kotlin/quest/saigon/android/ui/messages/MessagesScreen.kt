@@ -339,6 +339,7 @@ fun ChatScreen(
     val activeChat = msgState.activeChat
     val meId = sessionState.me?.id
     val isGroup = activeChat?.type == "group" || activeChat?.type == "open"
+    val directPeer = activeChat?.takeIf { !isGroup }?.photos?.firstOrNull { it.userId != meId }
     val headerTitle = activeChat?.name?.ifBlank { Copy.text(lang, "unnamedGroupChat") }
         ?: Copy.text(lang, "messages")
 
@@ -367,6 +368,20 @@ fun ChatScreen(
                     onDismissRequest = { showMenu = false },
                     containerColor = tokens.surface,
                 ) {
+                    if (directPeer != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    Copy.text(lang, "viewUserProfile", mapOf("name" to directPeer.name)),
+                                    color = tokens.text,
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onNavigate(AppRoute.User(directPeer.userId))
+                            },
+                        )
+                    }
                     if (isGroup && activeChat.owner) {
                         DropdownMenuItem(
                             text = { Text(Copy.text(lang, "renameGroup"), color = tokens.text) },
@@ -650,7 +665,6 @@ fun ChatScreen(
             ?: listOf("👍", "❤️", "😂", "🙌", "🔥")
         SaigonDialog(onDismiss = { reactTargetMessage = null }) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(Copy.text(lang, "reactions"), color = tokens.text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 36.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState()),

@@ -111,13 +111,16 @@ fun CurrentStatusRow(
     onAdd: () -> Unit,
     onStatusClick: (CurrentStatusDto) -> Unit,
     modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     var pauseUntil by remember { mutableLongStateOf(0L) }
     var viewportWidth by remember { mutableLongStateOf(0L) }
     val statusIds = statuses.map { it.id }
     var hasOverflow by remember(statusIds, viewportWidth) { mutableStateOf(false) }
-    val baseCount = statuses.size + 1
+    val leadingCount = if (leadingContent != null) 1 else 0
+    val baseCount = statuses.size + 1 + leadingCount + if (trailingContent != null) 1 else 0
 
     LaunchedEffect(statusIds) {
         listState.scrollToItem(0)
@@ -153,12 +156,26 @@ fun CurrentStatusRow(
                 }
             },
     ) {
-        items(baseCount, key = { index -> if (index == 0) "current-status-add" else statuses[index - 1].id }) { index ->
-            if (index == 0) {
+        items(
+            baseCount,
+            key = { index ->
+                when {
+                    leadingContent != null && index == 0 -> "current-status-leading"
+                    index == leadingCount -> "current-status-add"
+                    index < leadingCount + statuses.size + 1 -> statuses[index - leadingCount - 1].id
+                    else -> "current-status-trailing"
+                }
+            },
+        ) { index ->
+            if (leadingContent != null && index == 0) {
+                leadingContent.invoke()
+            } else if (index == leadingCount) {
                 CurrentStatusAddPill(language, onAdd)
-            } else {
-                val status = statuses[index - 1]
+            } else if (index < leadingCount + statuses.size + 1) {
+                val status = statuses[index - leadingCount - 1]
                 CurrentStatusPill(status, language, onClick = { onStatusClick(status) })
+            } else {
+                trailingContent?.invoke()
             }
         }
     }
@@ -170,6 +187,7 @@ private fun CurrentStatusAddPill(language: Language, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .heightIn(min = 42.dp)
             .pillBtnChrome(shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -187,6 +205,7 @@ private fun CurrentStatusAddPill(language: Language, onClick: () -> Unit) {
                 ),
             ),
             maxLines = 1,
+            textAlign = TextAlign.Start,
         )
     }
 }

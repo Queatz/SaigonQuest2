@@ -271,7 +271,7 @@ internal fun openChatCard(
     return card
 }
 
-private fun openChatNumberField(
+internal fun openChatNumberField(
     label: String,
     min: Int,
     max: Int,

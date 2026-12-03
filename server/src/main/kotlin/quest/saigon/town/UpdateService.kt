@@ -75,7 +75,8 @@ class UpdateService(
             UpdateTargetType.WANT -> repo.wantMembers(item.targetKey)
             else -> emptyList()
         }
-        recipients.distinct().filter { it != actor.id }.forEach { userId ->
+        val notified = recipients.filter { it != actor.id }.toSet()
+        notified.forEach { userId ->
             val notification = repo.insertNotification(
                 NotificationRecord(
                     id = "",
@@ -92,6 +93,23 @@ class UpdateService(
             hub.publish(userId, Jsons.write(CommentService.notificationPayload(notification)))
             pusher.notify(userId, notification)
         }
+        val contextName = when (item.targetType) {
+            UpdateTargetType.ACTIVITY -> repo.findActivity(item.targetKey)?.name.orEmpty()
+            UpdateTargetType.WANT -> repo.findWant(item.targetKey)?.name.orEmpty()
+            else -> ""
+        }
+        FriendNotifications.notifyFollowers(
+            repo = repo, hub = hub, pusher = pusher, clock = clock, actor = actor,
+            type = when (item.targetType) {
+                UpdateTargetType.ACTIVITY -> NotificationType.FRIEND_ACTIVITY_UPDATE
+                UpdateTargetType.WANT -> NotificationType.FRIEND_WANT_UPDATE
+                else -> NotificationType.FRIEND_UPDATE
+            },
+            postId = item.targetKey,
+            preview = item.text.take(Limits.MESSAGE_PREVIEW),
+            contextName = contextName,
+            excludedUserIds = notified,
+        )
     }
 
     companion object {

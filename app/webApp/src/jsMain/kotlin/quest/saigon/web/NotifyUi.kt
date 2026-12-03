@@ -156,25 +156,62 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
         for (i in 0 until length) {
             val note = notes[i]
             val read = note.read == true
-            val item = el("button", if (read) "notify-item" else "notify-item unread")
-            item.setAttribute("type", "button")
+            val item = el("div", if (read) "notify-item" else "notify-item unread")
+            item.setAttribute("role", "group")
+            item.setAttribute("tabindex", "0")
             val actor = (note.actorName as? String).orEmpty()
             val preview = (note.preview as? String).orEmpty()
             val type = (note.type as? String).orEmpty()
-            val title = NotificationCopy.title(Town.language, type, actor, preview)
+            val contextName = (note.contextName as? String).orEmpty()
+            val title = NotificationCopy.title(Town.language, type, actor, preview, contextName)
             item.appendChild(el("strong", text = title))
             item.appendChild(el("span", text = NotificationCopy.body(preview)))
             item.appendChild(el("em", text = relativeTime(num(note.createdAt).toLong())))
-            item.onClick {
-                val id = note.id as String
-                val postId = note.postId as String
-                val chatId = (note.chatId as? String).orEmpty()
-                val actorId = (note.actorId as? String).orEmpty()
+            val id = note.id as String
+            val postId = note.postId as String
+            val chatId = (note.chatId as? String).orEmpty()
+            val actorId = (note.actorId as? String).orEmpty()
+            fun primaryAction() {
                 NotifyInbox.markRead(id) {
                     backdrop.asDynamic().remove()
-                    router.navigate(NotificationCopy.path(type, postId, chatId, actorId))
+                    if (type == "room_message" && actorId.isNotBlank()) {
+                        openDirectChat(host, router, actorId, actor)
+                    } else {
+                        router.navigate(NotificationCopy.path(type, postId, chatId, actorId))
+                    }
                 }
             }
+            item.asDynamic().addEventListener("click", { event: dynamic ->
+                if (event.target != null && event.target.closest != undefined && event.target.closest("button") != null) return@addEventListener
+                primaryAction()
+            })
+            item.asDynamic().addEventListener("keydown", { event: dynamic ->
+                if (event.key == "Enter" || event.key == " ") {
+                    event.preventDefault()
+                    primaryAction()
+                }
+            })
+            val actions = el("div", "notify-actions")
+            val primary = el("button", "primary notify-action", text = NotificationCopy.actionLabel(Town.language, type, actor))
+            primary.setAttribute("type", "button")
+            primary.asDynamic().addEventListener("click", { event: dynamic ->
+                event.stopPropagation()
+                primaryAction()
+            })
+            actions.appendChild(primary)
+            NotificationCopy.secondaryActionLabel(Town.language, type)?.let { label ->
+                val secondary = el("button", "secondary notify-action", text = label)
+                secondary.setAttribute("type", "button")
+                secondary.asDynamic().addEventListener("click", { event: dynamic ->
+                    event.stopPropagation()
+                    NotifyInbox.markRead(id) {
+                        backdrop.asDynamic().remove()
+                        NotificationCopy.secondaryPath(type, postId)?.let(router::navigate)
+                    }
+                })
+                actions.appendChild(secondary)
+            }
+            item.appendChild(actions)
             list.appendChild(item)
         }
     }

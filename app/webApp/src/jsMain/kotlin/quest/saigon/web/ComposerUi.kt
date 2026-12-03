@@ -201,7 +201,6 @@ internal fun composerScreen(router: HistoryRouter): HTMLElement {
         val text = (message.asDynamic().value as String).trim()
         val place = location.value().trim().ifBlank { me.location.trim() }
         when {
-            photos.isEmpty() -> show(error, Town.t("photoRequired"))
             text.isEmpty() -> show(error, Town.t("invalidMessage"))
             place.isEmpty() -> show(error, Town.t("invalidLocation"))
             else -> {
@@ -243,9 +242,22 @@ internal fun composerScreen(router: HistoryRouter): HTMLElement {
                         show(error, Town.t("invalidEventEnd"))
                         return@onClick
                     }
+                    val minAttendees = (event.minAttendeesInput.asDynamic().value as? String).orEmpty().toIntOrNull()
+                    val maxAttendees = (event.maxAttendeesInput.asDynamic().value as? String).orEmpty().toIntOrNull()
+                    if (((event.minAttendeesInput.asDynamic().value as? String).orEmpty().isNotBlank() && minAttendees?.let { it !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX } != false) ||
+                        ((event.maxAttendeesInput.asDynamic().value as? String).orEmpty().isNotBlank() && maxAttendees?.let { it !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX } != false) ||
+                        (minAttendees != null && maxAttendees != null && maxAttendees < minAttendees)
+                    ) {
+                        post.removeAttribute("disabled")
+                        post.textContent = Town.t("postNow")
+                        show(error, Town.t("invalidEventAttendees"))
+                        return@onClick
+                    }
                     form.append("eventStartAt", start.toString())
                     event.endAt?.let { form.append("eventEndAt", it.toString()) }
                     event.price?.let { form.append("eventPrice", it.toString()) }
+                    event.minAttendees?.let { form.append("eventMinAttendees", it.toString()) }
+                    event.maxAttendees?.let { form.append("eventMaxAttendees", it.toString()) }
                 }
                 if (poll.enabled) {
                     val options = poll.options()

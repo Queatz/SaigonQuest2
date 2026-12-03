@@ -5,6 +5,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +37,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.widget.Toast
 import quest.saigon.AppRoute
 import quest.saigon.Copy
 import quest.saigon.Limits
@@ -72,7 +79,10 @@ import quest.saigon.android.theme.SaigonBrushes
 import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.SaigonIconButton
+import quest.saigon.android.ui.components.SaigonDialog
 import quest.saigon.android.ui.components.SaigonPrimaryButton
+import quest.saigon.android.ui.components.SaigonTextButton
+import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.RoomActionDto
@@ -95,11 +105,15 @@ fun RoomsScreen(
     val tokens = LocalSaigonTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val roomHowToPreferences = remember(context) { context.getSharedPreferences("room_how_to", 0) }
+    var showRoomHowTo by remember { mutableStateOf(false) }
     var selectedUserIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var selectedActionIds by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var startingChat by remember { mutableStateOf(false) }
     var chatError by remember { mutableStateOf<String?>(null) }
     var showAddActionDialog by remember { mutableStateOf(false) }
+    var editingMemberName by remember { mutableStateOf(false) }
+    var memberNameText by remember { mutableStateOf("") }
     var roomPositioned by remember(roomId) {
         mutableStateOf(roomId.isBlank() || roomsState.rooms.any { it.id == roomId })
     }
@@ -110,6 +124,27 @@ fun RoomsScreen(
         pageCount = { roomsState.rooms.size.coerceAtLeast(1) },
     )
     val currentRoom = roomsState.rooms.getOrNull(pagerState.currentPage)
+    var roomMessageText by remember(roomId) { mutableStateOf("") }
+
+    fun sendRoomMessage() {
+        val room = currentRoom ?: return
+        val text = roomMessageText.trim()
+        if (text.isEmpty() || room.id in roomsState.mutatingRoomIds || roomsState.sendingRoomMessageId == room.id) return
+        if (sessionState.me == null) {
+            onRequireAuth()
+            return
+        }
+        scope.launch {
+            if (shared.rooms.say(room.id, text)) {
+                roomMessageText = ""
+                Toast.makeText(context, Copy.text(lang, "roomMessageSent"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LaunchedEffect(roomPositioned, currentRoom?.id, sessionState.me?.id) {
+        showRoomHowTo = roomPositioned && currentRoom != null && !roomHowToPreferences.getBoolean("seen", false)
+    }
 
     LaunchedEffect(roomId) {
         selectedUserIds = emptySet()
@@ -166,6 +201,10 @@ fun RoomsScreen(
                         selectedUserIds = selectedUserIds,
                         selectedActionIds = selectedActionIds,
                         canAddActions = sessionState.me?.id == room.createdBy,
+                        onRenameMember = { member ->
+                            memberNameText = member.name
+                            editingMemberName = true
+                        },
                         onTogglePerson = { id ->
                             selectedUserIds = if (id in selectedUserIds) selectedUserIds - id else selectedUserIds + id
                             chatError = null
@@ -242,6 +281,39 @@ fun RoomsScreen(
                 style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black, Offset(0f, 2f), 5f)),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
+            if (currentRoom?.joined == true) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                ) {
+                    SaigonTextField(
+                        value = roomMessageText,
+                        onValueChange = { roomMessageText = it.take(Limits.ROOM_MESSAGE_MAX) },
+                        placeholder = Copy.text(lang, "saySomethingInRoom", mapOf("name" to RoomsStore.localizedName(currentRoom, lang))),
+                        enabled = roomsState.sendingRoomMessageId != currentRoom.id,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendRoomMessage() }),
+                        modifier = Modifier.weight(1f),
+                        containerColor = Color.White.copy(alpha = 0.96f),
+                    )
+                    AnimatedVisibility(
+                        visible = roomMessageText.isNotBlank(),
+                        enter = scaleIn(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(tokens.accent)
+                                .clickable(enabled = roomsState.sendingRoomMessageId != currentRoom.id) { sendRoomMessage() },
+                        ) {
+                            Text("➤", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
         }
 
         Box(
@@ -327,6 +399,17 @@ fun RoomsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        if (showRoomHowTo) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                RoomHowToBubble(lang) {
+                    roomHowToPreferences.edit().putBoolean("seen", true).apply()
+                    showRoomHowTo = false
+                }
+            }
+        }
     }
     if (showAddActionDialog) {
         currentRoom?.let { room ->
@@ -338,6 +421,85 @@ fun RoomsScreen(
             )
         }
     }
+    if (editingMemberName) {
+        currentRoom?.let { room ->
+            SaigonDialog(onDismiss = { editingMemberName = false }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(Copy.text(lang, "roomRenameMember"), fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        Copy.text(lang, "roomMainName", mapOf("name" to (sessionState.me?.name.orEmpty()))),
+                        color = tokens.muted,
+                        fontSize = 13.sp,
+                    )
+                    SaigonTextField(
+                        value = memberNameText,
+                        onValueChange = { if (it.length <= Limits.ROOM_MEMBER_NAME_MAX) memberNameText = it },
+                        placeholder = Copy.text(lang, "roomNameInRoom"),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SaigonPrimaryButton(
+                        text = Copy.text(lang, "saveRoomMemberName"),
+                        enabled = memberNameText.isNotBlank() && room.id !in roomsState.mutatingRoomIds,
+                        loading = room.id in roomsState.mutatingRoomIds,
+                        onClick = {
+                            scope.launch {
+                                if (shared.rooms.updateMyMemberName(room.id, memberNameText.trim())) editingMemberName = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SaigonTextButton(
+                        text = Copy.text(lang, "clearRoomMemberName"),
+                        onClick = {
+                            scope.launch {
+                                if (shared.rooms.updateMyMemberName(room.id, "")) editingMemberName = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SaigonTextButton(
+                        text = Copy.text(lang, "cancel"),
+                        onClick = { editingMemberName = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomHowToBubble(language: Language, onDismiss: () -> Unit) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .clip(shape)
+            .background(tokens.surface)
+            .border(2.dp, tokens.line, shape)
+            .padding(18.dp),
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Text("🏠", fontSize = 34.sp, modifier = Modifier.align(Alignment.TopCenter))
+            Text(
+                text = "×",
+                color = tokens.muted,
+                fontSize = 24.sp,
+                modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onDismiss).padding(horizontal = 6.dp),
+            )
+        }
+        Text(Copy.text(language, "howToRooms"), color = tokens.text, fontSize = 16.sp, lineHeight = 22.sp)
+        SaigonPrimaryButton(
+            text = Copy.text(language, "howToGotIt"),
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
@@ -348,6 +510,7 @@ private fun RoomScene(
     selectedUserIds: Set<String>,
     selectedActionIds: Set<String>,
     canAddActions: Boolean,
+    onRenameMember: (RoomMemberDto) -> Unit,
     onTogglePerson: (String) -> Unit,
     onToggleAction: (String) -> Unit,
     onAddAction: () -> Unit,
@@ -378,6 +541,8 @@ private fun RoomScene(
                 selected = !isCurrentUser && member.id in selectedUserIds,
                 onClick = { if (!isCurrentUser) onTogglePerson(member.id) },
                 enabled = !isCurrentUser,
+                isCurrentUser = isCurrentUser,
+                onNameClick = { onRenameMember(member) },
                 modifier = Modifier.offset(
                     x = maxWidth * x,
                     y = personAreaTop + (personAreaBottom - personAreaTop) * y,
@@ -445,6 +610,8 @@ private fun PersonBubble(
     selected: Boolean,
     onClick: () -> Unit,
     enabled: Boolean,
+    isCurrentUser: Boolean,
+    onNameClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalSaigonTokens.current
@@ -503,7 +670,19 @@ private fun PersonBubble(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black, Offset(0f, 1f), 4f)),
+            modifier = Modifier.clickable(enabled = isCurrentUser, onClick = onNameClick),
         )
+        member.userName?.let { mainName ->
+            Text(
+                text = mainName,
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black, Offset(0f, 1f), 4f)),
+            )
+        }
     }
 }
 

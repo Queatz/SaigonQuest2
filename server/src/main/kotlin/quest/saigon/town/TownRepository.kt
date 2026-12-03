@@ -4,6 +4,10 @@ interface TownRepository {
     fun createUser(phone: String, passwordHash: String, name: String, createdAt: Long): UserRecord
     fun findUserByPhone(phone: String): UserRecord?
     fun findUser(id: String): UserRecord?
+    fun addFriend(userId: String, friendId: String): Boolean
+    fun removeFriend(userId: String, friendId: String): Boolean
+    fun isFriend(userId: String, friendId: String): Boolean
+    fun followersOf(userId: String): List<String>
     fun updateUser(user: UserRecord)
     fun markAndroidLaunch(userId: String, at: Long)
     fun createSession(token: String, userId: String, expiresAt: Long)
@@ -39,6 +43,8 @@ interface TownRepository {
     fun deleteMusic(id: String)
     fun musicReferenced(id: String): Boolean
     fun insertPost(post: PostRecord): PostRecord
+    fun postsWithoutPhoto(): List<PostRecord>
+    fun updatePostPhoto(id: String, photoPath: String): Boolean
     fun feed(cursor: String?, limit: Int, viewerId: String? = null): FeedPage
     fun activeCheckIns(now: Long, viewerId: String? = null): List<CheckInView>
     fun searchPosts(query: String, cursor: String?, limit: Int, viewerId: String? = null): FeedPage
@@ -65,6 +71,7 @@ interface TownRepository {
     fun deletePost(id: String)
     fun insertComment(comment: CommentRecord): CommentRecord
     fun findComment(id: String): CommentRecord?
+    fun hasCommented(postId: String, userId: String): Boolean
     fun deleteComment(id: String)
     fun commentItem(id: String): CommentItem?
     fun commentsForPost(postId: String, cursor: String?, limit: Int): CommentPage
@@ -127,6 +134,7 @@ interface TownRepository {
     fun updateRoomPhoto(roomId: String, photoPath: String?, photoBlocked: Boolean = false): RoomRecord?
     fun roomMembers(roomId: String): List<String>
     fun roomPeople(roomId: String, limit: Int): List<RoomMemberView>
+    fun updateRoomMemberName(roomId: String, userId: String, name: String?): Boolean
     fun insertRoomAction(action: RoomActionRecord): RoomActionRecord
     fun findRoomAction(id: String): RoomActionRecord?
     fun roomActions(roomId: String): List<RoomActionRecord>

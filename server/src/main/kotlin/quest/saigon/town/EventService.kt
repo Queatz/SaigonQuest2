@@ -69,6 +69,18 @@ class EventService(
                 push(userId, NotificationType.EVENT_FRIEND_JOINED, actor, post, actor.name)
             }
         }
+        FriendNotifications.notifyFollowers(
+            repo = repo,
+            hub = hub,
+            pusher = pusher,
+            clock = clock,
+            actor = actor,
+            type = NotificationType.FRIEND_PLAN_JOINED,
+            postId = post.id,
+            preview = eventTitle(post),
+            contextName = eventTitle(post),
+            excludedUserIds = (repo.attendeeIds(post.id) + post.userId).toSet(),
+        )
     }
 
     private fun push(userId: String, type: String, actor: UserRecord?, post: PostRecord, preview: String) {

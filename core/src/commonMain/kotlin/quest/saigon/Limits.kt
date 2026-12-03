@@ -11,6 +11,8 @@ object Limits {
     const val LOCATION_MAX = 80
     const val PLACE_ID_MAX = 256
     const val EVENT_PRICE_MAX = 100_000_000
+    const val EVENT_ATTENDEES_MIN = 1
+    const val EVENT_ATTENDEES_MAX = 10
     const val PRODUCT_NAME_MAX = 120
     const val PRODUCT_CATEGORY_MAX = 80
     const val PRODUCT_DESCRIPTION_MAX = 5000
@@ -36,12 +38,14 @@ object Limits {
     const val WANT_CARD_MEMBER_LIMIT = 5
     const val WANT_SHEET_MEMBER_LIMIT = 50
     const val ROOM_NAME_MAX = 80
+    const val ROOM_MEMBER_NAME_MAX = 40
     const val ROOM_DESCRIPTION_MAX = 280
     const val ROOM_PAGE_SIZE = 10
     const val ROOM_CARD_MEMBER_LIMIT = 5
     const val ROOM_SCREEN_MEMBER_LIMIT = 50
     const val ROOM_ACTION_TEXT_MAX = 80
     const val ROOM_ACTION_LIMIT = 20
+    const val ROOM_MESSAGE_MAX = 280
     const val LOCATION_DESCRIPTION_MAX = 280
     const val PASSWORD_MIN = 8
     const val PASSWORD_MAX = 72

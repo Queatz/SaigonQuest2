@@ -175,6 +175,8 @@ fun ComposerScreen(
     var eventStartAt by remember { mutableStateOf<Long?>(null) }
     var eventEndAt by remember { mutableStateOf<Long?>(null) }
     var eventPriceText by remember { mutableStateOf("") }
+    var eventMinAttendeesText by remember { mutableStateOf("") }
+    var eventMaxAttendeesText by remember { mutableStateOf("") }
     var eventDateTimeTarget by remember { mutableStateOf<EventDateTimeTarget?>(null) }
 
     var enablePoll by remember { mutableStateOf(false) }
@@ -274,10 +276,6 @@ fun ComposerScreen(
 
     fun submitCurrentPost() {
         localError = null
-        if (preparedPhotos.isEmpty()) {
-            localError = Copy.text(lang, "photoRequired")
-            return
-        }
         if (message.isBlank()) {
             localError = Copy.text(lang, "invalidMessage")
             return
@@ -296,6 +294,15 @@ fun ComposerScreen(
             val end = eventEndAt
             if (end != null && end < start) {
                 localError = Copy.text(lang, "invalidEventEnd")
+                return
+            }
+            val minAttendees = eventMinAttendeesText.trim().toIntOrNull()
+            val maxAttendees = eventMaxAttendeesText.trim().toIntOrNull()
+            if ((eventMinAttendeesText.isNotBlank() && minAttendees?.let { it !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX } != false) ||
+                (eventMaxAttendeesText.isNotBlank() && maxAttendees?.let { it !in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX } != false) ||
+                (minAttendees != null && maxAttendees != null && maxAttendees < minAttendees)
+            ) {
+                localError = Copy.text(lang, "invalidEventAttendees")
                 return
             }
         }
@@ -348,6 +355,8 @@ fun ComposerScreen(
                 eventPriceText.trim().toLongOrNull()?.takeIf { it > 0L }?.let {
                     put("eventPrice", it.toString())
                 }
+                eventMinAttendeesText.trim().takeIf(String::isNotBlank)?.let { put("eventMinAttendees", it) }
+                eventMaxAttendeesText.trim().takeIf(String::isNotBlank)?.let { put("eventMaxAttendees", it) }
             }
             if (enablePoll) {
                 cleanPollOptions.take(Limits.POLL_OPTIONS_MAX).forEachIndexed { idx, opt ->
@@ -733,6 +742,47 @@ fun ComposerScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        OpenChatNumberField(
+                            label = Copy.text(lang, "eventMinAttendees"),
+                            text = eventMinAttendeesText,
+                            min = Limits.EVENT_ATTENDEES_MIN,
+                            max = Limits.EVENT_ATTENDEES_MAX,
+                            optional = true,
+                            placeholder = "—",
+                            onTextChange = { next -> eventMinAttendeesText = next.filter(Char::isDigit).take(2).toIntOrNull()?.coerceAtMost(Limits.EVENT_ATTENDEES_MAX)?.toString() ?: next.filter(Char::isDigit).take(2) },
+                            onNormalize = { eventMinAttendeesText = eventMinAttendeesText.toIntOrNull()?.coerceIn(Limits.EVENT_ATTENDEES_MIN, Limits.EVENT_ATTENDEES_MAX)?.toString().orEmpty() },
+                            onStep = { delta ->
+                                val current = eventMinAttendeesText.toIntOrNull()
+                                eventMinAttendeesText = if (current == null) {
+                                    if (delta > 0) Limits.EVENT_ATTENDEES_MIN.toString() else ""
+                                } else {
+                                    (current + delta).takeIf { it in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX }?.toString().orEmpty()
+                                }
+                            },
+                            decreaseEnabled = (eventMinAttendeesText.toIntOrNull() ?: Limits.EVENT_ATTENDEES_MIN) > Limits.EVENT_ATTENDEES_MIN,
+                            increaseEnabled = eventMinAttendeesText.toIntOrNull()?.let { it < Limits.EVENT_ATTENDEES_MAX } ?: true,
+                        )
+                        OpenChatNumberField(
+                            label = Copy.text(lang, "eventMaxAttendees"),
+                            text = eventMaxAttendeesText,
+                            min = Limits.EVENT_ATTENDEES_MIN,
+                            max = Limits.EVENT_ATTENDEES_MAX,
+                            optional = true,
+                            placeholder = "—",
+                            onTextChange = { next -> eventMaxAttendeesText = next.filter(Char::isDigit).take(2).toIntOrNull()?.coerceAtMost(Limits.EVENT_ATTENDEES_MAX)?.toString() ?: next.filter(Char::isDigit).take(2) },
+                            onNormalize = { eventMaxAttendeesText = eventMaxAttendeesText.toIntOrNull()?.coerceIn(Limits.EVENT_ATTENDEES_MIN, Limits.EVENT_ATTENDEES_MAX)?.toString().orEmpty() },
+                            onStep = { delta ->
+                                val current = eventMaxAttendeesText.toIntOrNull()
+                                eventMaxAttendeesText = if (current == null) {
+                                    if (delta > 0) Limits.EVENT_ATTENDEES_MIN.toString() else ""
+                                } else {
+                                    (current + delta).takeIf { it in Limits.EVENT_ATTENDEES_MIN..Limits.EVENT_ATTENDEES_MAX }?.toString().orEmpty()
+                                }
+                            },
+                            decreaseEnabled = (eventMaxAttendeesText.toIntOrNull() ?: Limits.EVENT_ATTENDEES_MIN) > Limits.EVENT_ATTENDEES_MIN,
+                            increaseEnabled = eventMaxAttendeesText.toIntOrNull()?.let { it < Limits.EVENT_ATTENDEES_MAX } ?: true,
                         )
                     }
                 }
@@ -1243,7 +1293,7 @@ private fun OpenChatNumberField(
                     .defaultMinSize(minHeight = 44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(tokens.surface)
-                    .border(1.dp, tokens.line, RoundedCornerShape(12.dp))
+                    .border(2.dp, tokens.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 if (text.isEmpty() && placeholder.isNotEmpty()) {
@@ -1313,7 +1363,7 @@ private fun StepperButton(
             .size(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(tokens.surface)
-            .border(1.dp, tokens.line, RoundedCornerShape(12.dp))
+            .border(2.dp, tokens.line, RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Text(

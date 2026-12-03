@@ -119,6 +119,8 @@ data class PostRecord(
     val eventStartAt: Long? = null,
     val eventEndAt: Long? = null,
     val eventPrice: Long? = null,
+    val eventMinAttendees: Int? = null,
+    val eventMaxAttendees: Int? = null,
     val attendeeCount: Long = 0,
     val eventHourNotified: Boolean = false,
     val eventNowNotified: Boolean = false,
@@ -184,6 +186,8 @@ data class FeedItem(
     val eventStartAt: Long? = null,
     val eventEndAt: Long? = null,
     val eventPrice: Long? = null,
+    val eventMinAttendees: Int? = null,
+    val eventMaxAttendees: Int? = null,
     val attendeeCount: Long = 0,
     val joined: Boolean = false,
     val attendees: List<EventAttendee> = emptyList(),
@@ -381,6 +385,7 @@ data class NotificationRecord(
     val createdAt: Long,
     val readAt: Long? = null,
     val chatId: String = "",
+    val contextName: String = "",
 )
 
 data class NotificationPage(
@@ -410,6 +415,23 @@ object NotificationType {
     const val CHAT_DELETED = "chat_deleted"
     const val ACTIVITY_UPDATE = "activity_update"
     const val WANT_UPDATE = "want_update"
+    const val ROOM_MESSAGE = "room_message"
+    const val FRIEND_ROOM_JOINED = "friend_room_joined"
+    const val FRIEND_POST_SHARED = "friend_post_shared"
+    const val FRIEND_ACTIVITY_INTERESTED = "friend_activity_interested"
+    const val FRIEND_LESSON_ADDED = "friend_lesson_added"
+    const val FRIEND_COMMUNITY_JOINED = "friend_community_joined"
+    const val FRIEND_UPDATE = "friend_update"
+    const val FRIEND_ACTIVITY_UPDATE = "friend_activity_update"
+    const val FRIEND_WANT_UPDATE = "friend_want_update"
+    const val FRIEND_LOCATION_ADDED = "friend_location_added"
+    const val FRIEND_WANT_JOINED = "friend_want_joined"
+    const val FRIEND_PLAN_JOINED = "friend_plan_joined"
+    const val FRIEND_STATUS_SHARED = "friend_status_shared"
+    const val FRIEND_CHECK_IN = "friend_check_in"
+    const val FRIEND_POST_COMMENT = "friend_post_comment"
+    const val FRIEND_POLL_VOTED = "friend_poll_voted"
+    const val FRIEND_QUESTION_ANSWERED = "friend_question_answered"
 
     fun isChat(type: String): Boolean = type == CHAT_MESSAGE || type == CHAT_ADDED ||
         type == CHAT_REMOVED || type == CHAT_DELETED
@@ -906,6 +928,7 @@ data class RoomRecord(
 data class RoomMemberView(
     val id: String,
     val name: String,
+    val userName: String? = null,
     val profilePhotoPath: String?,
     val location: String,
     val intro: String,
@@ -936,6 +959,7 @@ data class RoomMember(
     val roomId: String,
     val userId: String,
     val joinedAt: Long,
+    val displayName: String? = null,
 )
 
 data class FeatureSuggestionRecord(

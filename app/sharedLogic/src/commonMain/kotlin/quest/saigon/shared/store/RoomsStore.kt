@@ -23,6 +23,7 @@ data class RoomsUiState(
     val isLoadingMore: Boolean = false,
     val isLoadingLocationRooms: Boolean = false,
     val isCreating: Boolean = false,
+    val sendingRoomMessageId: String? = null,
     val deletingRoomIds: Set<String> = emptySet(),
     val mutatingRoomIds: Set<String> = emptySet(),
     val loadGeneration: Long = 0L,
@@ -227,8 +228,37 @@ class RoomsStore(
         }
     }
 
+    suspend fun updateMyMemberName(roomId: String, name: String): Boolean {
+        _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds + roomId, error = null) }
+        return when (val result = api.updateMyRoomMemberName(roomId, name)) {
+            is ApiResult.Success -> {
+                updateRoom(result.value)
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId) }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(mutatingRoomIds = it.mutatingRoomIds - roomId, error = result.message) }
+                false
+            }
+        }
+    }
+
     suspend fun startChat(roomId: String, userIds: List<String>, actionIds: List<String> = emptyList()) =
         api.startRoomChat(roomId, userIds, actionIds)
+
+    suspend fun say(roomId: String, text: String): Boolean {
+        _state.update { it.copy(sendingRoomMessageId = roomId, error = null) }
+        return when (val result = api.sayInRoom(roomId, text)) {
+            is ApiResult.Success -> {
+                _state.update { it.copy(sendingRoomMessageId = null) }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(sendingRoomMessageId = null, error = result.message) }
+                false
+            }
+        }
+    }
 
     suspend fun addMyRoomAction(roomId: String, text: String): RoomDto? =
         mutateRoom(roomId) { api.createRoomAction(roomId, text) }

@@ -2,6 +2,7 @@ package quest.saigon.web
 
 import quest.saigon.Limits
 import quest.saigon.PlaceEmoji
+import quest.saigon.balancedTwoLineText
 import web.dom.document
 import web.html.HTMLElement
 import web.window.WindowTarget
@@ -208,11 +209,11 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
     val learnCol = el("div", "events-col")
     val peopleCol = el("div", "events-col")
     val communityCol = el("div", "events-col")
-    eventCol.appendChild(el("h3", text = Town.t("events")))
-    activityCol.appendChild(el("h3", text = Town.t("activities")))
-    learnCol.appendChild(el("h3", text = Town.t("lessons")))
-    peopleCol.appendChild(el("h3", text = Town.t("people")))
-    communityCol.appendChild(el("h3", text = Town.t("communities")))
+    eventCol.appendChild(el("h3", "discover-tab-heading", text = Town.t("discoverHeaderPlans")))
+    activityCol.appendChild(el("h3", "discover-tab-heading", text = Town.t("discoverHeaderActivities")))
+    learnCol.appendChild(el("h3", "discover-tab-heading", text = Town.t("discoverHeaderLessons")))
+    peopleCol.appendChild(el("h3", "discover-tab-heading", text = Town.t("discoverHeaderPeople")))
+    communityCol.appendChild(el("h3", "discover-tab-heading", text = Town.t("discoverHeaderCommunities")))
     val eventList = el("div", "event-list")
     val activityList = el("div", "activity-list")
     learnCol.appendChild(learnCatalog(shell, router))
@@ -459,16 +460,89 @@ private fun renderDiscoverEventCards(
     router: HistoryRouter,
     onChanged: () -> Unit,
 ) {
+    list.clear()
     var lastDay = ""
-    events.forEach { post ->
+    events.sortedBy { it.eventStartAt ?: Long.MAX_VALUE }.forEach { post ->
         val start = post.eventStartAt ?: return@forEach
         val day = eventDayHeading(start)
         if (day != lastDay) {
-            list.appendChild(el("h4", "event-day", text = day))
+            list.appendChild(el("h2", "event-day plan-day", text = day))
             lastDay = day
         }
-        val action = el("button", "primary discover-card-action", text = Town.t(if (post.joined) "leaveEvent" else "joinEvent"))
+        val card = el("div", "plan-card")
+        card.setAttribute("role", "button")
+        card.setAttribute("tabindex", "0")
+        card.asDynamic().onclick = { router.navigate("/p/${post.id}") }
+        val time = el("strong", "plan-time", text = formatEventClock(start))
+        card.appendChild(time)
+        val details = el("div", "plan-details")
+        details.appendChild(el("strong", "plan-name", text = post.message.ifBlank { post.location }))
+        if (post.location.isNotBlank()) {
+            val location = el("button", "plan-location", text = "📍 ${post.location}")
+            location.setAttribute("type", "button")
+            location.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
+            location.onClick {
+                openLocationSheet(host, router, post.location, post.placeId, post.lat, post.lng, post.locationId)
+            }
+            details.appendChild(location)
+        }
+        details.appendChild(el("div", "plan-date-time", text = "📅 ${eventDayHeading(start)}, ${formatEventClock(start)}"))
+        post.eventEndAt?.let { end ->
+            val minutes = ((end - start) / 60_000L).coerceAtLeast(0).toInt()
+            if (minutes > 0) {
+                val hours = minutes / 60
+                val remainder = minutes % 60
+                val duration = when {
+                    hours > 0 && remainder > 0 -> Town.t("eventDurationMixed", mapOf("hours" to hours.toString(), "minutes" to remainder.toString()))
+                    hours == 1 -> Town.t("eventDurationHour")
+                    hours > 0 -> Town.t("eventDurationHours", mapOf("count" to hours.toString()))
+                    else -> Town.t("eventDurationMinutes", mapOf("count" to minutes.toString()))
+                }
+                details.appendChild(el("div", "plan-duration", text = "⏱️ ${Town.t("eventDurationEnds", mapOf("duration" to duration, "time" to formatEventClock(end)))}"))
+            }
+        }
+        val minimum = post.eventMinAttendees ?: 0
+        val maximum = post.eventMaxAttendees ?: post.eventMinAttendees ?: 0
+        val attendeeLimit = when {
+            post.eventMinAttendees != null && post.eventMaxAttendees != null && post.eventMinAttendees == post.eventMaxAttendees ->
+                Town.t("eventAttendeeExact", mapOf("count" to post.eventMinAttendees.toString()))
+            post.eventMinAttendees != null && post.eventMaxAttendees != null -> Town.t("eventAttendeeRange", mapOf("min" to post.eventMinAttendees.toString(), "max" to post.eventMaxAttendees.toString()))
+            post.eventMinAttendees != null -> Town.t("eventAttendeeMinimum", mapOf("min" to post.eventMinAttendees.toString()))
+            post.eventMaxAttendees != null -> Town.t("eventAttendeeMaximum", mapOf("max" to post.eventMaxAttendees.toString()))
+            else -> null
+        }
+        attendeeLimit?.let { details.appendChild(el("div", "plan-attendee-limit", text = "👥 $it")) }
+        val attendeeRow = el("div", "plan-attendees")
+        val slotCount = maximum.coerceIn(0, Limits.EVENT_ATTENDEES_MAX)
+        val filledCount = post.attendeeCount.coerceIn(0, slotCount)
+        repeat(slotCount) { index ->
+            val attendee = post.attendees.getOrNull(index)
+            val slot = el("span", buildString {
+                append("plan-attendee-slot")
+                if (index < minimum) append(" required") else append(" optional")
+            })
+            if (index < filledCount && attendee != null) {
+                if (!attendee.photoUrl.isNullOrBlank()) {
+                    val image = el("img")
+                    image.setAttribute("src", attendee.photoUrl)
+                    image.setAttribute("alt", attendee.name)
+                    slot.appendChild(image)
+                } else {
+                    slot.textContent = attendee.name.take(1).uppercase()
+                }
+            }
+            attendeeRow.appendChild(slot)
+        }
+        if (slotCount > 0) {
+            val spotsLeft = post.eventMaxAttendees?.minus(post.attendeeCount)?.coerceAtLeast(0)
+            if (spotsLeft != null) {
+                attendeeRow.appendChild(el("span", "plan-spots-left", text = "👥 ${Town.t(if (spotsLeft == 1) "eventSpotLeft" else "eventSpotsLeft", mapOf("count" to spotsLeft.toString()))}"))
+            }
+            details.appendChild(attendeeRow)
+        }
+        val action = el("button", "primary plan-join", text = Town.t(if (post.joined) "leaveEvent" else "joinEvent"))
         action.setAttribute("type", "button")
+        action.asDynamic().addEventListener("click", { event: dynamic -> event.stopPropagation() })
         action.onClick {
             val toggle = {
                 action.setAttribute("disabled", "disabled")
@@ -480,23 +554,21 @@ private fun renderDiscoverEventCards(
             }
             if (Town.me == null) showAuthDialog(host, onSuccess = toggle) else toggle()
         }
-        val detail = listOf(
-            eventScheduleLabel(start, post.eventEndAt),
-            post.location,
-            post.eventPrice?.takeIf { it > 0L }?.let(::productPrice),
-        ).filterNotNull()
-        list.appendChild(
-            discoverBannerCard(
-                photoUrl = post.photoUrl,
-                fallback = post.communityEmoji ?: EVENT_ICON,
-                title = post.message.ifBlank { post.location },
-                gradientKey = post.id,
-                details = detail.map { DiscoverCardDetail(it) },
-                people = post.attendees.map { DiscoverCardPerson(it.name, it.photoUrl) },
-                action = action,
-                onClick = { router.navigate("/p/${post.id}") },
-            ),
-        )
+        if (post.eventPrice != null && post.eventPrice > 0L) {
+            details.appendChild(el("small", "plan-price", text = productPrice(post.eventPrice)))
+        }
+        details.appendChild(action)
+        card.appendChild(details)
+        val photo = post.photoUrl.takeIf { it.isNotBlank() }
+        if (photo != null) {
+            val image = el("img", "plan-photo")
+            image.setAttribute("src", photo)
+            image.setAttribute("alt", "")
+            card.appendChild(image)
+        } else {
+            card.appendChild(el("span", "plan-photo plan-photo-fallback", text = EVENT_ICON))
+        }
+        list.appendChild(card)
     }
 }
 
@@ -541,9 +613,9 @@ private fun discoverCommunityCard(router: HistoryRouter, community: CommunityCar
 }
 
 internal fun eventsSummaryButton(router: HistoryRouter): HTMLElement {
-    val button = el("button", "room-discover-card room-create-card feed-explore-card")
+    val button = el("button", "current-status-pill current-status-discover")
     button.setAttribute("type", "button")
-    button.setAttribute("aria-label", Town.t("exploreRooms"))
+    button.setAttribute("aria-label", Town.t("openEvents"))
     button.onClick { router.navigate("/discover") }
     val emoji = el("span", "feed-explore-emoji")
     val copy = el("span", "feed-explore-copy")
@@ -561,7 +633,7 @@ internal fun eventsSummaryButton(router: HistoryRouter): HTMLElement {
     var visibleIndex = -1
     fun render(message: String) {
         emoji.textContent = message.substringBefore(' ')
-        copy.textContent = message.substringAfter(' ')
+        copy.textContent = balancedTwoLineText(message.substringAfter(' '))
     }
     fun show() {
         visibleIndex = index
@@ -1287,9 +1359,31 @@ internal fun composerEventFields(): ComposerEvent {
     price.input.setAttribute("inputmode", "numeric")
     price.input.setAttribute("pattern", "[0-9]*")
     price.input.setAttribute("autocomplete", "off")
+    val minAttendees = openChatNumberField(
+        label = Town.t("eventMinAttendees"),
+        min = Limits.EVENT_ATTENDEES_MIN,
+        max = Limits.EVENT_ATTENDEES_MAX,
+        initial = null,
+        optional = true,
+        emptyLabel = "—",
+        onChange = { state.minAttendees = it },
+    )
+    val maxAttendees = openChatNumberField(
+        label = Town.t("eventMaxAttendees"),
+        min = Limits.EVENT_ATTENDEES_MIN,
+        max = Limits.EVENT_ATTENDEES_MAX,
+        initial = null,
+        optional = true,
+        emptyLabel = "—",
+        onChange = { state.maxAttendees = it },
+    )
+    state.minAttendeesInput = minAttendees.querySelector("input") as HTMLElement
+    state.maxAttendeesInput = maxAttendees.querySelector("input") as HTMLElement
     fields.appendChild(start.root)
     fields.appendChild(endRow)
     fields.appendChild(price.root)
+    fields.appendChild(minAttendees)
+    fields.appendChild(maxAttendees)
     toggle.asDynamic().onchange = {
         val on = toggle.asDynamic().checked == true
         fields.asDynamic().hidden = !on
@@ -1326,6 +1420,10 @@ internal class ComposerEvent {
     var startAt: Long? = null
     var endAt: Long? = null
     var price: Long? = null
+    var minAttendees: Int? = null
+    var maxAttendees: Int? = null
+    lateinit var minAttendeesInput: HTMLElement
+    lateinit var maxAttendeesInput: HTMLElement
     lateinit var root: HTMLElement
 }
 

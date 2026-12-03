@@ -1161,6 +1161,7 @@ fun NotificationsSheet(
     language: Language,
     onDismiss: () -> Unit,
     onNavigatePath: (String) -> Unit,
+    onOpenDirectMessage: (String, String) -> Unit,
 ) {
     val state by store.state.collectAsState()
     val tokens = LocalSaigonTokens.current
@@ -1214,10 +1215,21 @@ fun NotificationsSheet(
                             NotificationRow(
                                 item = item,
                                 language = language,
+                                onSecondaryAction = NotificationCopy.secondaryActionLabel(language, item.type)?.let {
+                                    {
+                                        scope.launch { store.markRead(item.id) }
+                                        onDismiss()
+                                        NotificationCopy.secondaryPath(item.type, item.postId)?.let(onNavigatePath)
+                                    }
+                                },
                                 onClick = {
                                     scope.launch { store.markRead(item.id) }
                                     onDismiss()
-                                    onNavigatePath(NotificationCopy.path(item.type, item.postId, item.chatId, item.actorId))
+                                    if (item.type == "room_message" && item.actorId.isNotBlank()) {
+                                        onOpenDirectMessage(item.actorId, item.actorName)
+                                    } else {
+                                        onNavigatePath(NotificationCopy.path(item.type, item.postId, item.chatId, item.actorId))
+                                    }
                                 },
                             )
                         }
@@ -1242,6 +1254,7 @@ private fun NotificationRow(
     item: NotificationDto,
     language: Language,
     onClick: () -> Unit,
+    onSecondaryAction: (() -> Unit)?,
 ) {
     val tokens = LocalSaigonTokens.current
     val bg = if (item.read) tokens.surface else tokens.accent.copy(alpha = 0.12f)
@@ -1257,7 +1270,7 @@ private fun NotificationRow(
             .padding(12.dp),
     ) {
         Text(
-            NotificationCopy.title(language, item.type, item.actorName, item.preview),
+            NotificationCopy.title(language, item.type, item.actorName, item.preview, item.contextName),
             color = tokens.text,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
@@ -1269,6 +1282,20 @@ private fun NotificationRow(
         val age = PostAge.relative(item.createdAt, currentTimeMillis(), language)
         if (!age.isNullOrBlank()) {
             Text(age, fontSize = 12.sp, color = tokens.muted)
+        }
+        SaigonPrimaryButton(
+            text = NotificationCopy.actionLabel(language, item.type, item.actorName),
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
+        NotificationCopy.secondaryActionLabel(language, item.type)?.let { label ->
+            onSecondaryAction?.let { action ->
+                SaigonOutlinedPillButton(
+                    text = label,
+                    onClick = action,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

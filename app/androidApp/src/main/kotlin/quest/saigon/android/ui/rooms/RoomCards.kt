@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,30 +68,25 @@ fun RoomCardsRow(
     onRoomClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 14.dp,
-    leadingContent: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth(),
+    val scrollState = rememberScrollState()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding)
+            .horizontalScroll(scrollState, enabled = enabled),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = horizontalPadding),
-        ) {
-            if (leadingContent == null) {
-                CreateRoomCard(language = language, onClick = onCreateRoom)
-            } else {
-                leadingContent()
-            }
-            rooms.forEach { room ->
-                RoomCard(room = room, language = language, onClick = { onRoomClick(room.id) })
-            }
+        CreateRoomCard(language = language, enabled = enabled, onClick = onCreateRoom)
+        rooms.forEach { room ->
+            RoomCard(room = room, language = language, enabled = enabled, onClick = { onRoomClick(room.id) })
         }
     }
 }
 
 @Composable
-private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
+private fun CreateRoomCard(language: Language, enabled: Boolean = true, onClick: () -> Unit) {
     val tokens = LocalSaigonTokens.current
     val shape = RoundedCornerShape(15.dp)
     Column(
@@ -102,7 +98,7 @@ private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
             .clip(shape)
             .background(tokens.surface.copy(alpha = 0.6f), shape)
             .border(1.5.dp, tokens.line, shape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(12.dp),
     ) {
         Box(
@@ -126,7 +122,7 @@ private fun CreateRoomCard(language: Language, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
+private fun RoomCard(room: RoomDto, language: Language, enabled: Boolean = true, onClick: () -> Unit) {
     val tokens = LocalSaigonTokens.current
     val shape = RoundedCornerShape(15.dp)
     val title = RoomsStore.localizedName(room, language)
@@ -137,7 +133,7 @@ private fun RoomCard(room: RoomDto, language: Language, onClick: () -> Unit) {
             .shadow(8.dp, shape)
             .clip(shape)
             .background(SaigonBrushes.primaryGradient)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
     ) {
         room.photoUrl?.takeIf { it.isNotBlank() }?.let { photoUrl ->
             AsyncImage(

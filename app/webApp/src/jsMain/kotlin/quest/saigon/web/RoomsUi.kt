@@ -23,14 +23,19 @@ internal fun addRoomsUiCleanup(cleanup: () -> Unit) {
     roomsUiCleanups += cleanup
 }
 
-internal fun discoverRoomsRow(router: HistoryRouter, leadingCard: HTMLElement? = null): HTMLElement {
+internal fun discoverRoomsRow(
+    router: HistoryRouter,
+    leadingCard: HTMLElement? = null,
+    includeCreateCard: Boolean = true,
+): HTMLElement {
     val section = el("section", "discover-rooms")
     val cards = el("div", "room-card-row")
     section.appendChild(cards)
 
     fun paint(rooms: List<RoomDto>) {
         cards.clear()
-        cards.appendChild(leadingCard ?: createRoomCard(section, router))
+        if (leadingCard != null) cards.appendChild(leadingCard)
+        else if (includeCreateCard) cards.appendChild(createRoomCard(section, router))
         rooms.take(Limits.ROOM_PAGE_SIZE).forEach { room -> cards.appendChild(discoverRoomCard(room, router)) }
     }
 
@@ -39,9 +44,6 @@ internal fun discoverRoomsRow(router: HistoryRouter, leadingCard: HTMLElement? =
     launchAction(JsSharedHolder.scope) { JsSharedHolder.client.rooms.loadFirst() }
     return section
 }
-
-internal fun feedRoomsRow(router: HistoryRouter): HTMLElement =
-    discoverRoomsRow(router, eventsSummaryButton(router))
 
 internal fun locationRoomsSection(
     host: HTMLElement,
@@ -270,6 +272,17 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
     var activeRoomId = openedRoomId
     top.appendChild(backButton)
     top.appendChild(title)
+    val sayComposer = el("div", "room-say-composer")
+    val sayInput = el("input", "room-say-input")
+    sayInput.setAttribute("type", "text")
+    sayInput.setAttribute("maxlength", Limits.ROOM_MESSAGE_MAX.toString())
+    sayInput.setAttribute("aria-label", Town.t("saySomethingInRoom", mapOf("name" to Town.t("rooms"))))
+    val sayButton = el("button", "primary room-say-send", text = "➤")
+    sayButton.setAttribute("type", "button")
+    sayButton.setAttribute("aria-label", Town.t("send"))
+    sayComposer.appendChild(sayInput)
+    sayComposer.appendChild(sayButton)
+    top.appendChild(sayComposer)
     val share = el("button", "icon-btn room-share")
     share.setAttribute("type", "button")
     share.setAttribute("aria-label", Town.t("copyLink"))
@@ -295,6 +308,49 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
     var virtualOffset = 0.0
     var suppressClickUntil = 0.0
     fun currentTime(): Double = num(window.asDynamic().performance.now())
+
+    fun updateSayComposer(rooms: List<RoomDto>) {
+        val room = rooms.firstOrNull { it.id == activeRoomId }
+        sayComposer.asDynamic().hidden = room?.joined != true
+        val roomName = room?.let { RoomsStore.localizedName(it, Town.language) } ?: Town.t("rooms")
+        val placeholder = Town.t("saySomethingInRoom", mapOf("name" to roomName))
+        sayInput.setAttribute("placeholder", placeholder)
+        sayInput.setAttribute("aria-label", placeholder)
+    }
+
+    fun sendRoomMessage() {
+        val room = JsSharedHolder.client.rooms.state.value.rooms.firstOrNull { it.id == activeRoomId } ?: return
+        val text = (sayInput.asDynamic().value as? String).orEmpty().trim()
+        if (text.isEmpty() || sayButton.asDynamic().disabled == true) return
+        if (Town.me == null) {
+            showAuthDialog(screen, onSuccess = { sendRoomMessage() })
+            return
+        }
+        sayInput.asDynamic().disabled = true
+        sayButton.asDynamic().disabled = true
+        launchAction(JsSharedHolder.scope) {
+            if (JsSharedHolder.client.rooms.say(room.id, text)) {
+                sayInput.asDynamic().value = ""
+                sayButton.asDynamic().classList.remove("is-visible")
+                toast(screen, Town.t("roomMessageSent"))
+            } else {
+                toast(screen, JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable"))
+            }
+            sayInput.asDynamic().disabled = false
+            sayButton.asDynamic().disabled = false
+        }
+    }
+
+    sayInput.asDynamic().addEventListener("input", {
+        sayButton.asDynamic().classList.toggle("is-visible", (sayInput.asDynamic().value as? String).orEmpty().isNotBlank())
+    })
+    sayInput.asDynamic().addEventListener("keydown", { event: dynamic ->
+        if (event.key == "Enter") {
+            event.preventDefault()
+            sendRoomMessage()
+        }
+    })
+    sayButton.onClick { sendRoomMessage() }
 
     fun cancelSettle(resetTransform: Boolean = false) {
         settleFrame?.let { window.asDynamic().cancelAnimationFrame(it) }
@@ -364,12 +420,21 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         var refreshSelection: () -> Unit = {}
         val actionBubbles = mutableListOf<Pair<String, HTMLElement>>()
         room.members.take(Limits.ROOM_SCREEN_MEMBER_LIMIT).forEachIndexed { index, member ->
-            val person = roomPerson(member, index, room.id, selectedUserIds) {
-                if (activeRoomId == room.id && member.id != Town.me?.id) {
-                    if (!selectedUserIds.add(member.id)) selectedUserIds.remove(member.id)
-                    refreshSelection()
-                }
-            }
+            val person = roomPerson(
+                member,
+                index,
+                room.id,
+                selectedUserIds,
+                onClick = {
+                    if (activeRoomId == room.id && member.id != Town.me?.id) {
+                        if (!selectedUserIds.add(member.id)) selectedUserIds.remove(member.id)
+                        refreshSelection()
+                    }
+                },
+                onRename = {
+                    if (activeRoomId == room.id && member.id == Town.me?.id) openRoomMemberNameDialog(screen, room.id, member)
+                },
+            )
             people.appendChild(person)
         }
         val bottom = el("div", "room-screen-bottom")
@@ -499,6 +564,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
         title.textContent = activeRoomId?.let { id ->
             rooms.firstOrNull { it.id == id }?.let { RoomsStore.localizedName(it, Town.language) }
         } ?: Town.t("rooms")
+        updateSayComposer(rooms)
         if (rooms.isEmpty()) {
             pager.appendChild(el("p", "rooms-empty", Town.t(if (isLoading) "loading" else "noRooms")))
         }
@@ -517,6 +583,7 @@ internal fun roomsScreen(router: HistoryRouter, openedRoomId: String? = null): H
                 selectedUserIds.clear()
                 selectedActionIds.clear()
                 title.textContent = RoomsStore.localizedName(rooms[index], Town.language)
+                updateSayComposer(rooms)
                 val selection = pager.asDynamic().querySelectorAll(".room-selection-ledger")
                 for (i in 0 until (selection.length as Int)) selection[i].textContent = ""
                 val selectedPeople = pager.asDynamic().querySelectorAll(".room-person.selected")
@@ -641,6 +708,7 @@ private fun roomPerson(
     roomId: String,
     selectedUserIds: Set<String>,
     onClick: () -> Unit,
+    onRename: () -> Unit,
 ): HTMLElement {
     val person = el("button", "room-person")
     person.setAttribute("type", "button")
@@ -663,8 +731,70 @@ private fun roomPerson(
         }
     }
     person.appendChild(roomFace(member, "room-person-face"))
-    person.appendChild(el("span", "room-person-name", member.name))
+    val name = el("span", "room-person-name", member.name)
+    if (member.id == Town.me?.id) {
+        name.asDynamic().addEventListener("click", { event: dynamic ->
+            event.stopPropagation()
+            onRename()
+        })
+    }
+    person.appendChild(name)
+    member.userName?.let { mainName -> person.appendChild(el("small", "room-person-main-name", mainName)) }
     return person
+}
+
+private fun openRoomMemberNameDialog(host: HTMLElement, roomId: String, member: RoomMemberDto) {
+    val overlay = el("div", "dialog-backdrop room-member-name-dialog-backdrop")
+    val modal = el("section", "dialog room-member-name-dialog")
+    modal.setAttribute("role", "dialog")
+    modal.setAttribute("aria-modal", "true")
+    modal.appendChild(el("h2", text = Town.t("roomRenameMember")))
+    val mainName = Town.me?.name.orEmpty()
+    modal.appendChild(el("p", "hint", Town.t("roomMainName", mapOf("name" to mainName))))
+    val input = el("input")
+    input.setAttribute("type", "text")
+    input.setAttribute("maxlength", Limits.ROOM_MEMBER_NAME_MAX.toString())
+    input.setAttribute("value", member.name)
+    input.setAttribute("placeholder", Town.t("roomNameInRoom"))
+    input.setAttribute("aria-label", Town.t("roomNameInRoom"))
+    modal.appendChild(input)
+    val actions = el("div", "dialog-actions")
+    val save = el("button", "primary", text = Town.t("saveRoomMemberName"))
+    save.setAttribute("type", "button")
+    save.onClick {
+        val name = (input.asDynamic().value as? String).orEmpty().trim()
+        if (name.isBlank()) {
+            toast(host, Town.t("invalidRoomMemberName"))
+            return@onClick
+        }
+        save.setAttribute("disabled", "disabled")
+        launchAction(JsSharedHolder.scope) {
+            if (JsSharedHolder.client.rooms.updateMyMemberName(roomId, name)) overlay.remove()
+            else {
+                save.removeAttribute("disabled")
+                toast(host, JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable"))
+            }
+        }
+    }
+    val reset = el("button", "secondary", text = Town.t("clearRoomMemberName"))
+    reset.setAttribute("type", "button")
+    reset.onClick {
+        launchAction(JsSharedHolder.scope) {
+            if (JsSharedHolder.client.rooms.updateMyMemberName(roomId, "")) overlay.remove()
+            else toast(host, JsSharedHolder.client.rooms.state.value.error ?: Town.t("unavailable"))
+        }
+    }
+    val cancel = el("button", "secondary", text = Town.t("cancel"))
+    cancel.setAttribute("type", "button")
+    cancel.onClick { overlay.remove() }
+    actions.appendChild(cancel)
+    actions.appendChild(reset)
+    actions.appendChild(save)
+    modal.appendChild(actions)
+    overlay.appendChild(modal)
+    overlay.closeOnOutsideClick { overlay.remove() }
+    host.appendChild(overlay)
+    input.asDynamic().focus()
 }
 
 internal fun myRoomsScreen(router: HistoryRouter): HTMLElement {

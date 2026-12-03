@@ -81,9 +81,9 @@ import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextButton
 import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.android.ui.components.UpdatesSection
+import quest.saigon.android.ui.components.dashedBorder
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.ViewerButton
-import quest.saigon.android.ui.components.dashedBorder
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.components.openLocationDestination
 import quest.saigon.android.ui.rooms.CreateRoomDialog
@@ -126,36 +126,17 @@ private fun DiscoverTabGrid(
         Triple(DiscoverTab.PEOPLE, Copy.text(language, "people"), Icons.Default.People),
         Triple(DiscoverTab.COMMUNITIES, Copy.text(language, "communities"), Icons.Default.Groups),
     )
-    val spacing = 8.dp
-    val minTileSize = 88.dp
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp),
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
     ) {
-        val columnCount = ((maxWidth + spacing) / (minTileSize + spacing)).toInt().coerceIn(3, 6)
-
-        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-            tabs.chunked(columnCount).forEach { rowTabs ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    rowTabs.forEach { (tab, label, icon) ->
-                        DiscoverTabButton(
-                            label = label,
-                            icon = icon,
-                            selected = selectedTab == tab,
-                            onClick = { onTabSelected(tab) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(columnCount - rowTabs.size) {
-                        Spacer(Modifier.weight(1f).aspectRatio(1f))
-                    }
-                }
-            }
+        tabs.forEach { (tab, label, icon) ->
+            DiscoverTabButton(
+                label = label,
+                icon = icon,
+                selected = selectedTab == tab,
+                onClick = { onTabSelected(tab) },
+            )
         }
     }
 }
@@ -166,36 +147,34 @@ private fun DiscoverTabButton(
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val tokens = LocalSaigonTokens.current
     val shape = RoundedCornerShape(16.dp)
     val textColor = if (selected) Color.White else tokens.text
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .aspectRatio(1f)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .heightIn(min = 44.dp)
             .clip(shape)
             .then(if (selected) Modifier.background(SaigonBrushes.primaryGradient) else Modifier.background(tokens.surface))
             .border(2.dp, if (selected) Color.White else tokens.line, shape)
             .clickable(onClick = onClick)
-            .padding(6.dp),
+            .padding(horizontal = 13.dp, vertical = 9.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = textColor,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
             color = textColor,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
@@ -217,9 +196,12 @@ fun DiscoverScreen(
     val lang = sessionState.language
     val tokens = LocalSaigonTokens.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var selectedTabName by rememberSaveable { mutableStateOf(DiscoverTab.EVENTS.name) }
     val selectedTab = DiscoverTab.entries.firstOrNull { it.name == selectedTabName } ?: DiscoverTab.EVENTS
+    val howToPreferences = remember(context) { context.getSharedPreferences("discover_how_to", 0) }
+    var howToVisible by remember { mutableStateOf(false) }
     var autoSwitchedEmptyEvents by rememberSaveable { mutableStateOf(false) }
     var startedInitialLoad by remember { mutableStateOf(false) }
     var mapTouched by remember { mutableStateOf(false) }
@@ -242,6 +224,15 @@ fun DiscoverScreen(
     var newPlaceLng by remember { mutableDoubleStateOf(106.7009) }
     var newPlaceName by remember { mutableStateOf("") }
     var zoomPhoto by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedTab) {
+        howToVisible = !howToPreferences.getBoolean("seen_${selectedTab.name}", false)
+    }
+
+    val dismissHowTo = {
+        howToPreferences.edit().putBoolean("seen_${selectedTab.name}", true).apply()
+        howToVisible = false
+    }
 
     LaunchedEffect(sessionState.me?.id) {
         shared.discover.loadAll()
@@ -492,6 +483,16 @@ fun DiscoverScreen(
                 when (selectedTab) {
                     DiscoverTab.EVENTS -> {
                         item {
+                            DiscoverTabIntro(
+                                language = lang,
+                                title = Copy.text(lang, "discoverHeaderPlans"),
+                                howTo = Copy.text(lang, "howToPlans"),
+                                emoji = "🎉",
+                                showHowTo = howToVisible,
+                                onDismiss = dismissHowTo,
+                            )
+                        }
+                        item {
                             SaigonTextField(
                                 value = eventQuery,
                                 onValueChange = {
@@ -520,32 +521,33 @@ fun DiscoverScreen(
                                     item(key = "day_$heading") {
                                         Text(
                                             text = heading,
-                                            color = tokens.muted,
-                                            fontSize = 13.sp,
+                                            color = tokens.text,
+                                            fontSize = 24.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp),
                                         )
                                     }
                                 }
                                 items(dayEvents, key = { it.id }) { ev ->
-                                    DiscoverItemCard(
-                                        photoUrl = ev.photoUrl,
-                                        fallback = ev.communityEmoji ?: "📅",
-                                        title = ev.message.ifBlank { ev.location },
-                                        gradientKey = ev.id,
-                                        details = listOfNotNull(
-                                            ev.eventStartAt?.let(::discoverEventClock),
-                                            ev.location,
-                                            ev.eventPrice?.takeIf { it > 0L }?.let(::formatVnd),
-                                        ).map { DiscoverCardDetail(it) },
-                                        people = ev.attendees,
-                                        actionLabel = Copy.text(lang, if (ev.joined) "leaveEvent" else "joinEvent"),
-                                        onAction = {
+                                    DiscoverPlanCard(
+                                        post = ev,
+                                        language = lang,
+                                        onClick = { onNavigate(AppRoute.Post(ev.id)) },
+                                        onLocationClick = {
+                                            val token = openLocationDestination(
+                                                shared = shared,
+                                                name = ev.location,
+                                                placeId = ev.placeId,
+                                                locationId = ev.locationId,
+                                                lat = ev.lat,
+                                                lng = ev.lng,
+                                            )
+                                            onNavigate(AppRoute.Location(token))
+                                        },
+                                        onJoin = {
                                             if (sessionState.me == null) onRequireAuth()
                                             else scope.launch { shared.discover.toggleEventMembership(ev.id, ev.joined) }
                                         },
-                                        onClick = { onNavigate(AppRoute.Post(ev.id)) },
-                                        modifier = Modifier.padding(horizontal = 18.dp),
                                     )
                                 }
                             }
@@ -553,6 +555,16 @@ fun DiscoverScreen(
                     }
 
                     DiscoverTab.ACTIVITIES -> {
+                        item {
+                            DiscoverTabIntro(
+                                language = lang,
+                                title = Copy.text(lang, "discoverHeaderActivities"),
+                                howTo = Copy.text(lang, "howToActivities"),
+                                emoji = "🧭",
+                                showHowTo = howToVisible,
+                                onDismiss = dismissHowTo,
+                            )
+                        }
                         item {
                             SaigonTextField(
                                 value = activityQuery,
@@ -605,6 +617,16 @@ fun DiscoverScreen(
                     }
 
                     DiscoverTab.LEARN -> {
+                        item {
+                            DiscoverTabIntro(
+                                language = lang,
+                                title = Copy.text(lang, "discoverHeaderLessons"),
+                                howTo = Copy.text(lang, "howToLessons"),
+                                emoji = "📚",
+                                showHowTo = howToVisible,
+                                onDismiss = dismissHowTo,
+                            )
+                        }
                         item {
                             SaigonTextField(
                                 value = learnQuery,
@@ -667,6 +689,16 @@ fun DiscoverScreen(
 
                     DiscoverTab.PEOPLE -> {
                         item {
+                            DiscoverTabIntro(
+                                language = lang,
+                                title = Copy.text(lang, "discoverHeaderPeople"),
+                                howTo = Copy.text(lang, "howToPeople"),
+                                emoji = "👋",
+                                showHowTo = howToVisible,
+                                onDismiss = dismissHowTo,
+                            )
+                        }
+                        item {
                             SaigonTextField(
                                 value = peopleQuery,
                                 onValueChange = {
@@ -708,6 +740,16 @@ fun DiscoverScreen(
                     }
 
                     DiscoverTab.COMMUNITIES -> {
+                        item {
+                            DiscoverTabIntro(
+                                language = lang,
+                                title = Copy.text(lang, "discoverHeaderCommunities"),
+                                howTo = Copy.text(lang, "howToCommunities"),
+                                emoji = "🫂",
+                                showHowTo = howToVisible,
+                                onDismiss = dismissHowTo,
+                            )
+                        }
                         item {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -990,6 +1032,200 @@ fun DiscoverScreen(
                 onNavigate(AppRoute.Room(room.id))
             },
         )
+    }
+}
+
+@Composable
+private fun DiscoverTabIntro(
+    language: Language,
+    title: String,
+    howTo: String,
+    emoji: String,
+    showHowTo: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalSaigonTokens.current
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+    ) {
+        Text(
+            text = title,
+            color = tokens.text,
+            fontSize = 26.sp,
+            lineHeight = 31.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        if (showHowTo) HowToBubble(language, emoji, howTo, onDismiss)
+    }
+}
+
+@Composable
+private fun HowToBubble(language: Language, emoji: String, message: String, onDismiss: () -> Unit) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tokens.surface)
+            .border(2.dp, tokens.line, shape)
+            .padding(14.dp),
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Text(emoji, fontSize = 30.sp, modifier = Modifier.align(Alignment.TopCenter))
+            Text(
+                text = "×",
+                color = tokens.muted,
+                fontSize = 24.sp,
+                modifier = Modifier.align(Alignment.TopEnd).clickable(onClick = onDismiss).padding(horizontal = 6.dp),
+            )
+        }
+        Text(message, color = tokens.text, fontSize = 15.sp, lineHeight = 21.sp)
+        SaigonPrimaryButton(
+            text = Copy.text(language, "howToGotIt"),
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun DiscoverPlanCard(
+    post: PostCardDto,
+    language: Language,
+    onClick: () -> Unit,
+    onLocationClick: () -> Unit,
+    onJoin: () -> Unit,
+) {
+    val tokens = LocalSaigonTokens.current
+    val shape = RoundedCornerShape(20.dp)
+    val start = post.eventStartAt ?: return
+    val cap = (post.eventMaxAttendees ?: post.eventMinAttendees ?: post.attendeeCount).coerceIn(0, Limits.EVENT_ATTENDEES_MAX)
+    val min = post.eventMinAttendees ?: 0
+    val remaining = post.eventMaxAttendees?.minus(post.attendeeCount)?.coerceAtLeast(0)
+    val duration = post.eventEndAt?.let { end ->
+        val minutes = ((end - start) / 60_000L).coerceAtLeast(0).toInt()
+        if (minutes > 0) {
+            val hours = minutes / 60
+            val remainder = minutes % 60
+            when {
+                hours > 0 && remainder > 0 -> Copy.text(language, "eventDurationMixed", mapOf("hours" to hours.toString(), "minutes" to remainder.toString()))
+                hours == 1 -> Copy.text(language, "eventDurationHour")
+                hours > 0 -> Copy.text(language, "eventDurationHours", mapOf("count" to hours.toString()))
+                else -> Copy.text(language, "eventDurationMinutes", mapOf("count" to minutes.toString()))
+            }
+        } else null
+    }
+    val timeLabel = SimpleDateFormat("h:mm a", if (language == Language.VI) Locale.forLanguageTag("vi-VN") else Locale.ENGLISH)
+        .apply { timeZone = discoverTimeZone }
+        .format(Date(start))
+    val dateTime = Copy.text(
+        language,
+        "eventScheduleDateTime",
+        mapOf("day" to discoverEventDayHeading(start, language), "time" to timeLabel),
+    )
+    val sizeText = when {
+        post.eventMinAttendees != null && post.eventMaxAttendees != null && post.eventMinAttendees == post.eventMaxAttendees ->
+            Copy.text(language, "eventAttendeeExact", mapOf("count" to post.eventMinAttendees.toString()))
+        post.eventMinAttendees != null && post.eventMaxAttendees != null -> Copy.text(
+            language,
+            "eventAttendeeRange",
+            mapOf("min" to post.eventMinAttendees.toString(), "max" to post.eventMaxAttendees.toString()),
+        )
+        post.eventMinAttendees != null -> Copy.text(language, "eventAttendeeMinimum", mapOf("min" to post.eventMinAttendees.toString()))
+        post.eventMaxAttendees != null -> Copy.text(language, "eventAttendeeMaximum", mapOf("max" to post.eventMaxAttendees.toString()))
+        else -> null
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .clip(shape)
+            .background(tokens.surface)
+            .border(2.dp, tokens.line, shape)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                text = discoverEventClock(start),
+                color = tokens.accent,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.widthIn(min = 60.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
+                Text(post.message.ifBlank { post.location }, color = tokens.text, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.ExtraBold)
+                if (post.location.isNotBlank()) {
+                    Text(
+                        text = "📍 ${post.location}",
+                        color = tokens.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onLocationClick),
+                    )
+                }
+                Text(dateTime, color = tokens.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                duration?.let { Text(Copy.text(language, "eventDurationEnds", mapOf("duration" to it, "time" to discoverEventClock(post.eventEndAt!!))), color = tokens.muted, fontSize = 13.sp) }
+                sizeText?.let { Text(it, color = tokens.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                if (cap > 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(cap) { index ->
+                            val going = index < post.attendeeCount
+                            val person = post.attendees.getOrNull(index)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (going) tokens.surface else Color.Transparent)
+                                    .then(
+                                        if (index < min) Modifier.border(2.dp, tokens.accent, CircleShape)
+                                        else Modifier.dashedBorder(tokens.muted, 2.dp, 999.dp)
+                                    ),
+                            ) {
+                                if (going && person?.photoUrl != null) {
+                                    AsyncImage(person.photoUrl, contentDescription = person.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                                } else if (going) {
+                                    Text(person?.name?.firstOrNull()?.uppercase() ?: "•", color = tokens.text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Text(
+                            text = when (remaining) {
+                                1 -> Copy.text(language, "eventSpotLeft")
+                                null -> ""
+                                else -> Copy.text(language, "eventSpotsLeft", mapOf("count" to remaining.toString()))
+                            },
+                            color = tokens.muted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                SaigonPrimaryButton(
+                    text = Copy.text(language, if (post.joined) "leaveEvent" else "joinEvent"),
+                    onClick = onJoin,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (!post.photoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = post.photoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(82.dp).clip(RoundedCornerShape(14.dp)),
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(82.dp).clip(RoundedCornerShape(14.dp)).background(tokens.bg),
+                ) { Text("📅", fontSize = 30.sp) }
+            }
+        }
     }
 }
 
@@ -1430,7 +1666,26 @@ fun LocationDetailScreen(
                     }
                 }
 
-                // 3. Details / Description section
+                // 3. Rooms
+                item {
+                    Text(Copy.text(lang, "rooms"), color = tokens.text, style = MaterialTheme.typography.titleMedium)
+                }
+                item {
+                    RoomCardsRow(
+                        rooms = roomsState.locationRooms,
+                        language = lang,
+                        onCreateRoom = {
+                            if (sessionState.me == null) onRequireAuth() else showCreateRoom = true
+                        },
+                        onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
+                        horizontalPadding = 0.dp,
+                    )
+                    if (roomsState.isLoadingLocationRooms && roomsState.locationRooms.isEmpty()) {
+                        Text(Copy.text(lang, "loading"), color = tokens.muted, fontSize = 13.sp)
+                    }
+                }
+
+                // 4. Details / Description section
                 item {
                     SaigonCard(borderWidth = 1.dp, cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1576,23 +1831,6 @@ fun LocationDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                    }
-                }
-                item {
-                    Text(Copy.text(lang, "rooms"), color = tokens.text, style = MaterialTheme.typography.titleMedium)
-                }
-                item {
-                    RoomCardsRow(
-                        rooms = roomsState.locationRooms,
-                        language = lang,
-                        onCreateRoom = {
-                            if (sessionState.me == null) onRequireAuth() else showCreateRoom = true
-                        },
-                        onRoomClick = { roomId -> onNavigate(AppRoute.Room(roomId)) },
-                        horizontalPadding = 0.dp,
-                    )
-                    if (roomsState.isLoadingLocationRooms && roomsState.locationRooms.isEmpty()) {
-                        Text(Copy.text(lang, "loading"), color = tokens.muted, fontSize = 13.sp)
                     }
                 }
 
