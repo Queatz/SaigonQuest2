@@ -54,12 +54,19 @@ class WebPushService(
             val language = resolveLanguage(subscription.language, user?.language)
             val payload = Jsons.write(
                 mapOf(
-                    "title" to NotificationCopy.title(language, notification.type, notification.actorName, notification.preview),
+                    "title" to NotificationCopy.title(
+                        language,
+                        notification.type,
+                        notification.actorName,
+                        notification.preview,
+                        notification.contextName,
+                    ),
                     "body" to NotificationCopy.body(notification.preview),
                     "url" to NotificationCopy.path(notification.type, notification.postId, notification.chatId, notification.actorId),
                     "id" to notification.id,
                     "postId" to notification.postId,
                     "actorId" to notification.actorId,
+                    "contextName" to notification.contextName,
                     "type" to notification.type,
                 ),
             )
