@@ -70,6 +70,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import quest.saigon.Copy
 import quest.saigon.Language
@@ -103,6 +104,8 @@ fun DoingNowFeedEntry(
     var text by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
     var showHowTo by remember { mutableStateOf(false) }
+    var emojiIndex by remember { mutableStateOf(0) }
+    val emojis = remember(state.doingNows) { state.doingNows.map { it.emoji }.filter { it.isNotBlank() } }
     val scrollState = rememberScrollState()
     val overlayVisibility = remember { MutableTransitionState(false) }
     val overlayShouldShow = focused && enabled
@@ -119,6 +122,7 @@ fun DoingNowFeedEntry(
         } else if (text.trim().isNotEmpty() && !state.isSharing) {
             scope.launch {
                 if (store.share(text) != null) {
+                    playDoingNowSendTone()
                     text = ""
                     focusManager.clearFocus(force = true)
                     focused = false
@@ -126,6 +130,18 @@ fun DoingNowFeedEntry(
                     onShareSent()
                 }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        store.loadFirst()
+    }
+
+    LaunchedEffect(emojis) {
+        if (emojis.size < 2) return@LaunchedEffect
+        while (true) {
+            delay(1_400L)
+            emojiIndex = (emojiIndex + 1) % emojis.size
         }
     }
 
@@ -143,10 +159,6 @@ fun DoingNowFeedEntry(
             focusManager.clearFocus(force = true)
             focused = false
         }
-    }
-
-    LaunchedEffect(focused, enabled) {
-        if (focused && enabled && state.doingNows.isEmpty() && !state.isLoading) store.loadFirst()
     }
 
     LaunchedEffect(focused, state.nextCursor, enabled) {
@@ -283,6 +295,14 @@ fun DoingNowFeedEntry(
             enabled = !state.isSharing,
             sendEnabled = !state.isSharing,
             sendVisible = text.trim().isNotEmpty(),
+            sendIcon = Icons.Filled.Notifications,
+            trailingContent = {
+                if (text.isEmpty()) {
+                    emojis.getOrNull(emojiIndex)?.let { emoji ->
+                        Text(emoji, color = tokens.text.copy(alpha = 0.5f), fontSize = 16.sp)
+                    }
+                }
+            },
             onFocusChanged = { isFocused ->
                 focused = isFocused
                 if (isFocused) {
@@ -365,22 +385,31 @@ private fun DoingNowChip(
 }
 
 private fun playDoingNowTone(enabled: Boolean) {
+    val frequencies = if (enabled) doubleArrayOf(784.0, 1174.66) else doubleArrayOf(698.46, 523.25)
+    playDoingNowToneSequence(frequencies, if (enabled) 0.22f else 0.16f)
+}
+
+private fun playDoingNowSendTone() {
+    playDoingNowToneSequence(doubleArrayOf(659.25, 830.61, 987.77), 0.22f)
+}
+
+private fun playDoingNowToneSequence(frequencies: DoubleArray, amplitude: Float) {
     val sampleRate = 22_050
     val noteDuration = (sampleRate * 0.055).toInt()
     val pauseDuration = (sampleRate * 0.012).toInt()
-    val sampleCount = noteDuration * 2 + pauseDuration
-    val frequencies = if (enabled) doubleArrayOf(784.0, 1174.66) else doubleArrayOf(698.46, 523.25)
+    val noteStep = noteDuration + pauseDuration
+    val sampleCount = noteDuration * frequencies.size + pauseDuration * (frequencies.size - 1)
     val samples = ShortArray(sampleCount) { index ->
-        val noteIndex = if (index < noteDuration) 0 else if (index < noteDuration + pauseDuration) -1 else 1
-        if (noteIndex < 0) {
+        val noteIndex = index / noteStep
+        val noteOffset = index % noteStep
+        if (noteIndex >= frequencies.size || noteOffset >= noteDuration) {
             0
         } else {
-            val noteOffset = if (noteIndex == 0) index else index - noteDuration - pauseDuration
             val fadeIn = (noteOffset / 180f).coerceIn(0f, 1f)
             val fadeOut = ((noteDuration - noteOffset) / 500f).coerceIn(0f, 1f)
-            val amplitude = minOf(fadeIn, fadeOut) * if (enabled) 0.22 else 0.16
+            val noteAmplitude = minOf(fadeIn, fadeOut) * amplitude
             val phase = 2.0 * PI * frequencies[noteIndex] * noteOffset / sampleRate
-            ((2.0 / PI) * asin(sin(phase)) * Short.MAX_VALUE * amplitude).toInt().toShort()
+            ((2.0 / PI) * asin(sin(phase)) * Short.MAX_VALUE * noteAmplitude).toInt().toShort()
         }
     }
     val track = runCatching {
@@ -412,7 +441,7 @@ private fun playDoingNowTone(enabled: Boolean) {
         Handler(Looper.getMainLooper()).postDelayed({
             runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
             runCatching { track.release() }
-        }, 190L)
+        }, sampleCount * 1_000L / sampleRate + 50L)
     } catch (_: Exception) {
         runCatching { track.release() }
     }

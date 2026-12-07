@@ -10,14 +10,19 @@ internal class DoingNowInput(
 ) {
     val root = el("div", "doing-now-ui")
     private val entry = el("form", "doing-now-entry")
+    private val inputWrap = el("div", "doing-now-input-wrap")
     private val input = el("input", "doing-now-input")
-    private val shareButton = el("button", "primary room-say-send doing-now-share", text = "➤")
+    private val hintEmoji = el("span", "doing-now-input-emoji")
+    private val shareButton = el("button", "primary room-say-send doing-now-share")
     private val how = el("div", "doing-now-how", text = Town.t("doingNowHow"))
     private val overlay = el("div", "doing-now-overlay")
     private val chips = el("div", "doing-now-chips")
     private val empty = el("p", "doing-now-empty", text = Town.t("noDoingNows"))
     private val rotations = mutableListOf<Int>()
+    private val emojis = mutableListOf<String>()
     private val timers = mutableListOf<dynamic>()
+    private var emojiIndex = 0
+    private var emojiRotationTimer: dynamic = null
     private var nextCursor: String? = null
     private var loading = false
     private var loaded = false
@@ -38,9 +43,15 @@ internal class DoingNowInput(
         input.setAttribute("aria-label", Town.t("doingNowPlaceholder"))
         input.setAttribute("autocomplete", "off")
         input.asDynamic().required = false
+        hintEmoji.setAttribute("aria-hidden", "true")
+        shareButton.asDynamic().innerHTML = """
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm7-6.2V11a7 7 0 0 0-5-6.7V3.8a2 2 0 1 0-4 0v.5A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2z"/></svg>
+        """.trimIndent()
         shareButton.setAttribute("type", "submit")
         shareButton.setAttribute("aria-label", Town.t("send"))
-        entry.appendChild(input)
+        inputWrap.appendChild(input)
+        inputWrap.appendChild(hintEmoji)
+        entry.appendChild(inputWrap)
         entry.appendChild(shareButton)
         val close = el("button", "icon-btn sheet-close doing-now-close", text = "×")
         close.setAttribute("type", "button")
@@ -78,6 +89,13 @@ internal class DoingNowInput(
         })
         overlay.asDynamic().addEventListener("scroll", { _: dynamic -> loadNearEnd() })
         document.asDynamic().addEventListener("keydown", keyHandler)
+        emojiRotationTimer = window.asDynamic().setInterval({
+            if (emojis.size > 1) {
+                emojiIndex = (emojiIndex + 1) % emojis.size
+                updateHintEmoji()
+            }
+        }, 1_400)
+        loadPage(null)
     }
 
     fun destroyForRouteChange() {
@@ -85,6 +103,10 @@ internal class DoingNowInput(
         document.asDynamic().removeEventListener("keydown", keyHandler)
         timers.forEach { window.asDynamic().clearTimeout(it) }
         timers.clear()
+        if (emojiRotationTimer != null) {
+            window.asDynamic().clearInterval(emojiRotationTimer)
+            emojiRotationTimer = null
+        }
     }
 
 
@@ -115,6 +137,14 @@ internal class DoingNowInput(
     private fun updateShareButton() {
         val visible = input.asDynamic().value.toString().trim().isNotBlank()
         shareButton.asDynamic().classList.toggle("is-visible", visible)
+        updateHintEmoji()
+    }
+
+    private fun updateHintEmoji() {
+        val emoji = emojis.getOrNull(emojiIndex)
+        val visible = input.asDynamic().value.toString().isEmpty() && emoji != null
+        hintEmoji.textContent = if (visible) emoji else ""
+        hintEmoji.asDynamic().hidden = !visible
     }
 
     private fun submit() {
@@ -131,10 +161,13 @@ internal class DoingNowInput(
                 toast(host, errorText(body, status))
                 return@http
             }
+            playDoingNowSendSound()
             input.asDynamic().value = ""
             updateShareButton()
             toast(host, Town.t("doingNowSent"))
             chips.clear()
+            emojis.clear()
+            emojiIndex = 0
             empty.asDynamic().hidden = false
             chips.appendChild(empty)
             nextCursor = null
@@ -181,8 +214,11 @@ internal class DoingNowInput(
         val chip = el("div", "doing-now-chip")
         val main = el("button", "doing-now-chip-main")
         main.setAttribute("type", "button")
-        val emoji = el("span", "doing-now-chip-emoji", text = item.emoji as? String ?: "✨")
+        val emojiText = item.emoji as? String ?: "✨"
+        val emoji = el("span", "doing-now-chip-emoji", text = emojiText)
         emoji.setAttribute("aria-hidden", "true")
+        if (emojiText.isNotBlank()) emojis += emojiText
+        updateHintEmoji()
         val name = item.name as? String ?: ""
         main.appendChild(emoji)
         main.appendChild(el("span", "doing-now-chip-name", text = name))
@@ -270,6 +306,31 @@ internal class DoingNowInput(
                 oscillator.stop(noteStart + 0.08)
             }
             window.asDynamic().setTimeout({ context.close() }, 300)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun playDoingNowSendSound() {
+        try {
+            val context = js("new (window.AudioContext || window.webkitAudioContext)()")
+            if (context.state == "suspended") context.resume()
+            val frequencies = doubleArrayOf(659.25, 830.61, 987.77)
+            val start = context.currentTime as Double
+            for (index in frequencies.indices) {
+                val noteStart = start + index * 0.11
+                val oscillator = context.createOscillator()
+                val gain = context.createGain()
+                oscillator.type = "triangle"
+                oscillator.frequency.setValueAtTime(frequencies[index], noteStart)
+                gain.gain.setValueAtTime(0.0001, noteStart)
+                gain.gain.exponentialRampToValueAtTime(0.065, noteStart + 0.012)
+                gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.1)
+                oscillator.connect(gain)
+                gain.connect(context.destination)
+                oscillator.start(noteStart)
+                oscillator.stop(noteStart + 0.11)
+            }
+            window.asDynamic().setTimeout({ context.close() }, 500)
         } catch (_: Throwable) {
         }
     }

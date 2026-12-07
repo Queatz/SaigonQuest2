@@ -66,6 +66,8 @@ import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.LocationInputRow
 import quest.saigon.android.ui.components.LocationPickerDialog
 import quest.saigon.android.ui.components.CurrentStatusDeleteDialog
+import quest.saigon.android.ui.components.DiscoverActivityCard
+import quest.saigon.android.ui.components.DiscoverProductCard
 import quest.saigon.android.ui.components.PhotoViewerDialog
 import quest.saigon.android.ui.components.ProfileCoverPhoto
 import quest.saigon.android.ui.components.PostGridRows
@@ -758,14 +760,13 @@ fun PublicUserProfileScreen(
                         )
                     }
                     items(profileState.viewedUserActivities, key = { it.id }) { act ->
-                        ActivityCard(
+                        DiscoverActivityCard(
                             activity = act,
                             language = lang,
-                            viewerId = sessionState.me?.id,
                             showLocation = true,
                             isMutating = activityState.isMutating,
-                            onOpen = { onNavigate(AppRoute.Activity(act.id)) },
-                            onToggleInterest = {
+                            onClick = { onNavigate(AppRoute.Activity(act.id)) },
+                            onAction = {
                                 if (sessionState.me == null) {
                                     onRequireAuth()
                                 } else {
@@ -776,23 +777,11 @@ fun PublicUserProfileScreen(
                                     }
                                 }
                             },
-                            onOpenLocation = {
-                                val token = openLocationDestination(
-                                    shared = shared,
-                                    name = act.locationName,
-                                    placeId = act.placeId,
-                                    locationId = act.locationId,
-                                    lat = act.lat,
-                                    lng = act.lng,
-                                )
-                                onNavigate(AppRoute.Location(token))
-                            },
-                            onOpenPhoto = { url -> zoomPhoto = url },
                         )
                     }
                 }
 
-                // User's products (.mini-product-row)
+                // User's lessons
                 if (profileState.viewedUserProducts.isNotEmpty()) {
                     item {
                         Text(
@@ -801,79 +790,12 @@ fun PublicUserProfileScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    item {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            profileState.viewedUserProducts.forEach { product ->
-                                SaigonCard(
-                                    onClick = { onNavigate(AppRoute.Product(product.id)) },
-                                    borderWidth = 2.dp,
-                                    cornerRadius = 16.dp,
-                                    contentPadding = PaddingValues(10.dp),
-                                    modifier = Modifier.width(230.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        val photo = product.photoUrls.firstOrNull()
-                                        if (!photo.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = photo,
-                                                contentDescription = product.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(72.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(SaigonColors.Card),
-                                            )
-                                        } else {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(72.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(SaigonColors.Card),
-                                            ) {
-                                                Text("🛍️", fontSize = 24.sp)
-                                            }
-                                        }
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Text(
-                                                product.name,
-                                                color = tokens.text,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 14.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                formatVnd(product.price),
-                                                color = tokens.accent,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 13.sp,
-                                            )
-                                            if (product.description.isNotBlank()) {
-                                                Text(
-                                                    product.description,
-                                                    color = tokens.muted,
-                                                    fontSize = 12.sp,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    items(profileState.viewedUserProducts, key = { it.id }) { product ->
+                        DiscoverProductCard(
+                            product = product,
+                            language = lang,
+                            onClick = { onNavigate(AppRoute.Product(product.id)) },
+                        )
                     }
                 }
 

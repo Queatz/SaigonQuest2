@@ -109,16 +109,18 @@ class TownRulesTest {
 
     @Test
     fun doingNowNotificationsDoNotRepeatLeadingCopulas() {
+        assertEquals("Ring a town bell...", Copy.text(Language.EN, "doingNowPlaceholder"))
+        assertEquals("Rung chuông làng...", Copy.text(Language.VI, "doingNowPlaceholder"))
         assertEquals(
-            "Minh is having coffee right now",
+            "Minh rang a bell: having coffee",
             NotificationCopy.title(Language.EN, "doing_now", "Minh", "is having coffee"),
         )
         assertEquals(
-            "Minh đang uống cà phê ngay bây giờ",
+            "Minh đã rung chuông: uống cà phê",
             NotificationCopy.title(Language.VI, "doing_now", "Minh", "ĐANG uống cà phê"),
         )
         assertEquals(
-            "Minh is island right now",
+            "Minh rang a bell: island",
             NotificationCopy.title(Language.EN, "doing_now", "Minh", "island"),
         )
     }
@@ -501,11 +503,11 @@ class TownRulesTest {
     @Test
     fun doingNowNotificationCopyHasLocalizedTextAndChatActions() {
         assertEquals(
-            "Minh is doing a coffee walk right now",
+            "Minh rang a bell: doing a coffee walk",
             NotificationCopy.title(Language.EN, "doing_now", "Minh", "doing a coffee walk"),
         )
         assertEquals(
-            "Minh đang đi uống cà phê ngay bây giờ",
+            "Minh đã rung chuông: đi uống cà phê",
             NotificationCopy.title(Language.VI, "doing_now", "Minh", "đi uống cà phê"),
         )
         assertEquals("Open group chat", NotificationCopy.actionLabel(Language.EN, "doing_now", "Minh"))

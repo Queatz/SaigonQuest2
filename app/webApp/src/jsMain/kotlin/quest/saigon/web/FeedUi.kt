@@ -192,7 +192,7 @@ internal fun feedScreen(
                     if (wantsOverlay != null) return@addEventListener
                     if (num(event.deltaY) <= -24.0) {
                         event.preventDefault()
-                        openWants(explode = true, pushHistory = true)
+                        go(router, "/discover")
                     }
                 }, js("({passive:false})"))
                 stage.asDynamic().addEventListener("pointerdown", { event: dynamic ->
@@ -203,7 +203,7 @@ internal fun feedScreen(
                     val y0 = emptyTouchStartY
                     emptyTouchStartY = null
                     if (y0 != null && wantsOverlay == null && num(event.clientY) - y0 > 72.0) {
-                        openWants(explode = true, pushHistory = true)
+                        go(router, "/discover")
                     }
                 })
             }
@@ -222,7 +222,7 @@ internal fun feedScreen(
             autoOpenFocusComments = onBack == null,
             canOpenWants = canOpenWants,
             isWantsOpen = { wantsOverlay != null },
-            onOpenWants = { openWants(explode = true, pushHistory = true) },
+            onNavigateDiscover = { go(router, "/discover") },
             bindResumeAfterWants = { resume -> resumeAfterWants = resume },
             onHideOverlays = ::hideOverlaysUntilIdle,
         )
@@ -328,7 +328,7 @@ private fun mountPager(
     autoOpenFocusComments: Boolean = true,
     canOpenWants: Boolean = false,
     isWantsOpen: () -> Boolean = { false },
-    onOpenWants: () -> Unit = {},
+    onNavigateDiscover: () -> Unit = {},
     bindResumeAfterWants: (() -> Unit) -> Unit = {},
     onHideOverlays: () -> Unit = {},
 ) {
@@ -599,7 +599,7 @@ private fun mountPager(
                 drag = 0.0
                 animating = false
                 layout(0.0, false)
-                onOpenWants()
+                onNavigateDiscover()
             } else {
                 reloadNewer()
             }

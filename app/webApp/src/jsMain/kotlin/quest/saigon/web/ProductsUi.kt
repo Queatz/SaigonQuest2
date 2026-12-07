@@ -170,9 +170,9 @@ internal fun miniProfileProducts(userId: String, name: String, router: HistoryRo
                 text = Town.t("lessonsOffered", mapOf("name" to name)),
             ),
         )
-        val row = el("div", "mini-product-row")
-        for (i in 0 until count) row.appendChild(productCard(products[i], host, router))
-        section.appendChild(row)
+        val list = el("div", "activity-list mini-product-discover-list")
+        for (i in 0 until count) list.appendChild(discoverProductCard(products[i], host, router))
+        section.appendChild(list)
     }
     return section
 }

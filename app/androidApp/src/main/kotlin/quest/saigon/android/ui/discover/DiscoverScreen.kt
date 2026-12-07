@@ -56,12 +56,14 @@ import quest.saigon.android.media.ImagePreparer
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.theme.SaigonBrushes
 import quest.saigon.android.theme.SaigonColors
-import quest.saigon.android.ui.components.ActivityCard
-import quest.saigon.android.ui.components.activityScheduleSummary
 import quest.saigon.android.ui.components.ActivityEditorDialog
 import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.CheckInBubbleItem
 import quest.saigon.android.ui.components.CheckInDetailDialog
+import quest.saigon.android.ui.components.DiscoverActivityCard
+import quest.saigon.android.ui.components.DiscoverCardDetail
+import quest.saigon.android.ui.components.DiscoverItemCard
+import quest.saigon.android.ui.components.DiscoverProductCard
 import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.PhotoViewerDialog
 import quest.saigon.android.ui.components.PostGridRow
@@ -345,6 +347,12 @@ fun DiscoverScreen(
         backContentDescription = Copy.text(lang, "back"),
         topActions = {
             SaigonIconButton(
+                onClick = { onNavigate(AppRoute.Wants) },
+                overlay = false,
+            ) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = Copy.text(lang, "wants"), modifier = Modifier.size(20.dp))
+            }
+            SaigonIconButton(
                 onClick = { showPostSearch = true },
                 overlay = false,
             ) {
@@ -600,24 +608,10 @@ fun DiscoverScreen(
                             }
                         } else {
                             items(activityState.activities, key = { it.id }) { act ->
-                                val interestedLabel = Copy.text(
-                                    lang,
-                                    "interestedCount",
-                                    mapOf("count" to act.interestedCount.toString()),
-                                )
-                                DiscoverItemCard(
-                                    photoUrl = act.photoUrls.firstOrNull() ?: act.locationPhotoUrl,
-                                    fallback = act.emoji,
-                                    title = "${act.emoji.ifBlank { "✨" }} ${ActivityStore.localizedName(act, lang)}",
-                                    gradientKey = act.id,
-                                    details = listOfNotNull(
-                                        act.locationName.takeIf { it.isNotBlank() }?.let { DiscoverCardDetail(it, emphasis = true) },
-                                        act.host?.name?.takeIf { it.isNotBlank() }?.let { DiscoverCardDetail("${Copy.text(lang, "host")}: $it") },
-                                        activityScheduleSummary(act.schedule, lang)?.let { DiscoverCardDetail(it) },
-                                        ActivityStore.localizedDescription(act, lang).takeIf { it.isNotBlank() }?.let { DiscoverCardDetail(it) },
-                                    ),
-                                    people = act.interestedPeople.ifEmpty { listOfNotNull(act.host) },
-                                    actionLabel = interestedLabel,
+                                DiscoverActivityCard(
+                                    activity = act,
+                                    language = lang,
+                                    isMutating = activityState.isMutating,
                                     onAction = {
                                         if (sessionState.me == null) onRequireAuth()
                                         else scope.launch { shared.activity.toggleInterest(act.id, act.interested) }
@@ -668,22 +662,9 @@ fun DiscoverScreen(
                             }
                             else -> {
                                 items(shopState.products, key = { it.id }) { product ->
-                                    DiscoverItemCard(
-                                        photoUrl = product.photoUrls.firstOrNull(),
-                                        fallback = "🛍️",
-                                        title = product.name,
-                                        gradientKey = product.id,
-                                        details = listOfNotNull(
-                                            DiscoverCardDetail(formatVnd(product.price), emphasis = true),
-                                            product.description.takeIf { it.isNotBlank() }?.let { DiscoverCardDetail(it) },
-                                        ),
-                                        people = listOfNotNull(
-                                            product.sellerName?.takeIf { it.isNotBlank() }?.let { name ->
-                                                quest.saigon.shared.model.EventPersonDto(name = name, photoUrl = product.sellerPhotoUrl)
-                                            },
-                                        ),
-                                        actionLabel = Copy.text(lang, "viewProduct"),
-                                        onAction = { onNavigate(AppRoute.Product(product.id)) },
+                                    DiscoverProductCard(
+                                        product = product,
+                                        language = lang,
                                         onClick = { onNavigate(AppRoute.Product(product.id)) },
                                         modifier = Modifier.padding(horizontal = 18.dp),
                                     )
@@ -1246,141 +1227,6 @@ private fun DiscoverPlanCard(
     }
 }
 
-private data class DiscoverCardDetail(
-    val text: String,
-    val emphasis: Boolean = false,
-    val expanded: Boolean = false,
-)
-
-@Composable
-private fun DiscoverItemCard(
-    photoUrl: String?,
-    fallback: String,
-    title: String,
-    gradientKey: String = title,
-    details: List<DiscoverCardDetail>,
-    people: List<EventPersonDto> = emptyList(),
-    titlePerson: EventPersonDto? = null,
-    photoPreviews: List<CommunityPostPhotoDto> = emptyList(),
-    onPhotoClick: ((String) -> Unit)? = null,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalSaigonTokens.current
-    val gradient = CalmGradients.forKey(gradientKey)
-    SaigonCard(
-        onClick = onClick,
-        borderWidth = 1.dp,
-        cornerRadius = 18.dp,
-        contentPadding = PaddingValues(0.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(122.dp)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .background(Brush.linearGradient(listOf(Color(gradient.startArgb), Color(gradient.endArgb)))),
-            ) {
-                if (!photoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = photoUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(fallback, color = Color(0xFF24484C), fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-                }
-            }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    titlePerson?.let { person ->
-                        UserAvatar(
-                            photoUrl = person.photoUrl,
-                            name = person.name,
-                            size = 30.dp,
-                        )
-                    }
-                    Text(
-                        title,
-                        color = tokens.text,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                details.filter { it.text.isNotBlank() }.forEach { detail ->
-                    Text(
-                        detail.text,
-                        color = tokens.muted,
-                        fontSize = 12.sp,
-                        fontWeight = if (detail.emphasis) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = if (detail.expanded) Int.MAX_VALUE else 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (photoPreviews.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 3.dp),
-                    ) {
-                        photoPreviews.forEach { photo ->
-                            AsyncImage(
-                                model = photo.photoUrl,
-                                contentDescription = title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { onPhotoClick?.invoke(photo.id) },
-                            )
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
-                        people.take(5).forEach { person ->
-                            UserAvatar(
-                                photoUrl = person.photoUrl,
-                                name = person.name,
-                                size = 28.dp,
-                                borderColor = tokens.surface,
-                                borderWidth = 2.dp,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (!actionLabel.isNullOrBlank() && onAction != null) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF31BBA9), Color(0xFF178997))))
-                                .clickable(onClick = onAction)
-                                .padding(horizontal = 13.dp, vertical = 8.dp),
-                        ) {
-                            Text(actionLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun PostSearchSheet(
     shared: TownSharedClient,
@@ -1813,14 +1659,13 @@ fun LocationDetailScreen(
                     Text(Copy.text(lang, "activities"), color = tokens.text, style = MaterialTheme.typography.titleMedium)
                 }
                 items(detail.activities, key = { it.id }) { act ->
-                    ActivityCard(
+                    DiscoverActivityCard(
                         activity = act,
                         language = lang,
-                        viewerId = sessionState.me?.id,
                         showLocation = false,
                         isMutating = activityState.isMutating,
-                        onOpen = { onNavigate(AppRoute.Activity(act.id)) },
-                        onToggleInterest = {
+                        onClick = { onNavigate(AppRoute.Activity(act.id)) },
+                        onAction = {
                             if (sessionState.me == null) {
                                 onRequireAuth()
                             } else {
@@ -1830,10 +1675,6 @@ fun LocationDetailScreen(
                                     }
                                 }
                             }
-                        },
-                        onOpenPhoto = { url ->
-                            viewerPhotos = act.photoUrls.mapIndexed { i, u -> UserPhotoDto(id = "${act.id}_$i", url = u, canDelete = false) }
-                            viewerInitialIndex = act.photoUrls.indexOf(url).coerceAtLeast(0)
                         },
                     )
                 }

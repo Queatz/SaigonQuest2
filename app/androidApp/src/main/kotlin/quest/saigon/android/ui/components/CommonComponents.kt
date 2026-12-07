@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.shadow.Shadow as DrawShadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -638,6 +639,8 @@ fun SaigonSayComposer(
     sendEnabled: Boolean = true,
     sendVisible: Boolean = value.isNotBlank(),
     onFocusChanged: (Boolean) -> Unit = {},
+    sendIcon: ImageVector = Icons.AutoMirrored.Filled.Send,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalSaigonTokens.current
     val focusRequester = remember { FocusRequester() }
@@ -707,6 +710,10 @@ fun SaigonSayComposer(
                     }
                 },
             )
+            if (trailingContent != null) {
+                Spacer(Modifier.width(8.dp))
+                trailingContent()
+            }
         }
         AnimatedVisibility(
             visible = sendVisible,
@@ -734,7 +741,7 @@ fun SaigonSayComposer(
                     .clickable(enabled = enabled && sendEnabled, onClick = onSend),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    imageVector = sendIcon,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),

@@ -4560,17 +4560,17 @@ span.event-face {
 }
 
 .events-shell {
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden;
 }
 
 .events-body {
     display: flex;
-    flex: 0 0 auto;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 18px;
     min-height: 0;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .events-map-pane,
@@ -6111,6 +6111,7 @@ span.event-face {
 
 .feed-shell > .topbar,
 .feed-shell > .stage,
+.feed-shell > .doing-now-ui,
 .feed-shell > .check-in-bubbles,
 .feed-shell > .android-app-peek,
 .feed-shell > .swipe-hint {
@@ -6131,6 +6132,7 @@ span.event-face {
 }
 
 .feed-shell.is-exploding-to-wants > .check-in-bubbles,
+.feed-shell.is-exploding-to-wants > .doing-now-ui,
 .feed-shell.is-exploding-to-wants > .feed-status-section,
 .feed-shell.is-exploding-to-wants > .android-app-peek,
 .feed-shell.is-exploding-to-wants > .swipe-hint {
@@ -6141,6 +6143,7 @@ span.event-face {
 
 .feed-shell.wants-feed-hidden > .topbar,
 .feed-shell.wants-feed-hidden > .stage,
+.feed-shell.wants-feed-hidden > .doing-now-ui,
 .feed-shell.wants-feed-hidden > .check-in-bubbles,
 .feed-shell.wants-feed-hidden > .feed-status-section,
 .feed-shell.wants-feed-hidden > .android-app-peek,
@@ -6152,6 +6155,7 @@ span.event-face {
 
 .feed-shell.wants-feed-returning > .topbar,
 .feed-shell.wants-feed-returning > .stage,
+.feed-shell.wants-feed-returning > .doing-now-ui,
 .feed-shell.wants-feed-returning > .check-in-bubbles,
 .feed-shell.wants-feed-returning > .feed-status-section,
 .feed-shell.wants-feed-returning > .android-app-peek,
@@ -6509,8 +6513,8 @@ span.event-face {
     text-align: left;
 }
 
-.events-shell { overflow-x: hidden; overflow-y: auto; }
-.events-body { display: flex; flex: 0 0 auto; flex-direction: column; min-height: 0; overflow: visible; }
+.events-shell { overflow: hidden; }
+.events-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .events-list-pane, .events-lists, .events-split, .events-col { min-height: 0; overflow: visible; }
 .events-list-pane { display: block; flex: 0 0 auto; }
 .events-split { display: block; flex: 0 0 auto; }
@@ -6570,15 +6574,21 @@ span.event-face {
     pointer-events: auto;
 }
 
+.doing-now-input-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 .doing-now-input {
     min-width: 0;
-    flex: 1 1 auto;
+    width: 100%;
     box-sizing: border-box;
     height: 46px;
     border: 2px solid rgba(255, 255, 255, .88);
     outline: 0;
     border-radius: 999px;
-    padding: 0 14px;
+    padding: 0 42px 0 14px;
     box-shadow: 0 5px 16px rgba(0, 0, 0, .2);
     background: rgba(255, 255, 255, .94);
     color: #24201d;
@@ -6594,7 +6604,21 @@ span.event-face {
 
 .doing-now-input::placeholder { color: #6b625d; opacity: 1; }
 
+.doing-now-input-emoji {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    transform: translateY(-50%);
+    opacity: .5;
+    pointer-events: none;
+    font-size: 17px;
+    line-height: 1;
+}
+
+.doing-now-input-emoji[hidden] { display: none; }
+
 .doing-now-share { border: 2px solid #fff; box-shadow: 0 5px 16px rgba(0, 0, 0, .2); }
+.doing-now-share svg { width: 21px; height: 21px; }
 
 .doing-now-overlay {
     position: absolute;

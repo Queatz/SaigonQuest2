@@ -134,6 +134,7 @@ internal fun pageHead(
     title: String,
     showProfile: Boolean,
     onBack: (() -> Unit)? = null,
+    wantsAction: (() -> Unit)? = null,
     searchAction: (() -> Unit)? = null,
 ): HTMLElement {
     val head = el("header", if (showProfile) "page-head has-profile" else "page-head")
@@ -143,6 +144,14 @@ internal fun pageHead(
         button.onClick { if (onBack == null) back(router) else onBack() }
     })
     head.appendChild(el("h1", text = title))
+    if (wantsAction != null) {
+        val wants = el("button", "icon-btn wants-toggle")
+        wants.setAttribute("type", "button")
+        wants.setAttribute("aria-label", Town.t("wants"))
+        wants.asDynamic().innerHTML = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>"""
+        wants.onClick { wantsAction() }
+        head.appendChild(wants)
+    }
     if (searchAction != null) {
         val search = el("button", "icon-btn post-search-toggle")
         search.setAttribute("type", "button")

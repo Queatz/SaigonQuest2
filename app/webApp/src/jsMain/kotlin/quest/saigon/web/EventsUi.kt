@@ -132,9 +132,11 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
         Town.t("discover"),
         showProfile = false,
         onBack = { if (searching) closeSearch() else back(router) },
+        wantsAction = { go(router, "/wants") },
         searchAction = { openSearch() },
     )
     val title = head.asDynamic().querySelector("h1") as HTMLElement
+    val wantsButton = head.asDynamic().querySelector(".wants-toggle") as HTMLElement
     val searchButton = head.asDynamic().querySelector(".post-search-toggle") as HTMLElement
     shell.appendChild(head)
     val mapBox = el("div", "events-map")
@@ -255,6 +257,7 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
             searchView = null
             body.asDynamic().style.display = ""
             title.textContent = Town.t("discover")
+            wantsButton.asDynamic().hidden = false
             searchButton.asDynamic().hidden = false
         }
     }
@@ -263,6 +266,7 @@ internal fun eventsScreen(router: HistoryRouter): HTMLElement {
             searching = true
             body.asDynamic().style.display = "none"
             title.textContent = Town.t("searchPosts")
+            wantsButton.asDynamic().hidden = true
             searchButton.asDynamic().hidden = true
             val screen = postSearchScreen(router) { post, posts, query, cursor ->
                 if (feedOverlay == null) {

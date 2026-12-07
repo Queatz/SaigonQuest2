@@ -395,7 +395,7 @@ internal fun miniProfileActivities(userId: String, name: String, router: History
             ),
         )
         val list = el("div", "activity-list mini-activity-list")
-        for (i in 0 until count) list.appendChild(activityCard(items[i], host, router))
+        for (i in 0 until count) list.appendChild(discoverActivityCard(items[i], host, router) {})
         section.appendChild(list)
     }
     return section
@@ -589,7 +589,7 @@ internal fun loadLocationActivities(
         }
         val items: dynamic = parseJson(text).activities
         val count = jsLen(items)
-        for (i in 0 until count) list.appendChild(activityCard(items[i], host, router, showLocation = false))
+        for (i in 0 until count) list.appendChild(discoverActivityCard(items[i], host, router, showLocation = false) {})
         appendCreateComposer()
     }
 }
@@ -621,7 +621,13 @@ internal fun loadDiscoverActivities(list: HTMLElement, host: HTMLElement, router
     return ::load
 }
 
-private fun discoverActivityCard(activity: dynamic, host: HTMLElement, router: HistoryRouter, onChanged: () -> Unit): HTMLElement {
+private fun discoverActivityCard(
+    activity: dynamic,
+    host: HTMLElement,
+    router: HistoryRouter,
+    showLocation: Boolean = true,
+    onChanged: () -> Unit,
+): HTMLElement {
     val photos: dynamic = activity.photoUrls
     val photoUrl = if (jsLen(photos) > 0) photos[0] as? String else activity.locationPhotoUrl as? String
     val interestedPeople: dynamic = activity.interestedPeople
@@ -642,7 +648,7 @@ private fun discoverActivityCard(activity: dynamic, host: HTMLElement, router: H
     val hostName = if (hostNode == null || hostNode == undefined) "" else hostNode.name as? String ?: ""
     val interested = num(activity.interestedCount).toInt().coerceAtLeast(interestedCount)
     val details = listOf(
-        DiscoverCardDetail(location, emphasis = true),
+        DiscoverCardDetail(location.takeIf { showLocation }.orEmpty(), emphasis = true),
         DiscoverCardDetail(hostName.takeIf { it.isNotBlank() }?.let { "${Town.t("host")}: $it" }.orEmpty()),
         DiscoverCardDetail(activityScheduleSummary(activity).orEmpty()),
         DiscoverCardDetail(localizedActivityText(activity, "description")),

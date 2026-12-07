@@ -228,7 +228,6 @@ fun FeedScreen(
     var wantSheetSeed by remember { mutableStateOf<WantDto?>(null) }
     val canOpenWants = communityId == null && onBack == null
     var showWantsScreen by rememberSaveable(startInWants) { mutableStateOf(startInWants) }
-    var explodeIntoWants by remember { mutableStateOf(false) }
     var pullDownOffsetPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val pullTriggerPx = with(density) { 56.dp.toPx() }
@@ -287,7 +286,6 @@ fun FeedScreen(
             onBack()
         } else {
             showWantsScreen = false
-            explodeIntoWants = false
         }
     }
 
@@ -323,17 +321,12 @@ fun FeedScreen(
 
     val feedHiddenAlpha by animateFloatAsState(
         targetValue = if (showWantsScreen) 0f else 1f,
-        animationSpec = tween(durationMillis = if (showWantsScreen && explodeIntoWants) 460 else 260),
+        animationSpec = tween(durationMillis = 260),
         label = "feedHiddenAlpha",
-    )
-    val feedExplosionScale by animateFloatAsState(
-        targetValue = if (showWantsScreen && explodeIntoWants) 1.28f else 1f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-        label = "feedExplosionScale",
     )
     val wantsAlpha by animateFloatAsState(
         targetValue = if (showWantsScreen) 1f else 0f,
-        animationSpec = tween(durationMillis = if (showWantsScreen) (if (explodeIntoWants) 380 else 180) else 260),
+        animationSpec = tween(durationMillis = if (showWantsScreen) 180 else 260),
         label = "wantsOverlayFade",
     )
 
@@ -347,8 +340,6 @@ fun FeedScreen(
                 .fillMaxSize()
                 .graphicsLayer {
                     alpha = feedHiddenAlpha
-                    scaleX = feedExplosionScale
-                    scaleY = feedExplosionScale
                     translationY = if (!showWantsScreen) pullDownOffsetPx else 0f
                 },
         ) {
@@ -369,8 +360,7 @@ fun FeedScreen(
                                         onDragCancel = { pullDownOffsetPx = 0f },
                                         onDragEnd = {
                                             if (totalDrag >= pullTriggerPx) {
-                                                explodeIntoWants = true
-                                                showWantsScreen = true
+                                                onNavigate(AppRoute.Discover)
                                             }
                                             pullDownOffsetPx = 0f
                                         },
@@ -460,8 +450,7 @@ fun FeedScreen(
                         override suspend fun onPreFling(available: Velocity): Velocity {
                             if (canOpenWants && !showWantsScreen && pullDownOffsetPx > 0f) {
                                 if (pullDownOffsetPx >= pullTriggerPx || (pullDownOffsetPx > maxPullPx * 0.12f && available.y > 500f)) {
-                                    explodeIntoWants = true
-                                    showWantsScreen = true
+                                    onNavigate(AppRoute.Discover)
                                 }
                                 pullDownOffsetPx = 0f
                                 return available
@@ -475,8 +464,7 @@ fun FeedScreen(
                     feedScrolling = pagerState.isScrollInProgress
                     if (!pagerState.isScrollInProgress && pullDownOffsetPx > 0f) {
                         if (canOpenWants && !showWantsScreen && pullDownOffsetPx >= pullTriggerPx) {
-                            explodeIntoWants = true
-                            showWantsScreen = true
+                            onNavigate(AppRoute.Discover)
                         }
                         pullDownOffsetPx = 0f
                     }
@@ -1029,7 +1017,7 @@ fun FeedScreen(
         if (showWantsScreen || wantsAlpha > 0.01f) {
             WantsOverlayScreen(
                 shared = shared,
-                explodeOnEnter = explodeIntoWants,
+                explodeOnEnter = false,
                 interactive = showWantsScreen,
                 onRequireAuth = onRequireAuth,
                 onOpenWant = { want ->
@@ -1403,9 +1391,8 @@ private fun EventsSummaryRotatingButton(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = message.substringBefore(' '), fontSize = 16.sp, lineHeight = 18.sp)
             Text(
-                text = balancedTwoLineText(message.substringAfter(' ')),
+                text = message,
                 color = tokens.text,
                 fontSize = 13.sp,
                 lineHeight = 14.sp,
