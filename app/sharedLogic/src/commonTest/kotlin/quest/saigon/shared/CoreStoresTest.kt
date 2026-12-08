@@ -369,6 +369,20 @@ class CoreStoresTest {
         val feed = FeedStore(api, storeScope)
         val composer = quest.saigon.shared.store.ComposerStore(api, feed, storeScope)
 
+        val prefilledPlace = quest.saigon.shared.model.PlaceSuggestionDto(
+            id = "location-1",
+            name = "Cafe Saigon",
+            placeId = "place-1",
+            lat = 10.77,
+            lng = 106.70,
+        )
+        composer.setCheckInPrefill(prefilledPlace, 90)
+        assertEquals(
+            quest.saigon.shared.store.ComposerCheckInPrefill(prefilledPlace, 90),
+            composer.consumeCheckInPrefill(),
+        )
+        assertNull(composer.consumeCheckInPrefill())
+
         composer.loadAvatars()
         advanceUntilIdle()
         assertEquals(1, composer.state.value.avatars.size)

@@ -30,6 +30,15 @@ internal data class Me(
     val locationId: String? = null,
 )
 
+internal data class LocationCheckInPrefill(
+    val location: String,
+    val placeId: String?,
+    val locationId: String?,
+    val lat: Double,
+    val lng: Double,
+    val minutes: Int,
+)
+
 internal data class CommentCard(
     val id: String,
     val userId: String = "",
@@ -121,6 +130,7 @@ internal object Town {
     var language: Language = Language.EN
     var returnTo: String = "/"
     var pending: PostCard? = null
+    var pendingCheckInPrefill: LocationCheckInPrefill? = null
 
     val signedOut: Boolean get() = meKnown && me == null
 

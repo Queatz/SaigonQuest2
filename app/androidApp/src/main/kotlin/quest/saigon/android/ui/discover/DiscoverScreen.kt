@@ -60,6 +60,7 @@ import quest.saigon.android.ui.components.ActivityEditorDialog
 import quest.saigon.android.ui.components.AndroidIntents
 import quest.saigon.android.ui.components.CheckInBubbleItem
 import quest.saigon.android.ui.components.CheckInDetailDialog
+import quest.saigon.android.ui.components.CheckInDurationChips
 import quest.saigon.android.ui.components.DiscoverActivityCard
 import quest.saigon.android.ui.components.DiscoverCardDetail
 import quest.saigon.android.ui.components.DiscoverItemCard
@@ -1532,6 +1533,37 @@ fun LocationDetailScreen(
                             overlay = false,
                         ) {
                             Icon(Icons.Default.Link, contentDescription = Copy.text(lang, "copyLink"), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+
+                if (lat != null && lng != null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                Copy.text(lang, "checkInDialogTitle"),
+                                color = tokens.text,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                            )
+                            CheckInDurationChips(
+                                language = lang,
+                                onDurationSelected = { minutes ->
+                                    shared.composer.setCheckInPrefill(
+                                        PlaceSuggestionDto(
+                                            id = detail.locationId,
+                                            name = detail.name,
+                                            placeId = detail.placeId,
+                                            lat = lat,
+                                            lng = lng,
+                                            custom = detail.locationId != null,
+                                        ),
+                                        minutes,
+                                    )
+                                    onNavigate(AppRoute.NewPost)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }

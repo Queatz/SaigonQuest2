@@ -668,142 +668,53 @@ fun FeedScreen(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .onGloballyPositioned { topOverlayHeightPx = it.size.height },
+                .align(Alignment.TopCenter),
         ) {
-            val currentPost = feedState.selectedPost
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
-                        ),
-                    )
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
-            ) {
-                if (communityId != null && activeCommunity != null) {
-                    val comm = activeCommunity!!
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        SaigonIconButton(
-                            onClick = { onBack?.invoke() ?: onNavigate(AppRoute.Home) },
-                            overlay = true,
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val currentPost = feedState.selectedPost
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(1f)
+                        .onGloballyPositioned { topOverlayHeightPx = it.size.height }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.56f), Color.Transparent),
+                            ),
+                        )
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                ) {
+                    if (communityId != null && activeCommunity != null) {
+                        val comm = activeCommunity!!
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = Copy.text(lang, "back"),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${comm.emoji} ${comm.name}",
-                                style = TextStyle(
-                                    fontFamily = LivvicFontFamily,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 18.sp,
-                                    shadow = OverlayShadow,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (currentPost != null && currentPost.location.isNotBlank()) {
+                            SaigonIconButton(
+                                onClick = { onBack?.invoke() ?: onNavigate(AppRoute.Home) },
+                                overlay = true,
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = Copy.text(lang, "back"),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "📍 ${currentPost.location}",
+                                    text = "${comm.emoji} ${comm.name}",
                                     style = TextStyle(
                                         fontFamily = LivvicFontFamily,
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 14.sp,
+                                        fontSize = 18.sp,
                                         shadow = OverlayShadow,
                                     ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            val token = openLocationDestination(
-                                                shared = shared,
-                                                name = currentPost.location,
-                                                placeId = currentPost.placeId,
-                                                locationId = currentPost.locationId,
-                                                lat = currentPost.lat,
-                                                lng = currentPost.lng,
-                                            )
-                                            onNavigate(AppRoute.Location(token))
-                                        },
                                 )
-                            }
-                        }
-                        ViewerButton(
-                            me = sessionState.me,
-                            language = lang,
-                            toComposer = true,
-                            overlay = true,
-                            showSignedOutBubble = false,
-                            onClick = { onNavigate(AppRoute.NewPost) },
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    ) {
-                        val membersLabel = buildString {
-                            append(Copy.text(lang, "communityMembers"))
-                            if (comm.memberCount > 0) append(" · ${comm.memberCount}")
-                        }
-                        FeedOverlayPill(
-                            label = membersLabel,
-                            onClick = { showCommunityMembers = true },
-                            height = 40.dp,
-                        )
-                        FeedOverlayPill(
-                            label = Copy.text(lang, if (comm.joined) "leaveCommunity" else "joinCommunity"),
-                            onClick = {
-                                if (sessionState.me == null) {
-                                    onRequireAuth()
-                                } else {
-                                    scope.launch {
-                                        shared.discover.toggleCommunityMembership(comm.id, comm.joined)?.let {
-                                            activeCommunity = it
-                                        }
-                                    }
-                                }
-                            },
-                            height = 40.dp,
-                        )
-                    }
-                } else {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        val rightReserve = if (sessionState.me != null) 156.dp else 56.dp
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = rightReserve),
-                        ) {
-                            if (onBack != null || communityId != null) {
-                                SaigonIconButton(
-                                    onClick = { onBack?.invoke() ?: onNavigate(AppRoute.Home) },
-                                    overlay = true,
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = Copy.text(lang, "back"),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
                                 if (currentPost != null && currentPost.location.isNotBlank()) {
                                     Text(
                                         text = "📍 ${currentPost.location}",
@@ -811,8 +722,7 @@ fun FeedScreen(
                                             fontFamily = LivvicFontFamily,
                                             color = Color.White,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 22.sp,
-                                            letterSpacing = (-0.6).sp,
+                                            fontSize = 14.sp,
                                             shadow = OverlayShadow,
                                         ),
                                         maxLines = 1,
@@ -831,185 +741,279 @@ fun FeedScreen(
                                                 onNavigate(AppRoute.Location(token))
                                             },
                                     )
-                                } else {
+                                }
+                            }
+                            ViewerButton(
+                                me = sessionState.me,
+                                language = lang,
+                                toComposer = true,
+                                overlay = true,
+                                showSignedOutBubble = false,
+                                onClick = { onNavigate(AppRoute.NewPost) },
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        ) {
+                            val membersLabel = buildString {
+                                append(Copy.text(lang, "communityMembers"))
+                                if (comm.memberCount > 0) append(" · ${comm.memberCount}")
+                            }
+                            FeedOverlayPill(
+                                label = membersLabel,
+                                onClick = { showCommunityMembers = true },
+                                height = 40.dp,
+                            )
+                            FeedOverlayPill(
+                                label = Copy.text(lang, if (comm.joined) "leaveCommunity" else "joinCommunity"),
+                                onClick = {
+                                    if (sessionState.me == null) {
+                                        onRequireAuth()
+                                    } else {
+                                        scope.launch {
+                                            shared.discover.toggleCommunityMembership(comm.id, comm.joined)?.let {
+                                                activeCommunity = it
+                                            }
+                                        }
+                                    }
+                                },
+                                height = 40.dp,
+                            )
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            val rightReserve = if (sessionState.me != null) 156.dp else 56.dp
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = rightReserve),
+                            ) {
+                                if (onBack != null || communityId != null) {
+                                    SaigonIconButton(
+                                        onClick = { onBack?.invoke() ?: onNavigate(AppRoute.Home) },
+                                        overlay = true,
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = Copy.text(lang, "back"),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    if (currentPost != null && currentPost.location.isNotBlank()) {
+                                        Text(
+                                            text = "📍 ${currentPost.location}",
+                                            style = TextStyle(
+                                                fontFamily = LivvicFontFamily,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 22.sp,
+                                                letterSpacing = (-0.6).sp,
+                                                shadow = OverlayShadow,
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val token = openLocationDestination(
+                                                        shared = shared,
+                                                        name = currentPost.location,
+                                                        placeId = currentPost.placeId,
+                                                        locationId = currentPost.locationId,
+                                                        lat = currentPost.lat,
+                                                        lng = currentPost.lng,
+                                                    )
+                                                    onNavigate(AppRoute.Location(token))
+                                                },
+                                        )
+                                    } else {
+                                        Text(
+                                            text = Copy.text(lang, "appName"),
+                                            style = TextStyle(
+                                                fontFamily = LivvicFontFamily,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 22.sp,
+                                                letterSpacing = (-0.6).sp,
+                                                shadow = OverlayShadow,
+                                            ),
+                                        )
+                                    }
                                     Text(
                                         text = Copy.text(lang, "appName"),
                                         style = TextStyle(
                                             fontFamily = LivvicFontFamily,
-                                            color = Color.White,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 22.sp,
-                                            letterSpacing = (-0.6).sp,
+                                            color = Color.White.copy(alpha = 0.82f),
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            letterSpacing = 0.3.sp,
                                             shadow = OverlayShadow,
                                         ),
+                                        modifier = Modifier.padding(top = 2.dp),
                                     )
                                 }
-                                Text(
-                                    text = Copy.text(lang, "appName"),
-                                    style = TextStyle(
-                                        fontFamily = LivvicFontFamily,
-                                        color = Color.White.copy(alpha = 0.82f),
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        letterSpacing = 0.3.sp,
-                                        shadow = OverlayShadow,
-                                    ),
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (sessionState.me != null) {
+                                        Box(modifier = Modifier.size(44.dp)) {
+                                            SaigonIconButton(
+                                                onClick = { onNavigate(AppRoute.Messages) },
+                                                overlay = true,
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.ChatBubbleOutline,
+                                                    contentDescription = Copy.text(lang, "openMessages"),
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            if (msgState.unreadCount > 0L) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .offset(x = 4.dp, y = (-4).dp)
+                                                        .size(if (msgState.unreadCount > 99L) 26.dp else 22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(SaigonColors.NotifyRed)
+                                                        .border(2.dp, Color.White, CircleShape),
+                                                ) {
+                                                    Text(
+                                                        text = if (msgState.unreadCount > 99) "99+" else msgState.unreadCount.toString(),
+                                                        color = Color.White,
+                                                        fontSize = if (msgState.unreadCount > 99L) 9.sp else 11.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        NotificationBellButton(
+                                            unreadCount = notifState.unreadCount,
+                                            label = Copy.text(lang, "openNotifications"),
+                                            onClick = { showNotifications = true },
+                                            overlay = true,
+                                        )
+                                    }
+                                    ViewerButton(
+                                        me = sessionState.me,
+                                        language = lang,
+                                        toComposer = true,
+                                        overlay = true,
+                                        showSignedOutBubble = false,
+                                        onClick = { onNavigate(AppRoute.NewPost) },
+                                    )
+                                }
+                                if (communityId == null && sessionState.me == null) {
+                                    FirstPostBubble(
+                                        language = lang,
+                                        onClick = { onNavigate(AppRoute.NewPost) },
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
                             }
                         }
 
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.align(Alignment.TopEnd),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (sessionState.me != null) {
-                                    Box(modifier = Modifier.size(44.dp)) {
-                                        SaigonIconButton(
-                                            onClick = { onNavigate(AppRoute.Messages) },
-                                            overlay = true,
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.ChatBubbleOutline,
-                                                contentDescription = Copy.text(lang, "openMessages"),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        if (msgState.unreadCount > 0L) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .offset(x = 4.dp, y = (-4).dp)
-                                                    .size(if (msgState.unreadCount > 99L) 26.dp else 22.dp)
-                                                    .clip(CircleShape)
-                                                    .background(SaigonColors.NotifyRed)
-                                                    .border(2.dp, Color.White, CircleShape),
-                                            ) {
-                                                Text(
-                                                    text = if (msgState.unreadCount > 99) "99+" else msgState.unreadCount.toString(),
-                                                    color = Color.White,
-                                                    fontSize = if (msgState.unreadCount > 99L) 9.sp else 11.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    NotificationBellButton(
-                                        unreadCount = notifState.unreadCount,
-                                        label = Copy.text(lang, "openNotifications"),
-                                        onClick = { showNotifications = true },
-                                        overlay = true,
-                                    )
-                                }
-                                ViewerButton(
-                                    me = sessionState.me,
+                        if (communityId == null && onBack == null && focusPostId == null) {
+                            if (!showWantsScreen) {
+                                DoingNowFeedEntry(
+                                    store = shared.doingNows,
                                     language = lang,
-                                    toComposer = true,
-                                    overlay = true,
-                                    showSignedOutBubble = false,
-                                    onClick = { onNavigate(AppRoute.NewPost) },
-                                )
-                            }
-                            if (communityId == null && sessionState.me == null) {
-                                FirstPostBubble(
-                                    language = lang,
-                                    onClick = { onNavigate(AppRoute.NewPost) },
+                                    signedIn = sessionState.me != null,
+                                    onRequireAuth = onRequireAuth,
+                                    onShareSent = {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            Copy.text(lang, "doingNowSent"),
+                                            android.widget.Toast.LENGTH_LONG,
+                                        ).show()
+                                    },
+                                    enabled = !peeking,
                                     modifier = Modifier.padding(top = 6.dp),
                                 )
                             }
-                        }
-                    }
-
-                    if (communityId == null && onBack == null && focusPostId == null) {
-                        if (!showWantsScreen) {
-                            DoingNowFeedEntry(
-                                store = shared.doingNows,
+                            CurrentStatusRow(
+                                statuses = statusState.statuses,
                                 language = lang,
-                                signedIn = sessionState.me != null,
-                                onRequireAuth = onRequireAuth,
-                                onShareSent = {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        Copy.text(lang, "doingNowSent"),
-                                        android.widget.Toast.LENGTH_LONG,
-                                    ).show()
+                                onAdd = {
+                                    if (sessionState.me == null) onRequireAuth() else showAddStatus = true
                                 },
-                                enabled = !peeking,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                        CurrentStatusRow(
-                            statuses = statusState.statuses,
-                            language = lang,
-                            onAdd = {
-                                if (sessionState.me == null) onRequireAuth() else showAddStatus = true
-                            },
-                            onStatusClick = { status ->
-                                if (status.userId == sessionState.me?.id) {
-                                    statusToDelete = status
-                                } else if (sessionState.me == null) {
-                                    onRequireAuth()
-                                } else {
-                                    scope.launch {
-                                        when (val result = shared.messages.checkDirectChat(status.userId)) {
-                                            is quest.saigon.shared.store.DirectChatCheckResult.Existing -> {
-                                                val chat = shared.currentStatuses.message(status.id, "")
-                                                if (chat != null) onNavigate(AppRoute.Chat(chat.id))
+                                onStatusClick = { status ->
+                                    if (status.userId == sessionState.me?.id) {
+                                        statusToDelete = status
+                                    } else if (sessionState.me == null) {
+                                        onRequireAuth()
+                                    } else {
+                                        scope.launch {
+                                            when (val result = shared.messages.checkDirectChat(status.userId)) {
+                                                is quest.saigon.shared.store.DirectChatCheckResult.Existing -> {
+                                                    val chat = shared.currentStatuses.message(status.id, "")
+                                                    if (chat != null) onNavigate(AppRoute.Chat(chat.id))
+                                                }
+                                                quest.saigon.shared.store.DirectChatCheckResult.NeedsFirstMessage -> statusToMessage = status
+                                                is quest.saigon.shared.store.DirectChatCheckResult.Error -> Unit
                                             }
-                                            quest.saigon.shared.store.DirectChatCheckResult.NeedsFirstMessage -> statusToMessage = status
-                                            is quest.saigon.shared.store.DirectChatCheckResult.Error -> Unit
                                         }
                                     }
-                                }
-                            },
-                            leadingContent = {
-                                EventsSummaryRotatingButton(
-                                    today = discoverState.summary.today,
-                                    tomorrow = discoverState.summary.tomorrow,
-                                    week = discoverState.summary.week,
-                                    language = lang,
-                                    enabled = !checkInBubblesHidden,
-                                    onClick = { onNavigate(AppRoute.Discover) },
-                                    modifier = Modifier.width(160.dp),
-                                )
-                            },
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    val inset = 16.dp.roundToPx()
-                                    val extraWidth = inset * 2
-                                    val expandedConstraints = constraints.copy(
-                                        minWidth = constraints.minWidth + extraWidth,
-                                        maxWidth = constraints.maxWidth + extraWidth,
+                                },
+                                leadingContent = {
+                                    EventsSummaryRotatingButton(
+                                        today = discoverState.summary.today,
+                                        tomorrow = discoverState.summary.tomorrow,
+                                        week = discoverState.summary.week,
+                                        language = lang,
+                                        enabled = !checkInBubblesHidden,
+                                        onClick = { onNavigate(AppRoute.Discover) },
+                                        modifier = Modifier.width(160.dp),
                                     )
-                                    val placeable = measurable.measure(expandedConstraints)
-                                    layout(
-                                        (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth),
-                                        placeable.height,
-                                    ) {
-                                        placeable.place(-inset, 0)
+                                },
+                                modifier = Modifier
+                                    .layout { measurable, constraints ->
+                                        val inset = 16.dp.roundToPx()
+                                        val extraWidth = inset * 2
+                                        val expandedConstraints = constraints.copy(
+                                            minWidth = constraints.minWidth + extraWidth,
+                                            maxWidth = constraints.maxWidth + extraWidth,
+                                        )
+                                        val placeable = measurable.measure(expandedConstraints)
+                                        layout(
+                                            (placeable.width - extraWidth).coerceIn(constraints.minWidth, constraints.maxWidth),
+                                            placeable.height,
+                                        ) {
+                                            placeable.place(-inset, 0)
+                                        }
                                     }
-                                }
-                                .padding(top = 8.dp),
-                        )
+                                    .padding(top = 8.dp),
+                            )
+                        }
+
                     }
 
                 }
-
                 if (communityId == null && discoverState.checkIns.isNotEmpty()) {
                     CheckInBubblesRow(
                         checkIns = discoverState.checkIns,
                         language = lang,
                         hidden = checkInBubblesHidden,
                         onClick = { checkIn -> activeCheckIn = checkIn },
-                        modifier = Modifier.offset { IntOffset(0, topOverlayHeightPx) },
+                        modifier = Modifier
+                            .offset { IntOffset(0, topOverlayHeightPx) }
+                            .zIndex(0f),
                     )
                 }
-
             }
         }
         }
@@ -1466,7 +1470,6 @@ private fun CheckInBubblesRow(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = bubblesAlpha }
-            .padding(top = 12.dp),
     ) {
         checkIns.forEach { checkIn ->
             CheckInBubbleItem(

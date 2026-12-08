@@ -40,6 +40,26 @@ internal fun openLocationSheet(
         ?: encodeLocationToken(place)
     actions.appendChild(copyLinkIconButton(host, "/l/$linkId", "location-sheet-copy-link"))
     body.appendChild(actions)
+    if (lat != null && lng != null) {
+        val checkInFields = el("div", "check-in-composer location-sheet-check-in")
+        checkInFields.appendChild(el("strong", "check-in-label", text = Town.t("checkInNow")))
+        val durationRow = CheckInDurationRow(
+            selectedMinutes = { null },
+            onSelect = { minutes ->
+                Town.pendingCheckInPrefill = LocationCheckInPrefill(
+                    location = place,
+                    placeId = placeId,
+                    locationId = customLocationId,
+                    lat = lat,
+                    lng = lng,
+                    minutes = minutes,
+                )
+                go(router, "/new")
+            },
+        )
+        checkInFields.appendChild(durationRow.root)
+        body.appendChild(checkInFields)
+    }
     val (roomsSection, stopRoomsObserve) = locationRoomsSection(host, router, place, placeId, customLocationId)
     stopLocationRooms = stopRoomsObserve
     body.appendChild(roomsSection)

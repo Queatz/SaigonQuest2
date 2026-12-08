@@ -13,6 +13,7 @@ internal class DoingNowInput(
     private val inputWrap = el("div", "doing-now-input-wrap")
     private val input = el("input", "doing-now-input")
     private val hintEmoji = el("span", "doing-now-input-emoji")
+    private val clearButton = el("button", "doing-now-input-clear")
     private val shareButton = el("button", "primary room-say-send doing-now-share")
     private val how = el("div", "doing-now-how", text = Town.t("doingNowHow"))
     private val overlay = el("div", "doing-now-overlay")
@@ -44,6 +45,19 @@ internal class DoingNowInput(
         input.setAttribute("autocomplete", "off")
         input.asDynamic().required = false
         hintEmoji.setAttribute("aria-hidden", "true")
+        clearButton.setAttribute("type", "button")
+        clearButton.setAttribute("aria-label", "Clear all")
+        clearButton.asDynamic().innerHTML = """
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"/></svg>
+        """.trimIndent()
+        clearButton.asDynamic().hidden = true
+        clearButton.asDynamic().addEventListener("mousedown", { event: dynamic -> event.preventDefault() })
+        clearButton.onClick {
+            input.asDynamic().value = ""
+            updateShareButton()
+            input.asDynamic().focus()
+            input.asDynamic().setSelectionRange(0, 0)
+        }
         shareButton.asDynamic().innerHTML = """
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm7-6.2V11a7 7 0 0 0-5-6.7V3.8a2 2 0 1 0-4 0v.5A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2z"/></svg>
         """.trimIndent()
@@ -51,6 +65,7 @@ internal class DoingNowInput(
         shareButton.setAttribute("aria-label", Town.t("send"))
         inputWrap.appendChild(input)
         inputWrap.appendChild(hintEmoji)
+        inputWrap.appendChild(clearButton)
         entry.appendChild(inputWrap)
         entry.appendChild(shareButton)
         val close = el("button", "icon-btn sheet-close doing-now-close", text = "×")
@@ -142,9 +157,11 @@ internal class DoingNowInput(
 
     private fun updateHintEmoji() {
         val emoji = emojis.getOrNull(emojiIndex)
-        val visible = input.asDynamic().value.toString().isEmpty() && emoji != null
-        hintEmoji.textContent = if (visible) emoji else ""
-        hintEmoji.asDynamic().hidden = !visible
+        val hasText = input.asDynamic().value.toString().isNotBlank()
+        val showEmoji = !hasText && emoji != null
+        hintEmoji.textContent = if (showEmoji) emoji else ""
+        hintEmoji.asDynamic().hidden = !showEmoji
+        clearButton.asDynamic().hidden = !hasText
     }
 
     private fun submit() {
@@ -226,10 +243,16 @@ internal class DoingNowInput(
         memberCount.setAttribute("aria-label", Town.t("wantMembersCount", mapOf("count" to memberCount.textContent.orEmpty())))
         main.appendChild(memberCount)
         main.onClick {
-            input.asDynamic().value = name
+            val currentText = input.asDynamic().value.toString()
+            val nextText = if (currentText.isBlank()) {
+                name
+            } else {
+                "${currentText.trimEnd()}, $name"
+            }.take(Limits.DOING_NOW_NAME_MAX)
+            input.asDynamic().value = nextText
             updateShareButton()
             input.asDynamic().focus()
-            input.asDynamic().setSelectionRange(name.length, name.length)
+            input.asDynamic().setSelectionRange(nextText.length, nextText.length)
         }
 
         var notificationsOn = item.notificationsEnabled == true

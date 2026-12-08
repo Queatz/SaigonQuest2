@@ -78,6 +78,7 @@ import quest.saigon.android.media.AudioPreviewPlayer
 import quest.saigon.android.media.ImagePreparer
 import quest.saigon.android.theme.LivvicFontFamily
 import quest.saigon.android.theme.LocalSaigonTokens
+import quest.saigon.android.ui.components.CheckInDurationChips
 import quest.saigon.android.ui.components.LocationInputRow
 import quest.saigon.android.ui.components.LocationPickerDialog
 import quest.saigon.android.ui.components.PickedPhotoItem
@@ -96,7 +97,6 @@ import quest.saigon.android.ui.components.SaigonTextButton
 import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.android.ui.components.SaigonTinyPill
 import quest.saigon.android.ui.components.ViewerButton
-import quest.saigon.android.ui.components.checkInDurationLabel
 import quest.saigon.android.ui.components.dashedBorder
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.shared.TownSharedClient
@@ -137,17 +137,21 @@ fun ComposerScreen(
     val tokens = LocalSaigonTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val checkInPrefill = remember(shared.composer) { shared.composer.consumeCheckInPrefill() }
 
     var preparedPhotos by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
     var activePhotoIdx by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     var firstComment by remember { mutableStateOf("") }
     var firstCommentEnabled by remember { mutableStateOf(false) }
-    var locationText by remember { mutableStateOf(sessionState.me?.location.orEmpty()) }
-    var selectedPlace by remember(sessionState.me?.id) {
+    var locationText by remember(sessionState.me?.id, checkInPrefill) {
+        mutableStateOf(checkInPrefill?.place?.name ?: sessionState.me?.location.orEmpty())
+    }
+    var selectedPlace by remember(sessionState.me?.id, checkInPrefill) {
         val me = sessionState.me
+        val prefilledPlace = checkInPrefill?.place
         mutableStateOf(
-            if (me != null && me.location.isNotBlank() && me.lat != null && me.lng != null) {
+            prefilledPlace ?: if (me != null && me.location.isNotBlank() && me.lat != null && me.lng != null) {
                 PlaceSuggestionDto(
                     id = me.locationId,
                     name = me.location,
@@ -202,7 +206,7 @@ fun ComposerScreen(
     var openChatRemaining by remember { mutableStateOf<Int?>(null) }
     var openChatRemainingText by remember { mutableStateOf("") }
 
-    var checkInMinutes by remember { mutableStateOf<Int?>(null) }
+    var checkInMinutes by remember(checkInPrefill) { mutableStateOf(checkInPrefill?.checkInMinutes) }
     var localError by remember { mutableStateOf<String?>(null) }
     var preparingPhotos by remember { mutableStateOf(false) }
 
@@ -520,19 +524,14 @@ fun ComposerScreen(
                             )
                         }
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    ) {
-                        CheckIns.durationOptionsMinutes.forEach { mins ->
-                            val selected = checkInMinutes == mins
-                            SaigonPillChip(
-                                selected = selected,
-                                onClick = { checkInMinutes = if (selected) null else mins },
-                                label = checkInDurationLabel(mins, lang),
-                            )
-                        }
-                    }
+                    CheckInDurationChips(
+                        language = lang,
+                        selectedMinutes = checkInMinutes,
+                        onDurationSelected = { mins ->
+                            checkInMinutes = if (checkInMinutes == mins) null else mins
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 

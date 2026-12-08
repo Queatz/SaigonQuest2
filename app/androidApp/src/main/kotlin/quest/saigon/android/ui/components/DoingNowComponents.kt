@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import quest.saigon.Copy
+import quest.saigon.Limits
 import quest.saigon.Language
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.shared.model.DoingNowDto
@@ -241,7 +242,14 @@ fun DoingNowFeedEntry(
                                         index = index,
                                         language = language,
                                         busy = doingNow.id in state.mutatingDoingNowIds,
-                                        onSelect = { text = doingNow.name },
+                                        onSelect = {
+                                            val nextText = if (text.isBlank()) {
+                                                doingNow.name
+                                            } else {
+                                                "${text.trimEnd()}, ${doingNow.name}"
+                                            }
+                                            text = nextText.take(Limits.DOING_NOW_NAME_MAX)
+                                        },
                                         onToggle = { enabledNow ->
                                             if (!signedIn) {
                                                 onRequireAuth()
@@ -297,9 +305,24 @@ fun DoingNowFeedEntry(
             sendVisible = text.trim().isNotEmpty(),
             sendIcon = Icons.Filled.Notifications,
             trailingContent = {
-                if (text.isEmpty()) {
+                if (text.isBlank()) {
                     emojis.getOrNull(emojiIndex)?.let { emoji ->
                         Text(emoji, color = tokens.text.copy(alpha = 0.5f), fontSize = 16.sp)
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable { text = "" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear all",
+                            tint = tokens.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             },

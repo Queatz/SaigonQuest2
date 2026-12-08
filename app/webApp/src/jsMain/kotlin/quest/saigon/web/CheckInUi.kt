@@ -96,6 +96,36 @@ internal fun formatCheckInTime(at: Long): String {
     return "$hour12:$minutes ${if (hour < 12) "AM" else "PM"}"
 }
 
+internal class CheckInDurationRow(
+    private val selectedMinutes: () -> Int?,
+    private val onSelect: (Int) -> Unit,
+    rowClass: String = "chip-row check-in-duration-row",
+) {
+    val root = el("div", rowClass)
+    private val buttons = CheckIns.durationOptionsMinutes.map { minutes ->
+        el("button", "chip", text = Town.t(checkInDurationKey(minutes))).also { button ->
+            button.setAttribute("type", "button")
+            button.onClick {
+                onSelect(minutes)
+                refresh()
+            }
+        }
+    }
+
+    init {
+        buttons.forEach { root.appendChild(it) }
+        refresh()
+    }
+
+    fun refresh() {
+        buttons.forEachIndexed { index, button ->
+            val selected = selectedMinutes() == CheckIns.durationOptionsMinutes[index]
+            button.asDynamic().classList.toggle("selected", selected)
+            button.setAttribute("aria-pressed", selected.toString())
+        }
+    }
+}
+
 internal fun openCheckInDialog(
     host: HTMLElement,
     router: HistoryRouter,
@@ -334,7 +364,7 @@ private fun checkInSummary(checkIn: CheckInCard): String = Town.t(
     ),
 )
 
-private fun checkInDurationKey(minutes: Int): String = when (minutes) {
+internal fun checkInDurationKey(minutes: Int): String = when (minutes) {
     30 -> "checkIn30Minutes"
     60 -> "checkIn1Hour"
     90 -> "checkIn1AndHalfHours"

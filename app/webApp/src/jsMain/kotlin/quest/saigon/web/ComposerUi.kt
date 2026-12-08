@@ -10,6 +10,7 @@ import kotlin.math.abs
 
 internal fun composerScreen(router: HistoryRouter): HTMLElement {
     val me = Town.me ?: return el("section", "shell")
+    val checkInPrefill = Town.pendingCheckInPrefill.also { Town.pendingCheckInPrefill = null }
     val shell = el("section", "shell page-shell")
     shell.appendChild(pageHead(router, Town.t("newPost"), showProfile = true))
     val body = el("div", "page-body")
@@ -33,9 +34,11 @@ internal fun composerScreen(router: HistoryRouter): HTMLElement {
     val communities = communityPicker(shell, message)
 
     val location = field("📍 ${Town.t("location")}", "text", Town.t("locationHint"))
-    location.input.asDynamic().value = me.location
+    location.input.asDynamic().value = checkInPrefill?.location ?: me.location
     val firstComment = area("💭 ${Town.t("firstComment")}", "", Limits.COMMENT_MAX)
-    val pickedPlace = PlacePick(name = me.location, placeId = me.placeId, lat = me.lat, lng = me.lng, id = me.locationId)
+    val pickedPlace = checkInPrefill?.let {
+        PlacePick(name = it.location, placeId = it.placeId, lat = it.lat, lng = it.lng, id = it.locationId)
+    } ?: PlacePick(name = me.location, placeId = me.placeId, lat = me.lat, lng = me.lng, id = me.locationId)
     val mapBtn = el("button", "icon-btn location-map-btn")
     mapBtn.setAttribute("type", "button")
     mapBtn.setAttribute("aria-label", Town.t("pickLocation"))
@@ -47,40 +50,22 @@ internal fun composerScreen(router: HistoryRouter): HTMLElement {
     val checkInFields = el("div", "check-in-composer")
     checkInFields.asDynamic().hidden = true
     checkInFields.appendChild(el("strong", "check-in-label", text = Town.t("checkInNow")))
-    val checkInDurations = el("div", "chip-row check-in-duration-row")
     val checkInUntil = el("p", "hint check-in-until")
     checkInUntil.asDynamic().hidden = true
-    var selectedCheckInMinutes: Int? = null
-    val checkInDurationKeys = mapOf(
-        30 to "checkIn30Minutes",
-        60 to "checkIn1Hour",
-        90 to "checkIn1AndHalfHours",
-        120 to "checkIn2Hours",
-        180 to "checkIn3Hours",
-        240 to "checkIn4Hours",
-        300 to "checkIn5Hours",
-        360 to "checkIn6Hours",
-    )
+    var selectedCheckInMinutes: Int? = checkInPrefill?.minutes
     lateinit var refreshCheckInFields: () -> Unit
-    val checkInButtons = CheckIns.durationOptionsMinutes.map { minutes ->
-        el("button", "chip", text = Town.t(checkInDurationKeys.getValue(minutes))).also { button ->
-            button.setAttribute("type", "button")
-            button.onClick {
-                selectedCheckInMinutes = if (selectedCheckInMinutes == minutes) null else minutes
-                refreshCheckInFields()
-            }
-            checkInDurations.appendChild(button)
+    val checkInDurations = CheckInDurationRow(
+        selectedMinutes = { selectedCheckInMinutes },
+        onSelect = { minutes ->
+            selectedCheckInMinutes = if (selectedCheckInMinutes == minutes) null else minutes
+            refreshCheckInFields()
         }
-    }
+    )
     refreshCheckInFields = {
         val hasCoordinates = pickedPlace.lat != null && pickedPlace.lng != null && pickedPlace.name.isNotBlank()
         checkInFields.asDynamic().hidden = !hasCoordinates
         if (!hasCoordinates) selectedCheckInMinutes = null
-        checkInButtons.forEachIndexed { index, button ->
-            val selected = selectedCheckInMinutes == CheckIns.durationOptionsMinutes[index]
-            button.asDynamic().classList.toggle("selected", selected)
-            button.setAttribute("aria-pressed", selected.toString())
-        }
+        checkInDurations.refresh()
         val minutes = selectedCheckInMinutes
         if (!hasCoordinates || minutes == null) {
             checkInUntil.asDynamic().hidden = true
@@ -90,7 +75,7 @@ internal fun composerScreen(router: HistoryRouter): HTMLElement {
             checkInUntil.asDynamic().hidden = false
         }
     }
-    checkInFields.appendChild(checkInDurations)
+    checkInFields.appendChild(checkInDurations.root)
     checkInFields.appendChild(checkInUntil)
     location.root.appendChild(checkInFields)
     val event = composerEventFields()

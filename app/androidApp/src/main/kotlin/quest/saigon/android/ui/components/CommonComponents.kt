@@ -591,6 +591,27 @@ fun SaigonPillChip(
 }
 
 @Composable
+fun CheckInDurationChips(
+    language: Language,
+    selectedMinutes: Int? = null,
+    onDurationSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        CheckIns.durationOptionsMinutes.forEach { minutes ->
+            SaigonPillChip(
+                selected = selectedMinutes == minutes,
+                onClick = { onDurationSelected(minutes) },
+                label = checkInDurationLabel(minutes, language),
+            )
+        }
+    }
+}
+
+@Composable
 fun SaigonTinyPill(
     label: String,
     onClick: (() -> Unit)? = null,

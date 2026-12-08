@@ -34,6 +34,11 @@ data class ComposerUiState(
     val error: String? = null,
 )
 
+data class ComposerCheckInPrefill(
+    val place: PlaceSuggestionDto,
+    val checkInMinutes: Int,
+)
+
 class ComposerStore(
     private val api: TownApiClient,
     private val feedStore: FeedStore,
@@ -45,6 +50,13 @@ class ComposerStore(
 
     private var avatarPollJob: Job? = null
     private var musicPollJob: Job? = null
+    private var checkInPrefill: ComposerCheckInPrefill? = null
+
+    fun setCheckInPrefill(place: PlaceSuggestionDto, checkInMinutes: Int) {
+        checkInPrefill = ComposerCheckInPrefill(place, checkInMinutes)
+    }
+
+    fun consumeCheckInPrefill(): ComposerCheckInPrefill? = checkInPrefill.also { checkInPrefill = null }
 
     fun loadInitial() {
         _state.update { it.copy(selectedAvatarId = null, selectedMusic = null, communitySuggestion = null, error = null) }

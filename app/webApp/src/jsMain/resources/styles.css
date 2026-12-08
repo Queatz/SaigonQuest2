@@ -6617,6 +6617,27 @@ span.event-face {
 
 .doing-now-input-emoji[hidden] { display: none; }
 
+.doing-now-input-clear {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #6b625d;
+    cursor: pointer;
+}
+
+.doing-now-input-clear svg { display: block; width: 16px; height: 16px; }
+
+.doing-now-input-clear[hidden] { display: none; }
+
 .doing-now-share { border: 2px solid #fff; box-shadow: 0 5px 16px rgba(0, 0, 0, .2); }
 .doing-now-share svg { width: 21px; height: 21px; }
 
@@ -6657,7 +6678,6 @@ span.event-face {
     align-items: flex-start;
     justify-content: center;
     gap: 12px 10px;
-    min-height: 100%;
     padding: 22px 4px 34px;
     box-sizing: border-box;
 }
@@ -6788,6 +6808,7 @@ span.event-face {
         color: #fff;
     }
     .doing-now-input::placeholder { color: rgba(255, 255, 255, .68); }
+    .doing-now-input-clear { color: #fff; }
     .doing-now-close { border-color: rgba(255, 255, 255, .5); background: rgba(30, 26, 23, .96); color: #fff; }
 }
 
