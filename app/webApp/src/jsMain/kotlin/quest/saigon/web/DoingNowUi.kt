@@ -19,7 +19,6 @@ internal class DoingNowInput(
     private val overlay = el("div", "doing-now-overlay")
     private val chips = el("div", "doing-now-chips")
     private val empty = el("p", "doing-now-empty", text = Town.t("noDoingNows"))
-    private val rotations = mutableListOf<Int>()
     private val emojis = mutableListOf<String>()
     private val timers = mutableListOf<dynamic>()
     private var emojiIndex = 0
@@ -228,21 +227,25 @@ internal class DoingNowInput(
 
     private fun appendChip(item: dynamic) {
         val id = item.id as? String ?: return
-        val chip = el("div", "doing-now-chip")
-        val main = el("button", "doing-now-chip-main")
+        val chip = el("div", "doing-now-item")
+        val main = el("button", "doing-now-bell-main")
         main.setAttribute("type", "button")
+        val shape = el("span", "doing-now-bell-shape")
+        shape.setAttribute("aria-hidden", "true")
+        shape.asDynamic().innerHTML = """
+            <svg viewBox="0 0 100 90" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M50 4A5.5 5.5 0 0 1 55.5 9.5V11C60 12.5 78 22 78 34C78 46 88 46 88 56V70Q88 76 82 76H18Q12 76 12 70V56C12 46 22 46 22 34C22 22 40 12.5 44.5 11V9.5A5.5 5.5 0 0 1 50 4Z"/><path class="doing-now-bell-clapper" vector-effect="non-scaling-stroke" d="M40 76a10 10 0 0 0 20 0z"/></svg>
+        """.trimIndent()
         val emojiText = item.emoji as? String ?: "✨"
-        val emoji = el("span", "doing-now-chip-emoji", text = emojiText)
+        val emoji = el("span", "doing-now-bell-emoji", text = emojiText)
         emoji.setAttribute("aria-hidden", "true")
         if (emojiText.isNotBlank()) emojis += emojiText
         updateHintEmoji()
         val name = item.name as? String ?: ""
+        main.appendChild(shape)
         main.appendChild(emoji)
-        main.appendChild(el("span", "doing-now-chip-name", text = name))
-        val memberCount = el("span", "doing-now-chip-count", text = num(item.memberCount).toLong().toString())
-        memberCount.setAttribute("aria-label", Town.t("wantMembersCount", mapOf("count" to memberCount.textContent.orEmpty())))
-        main.appendChild(memberCount)
+        main.appendChild(el("span", "doing-now-bell-name", text = name))
         main.onClick {
+            shake(main)
             val currentText = input.asDynamic().value.toString()
             val nextText = if (currentText.isBlank()) {
                 name
@@ -255,46 +258,55 @@ internal class DoingNowInput(
             input.asDynamic().setSelectionRange(nextText.length, nextText.length)
         }
 
+        val footer = el("div", "doing-now-item-footer")
+        val memberCount = el("span", "doing-now-item-count", text = num(item.memberCount).toLong().toString())
+        memberCount.setAttribute("aria-label", Town.t("wantMembersCount", mapOf("count" to memberCount.textContent.orEmpty())))
         var notificationsOn = item.notificationsEnabled == true
         chip.asDynamic().classList.toggle("notifications-on", notificationsOn)
-        val bell = el("button", "doing-now-bell")
-        bell.setAttribute("type", "button")
-        bell.setAttribute("aria-label", Town.t(if (notificationsOn) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
-        bell.asDynamic().innerHTML = """
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm7-6.2V11a7 7 0 0 0-5-6.7V3.8a2 2 0 1 0-4 0v.5A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2z"/></svg>
+        val toggle = el("button", "doing-now-toggle")
+        toggle.setAttribute("type", "button")
+        toggle.setAttribute("aria-label", Town.t(if (notificationsOn) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
+        toggle.asDynamic().innerHTML = """
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22zm7-6.2V11a7 7 0 0 0-5-6.7V3.8a2 2 0 1 0-4 0v.5A7 7 0 0 0 5 11v4.8L3 18v1h18v-1l-2-2.2z"/><path class="doing-now-toggle-slash" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"/></svg>
         """.trimIndent()
-        bell.onClick {
+        toggle.onClick {
             val requested = !notificationsOn
             if (Town.me == null) {
                 showAuthDialog(host, onSuccess = {
-                    toggleNotifications(id, requested, chip, bell, memberCount) { notificationsOn = it }
+                    toggleNotifications(id, requested, chip, main, toggle, memberCount) { notificationsOn = it }
                 })
             } else {
-                toggleNotifications(id, requested, chip, bell, memberCount) { notificationsOn = it }
+                toggleNotifications(id, requested, chip, main, toggle, memberCount) { notificationsOn = it }
             }
         }
+        footer.appendChild(memberCount)
+        footer.appendChild(toggle)
         chip.appendChild(main)
-        chip.appendChild(bell)
-        val rotation = rotations.size % 7 - 3
-        rotations += rotation
-        chip.asDynamic().style.transform = "rotate(${rotation}deg)"
+        chip.appendChild(footer)
         chips.appendChild(chip)
+    }
+
+    private fun shake(bell: HTMLElement) {
+        bell.asDynamic().classList.remove("jiggle")
+        bell.asDynamic().offsetWidth
+        bell.asDynamic().classList.add("jiggle")
+        timers.add(window.asDynamic().setTimeout({ bell.asDynamic().classList.remove("jiggle") }, 650))
     }
 
     private fun toggleNotifications(
         id: String,
         enabled: Boolean,
         chip: HTMLElement,
-        bell: HTMLElement,
+        bellMain: HTMLElement,
+        toggle: HTMLElement,
         memberCount: HTMLElement,
         onUpdated: (Boolean) -> Unit,
     ) {
-        bell.setAttribute("disabled", "disabled")
-        bell.asDynamic().classList.add("jiggle")
-        timers.add(window.asDynamic().setTimeout({ bell.asDynamic().classList.remove("jiggle") }, 500))
+        toggle.setAttribute("disabled", "disabled")
+        shake(bellMain)
         playDoingNowToggleSound(enabled)
         http("POST", "/api/doing-nows/${encodeQuery(id)}/notifications", """{"enabled":$enabled}""") { status, body ->
-            bell.removeAttribute("disabled")
+            toggle.removeAttribute("disabled")
             if (status !in 200..299) {
                 toast(host, errorText(body, status))
                 return@http
@@ -303,7 +315,7 @@ internal class DoingNowInput(
             val isEnabled = updated.notificationsEnabled == true
             onUpdated(isEnabled)
             chip.asDynamic().classList.toggle("notifications-on", isEnabled)
-            bell.setAttribute("aria-label", Town.t(if (isEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
+            toggle.setAttribute("aria-label", Town.t(if (isEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff"))
             memberCount.textContent = num(updated.memberCount).toLong().toString()
         }
     }

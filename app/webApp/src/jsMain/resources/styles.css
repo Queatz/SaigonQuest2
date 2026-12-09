@@ -6677,63 +6677,90 @@ span.event-face {
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: center;
-    gap: 12px 10px;
+    gap: 16px 14px;
     padding: 22px 4px 34px;
     box-sizing: border-box;
 }
 
-.doing-now-chip {
+.doing-now-item {
     display: inline-flex;
     min-width: 0;
+    flex-direction: column;
     align-items: center;
-    border: 2px solid rgba(29, 25, 22, .62);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .96);
-    color: #211d1a;
-    box-shadow: 0 3px 11px rgba(0, 0, 0, .18);
-    transition: border-color .16s ease, color .16s ease, background .16s ease;
+    gap: 2px;
 }
 
-.doing-now-chip.notifications-on {
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-.doing-now-chip-main {
-    display: inline-flex;
-    min-width: 0;
+.doing-now-bell-main {
+    position: relative;
+    display: flex;
+    min-width: 104px;
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 3px;
     border: 0;
-    border-radius: 999px 0 0 999px;
-    padding: 8px 5px 8px 10px;
+    padding: 36px 30px 20px;
     background: transparent;
-    color: inherit;
+    color: #211d1a;
     font: inherit;
     cursor: pointer;
 }
 
-.doing-now-chip-emoji { flex: 0 0 auto; font-size: 16px; line-height: 1; }
-.doing-now-chip-name { max-width: min(52vw, 260px); overflow: hidden; font-size: 13px; font-weight: 850; text-overflow: ellipsis; white-space: nowrap; }
-.doing-now-chip-count { flex: 0 0 auto; color: var(--muted); font-size: 10px; font-weight: 800; }
+.doing-now-bell-shape {
+    position: absolute;
+    inset: 0;
+}
 
-.doing-now-bell {
+.doing-now-bell-shape svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .18));
+}
+
+.doing-now-bell-shape path {
+    fill: rgba(255, 255, 255, .96);
+    stroke: rgba(29, 25, 22, .62);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    transition: stroke .16s ease;
+}
+
+.doing-now-item.notifications-on .doing-now-bell-shape path { stroke: var(--accent); }
+
+.doing-now-bell-clapper {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+}
+
+.doing-now-bell-emoji { position: relative; flex: 0 0 auto; font-size: 20px; line-height: 1; }
+.doing-now-bell-name { position: relative; max-width: min(40vw, 150px); overflow: hidden; font-size: 12px; font-weight: 850; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+.doing-now-item-footer {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.doing-now-item-count { flex: 0 0 auto; color: var(--muted); font-size: 11px; font-weight: 800; }
+
+.doing-now-toggle {
     display: grid;
-    flex: 0 0 34px;
-    width: 34px;
-    height: 34px;
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
     place-items: center;
     border: 0;
     border-radius: 50%;
-    margin-right: 3px;
     background: transparent;
     color: #766d66;
     cursor: pointer;
 }
 
-.doing-now-chip.notifications-on .doing-now-bell { color: var(--accent); }
-.doing-now-bell svg { width: 16px; height: 16px; }
-.doing-now-bell.jiggle { animation: doing-now-jiggle .48s ease-in-out; }
+.doing-now-item.notifications-on .doing-now-toggle { color: var(--accent); }
+.doing-now-item.notifications-on .doing-now-toggle-slash { display: none; }
+.doing-now-toggle svg { width: 15px; height: 15px; }
+.doing-now-bell-main.jiggle { animation: doing-now-jiggle .48s ease-in-out; transform-origin: 50% 10%; }
+.doing-now-bell-main.jiggle .doing-now-bell-clapper { animation: doing-now-clapper .62s ease-in-out; }
 
 @keyframes doing-now-jiggle {
     0%, 100% { transform: rotate(0); }
@@ -6741,6 +6768,14 @@ span.event-face {
     40% { transform: rotate(16deg); }
     60% { transform: rotate(-12deg); }
     80% { transform: rotate(8deg); }
+}
+
+@keyframes doing-now-clapper {
+    0%, 100% { transform: rotate(0); }
+    18% { transform: rotate(24deg); }
+    40% { transform: rotate(-20deg); }
+    62% { transform: rotate(14deg); }
+    82% { transform: rotate(-8deg); }
 }
 
 .doing-now-close {
@@ -6799,9 +6834,10 @@ span.event-face {
     .doing-now-overlay {
         background: linear-gradient(180deg, rgba(0, 0, 0, .85) 0%, rgba(0, 0, 0, .35) 68%, rgba(0, 0, 0, 0) 100%);
     }
-    .doing-now-chip { border-color: rgba(0, 0, 0, .65); background: rgba(30, 26, 23, .96); color: #fff; }
-    .doing-now-chip.notifications-on { border-color: var(--accent); }
-    .doing-now-chip-count { color: rgba(255, 255, 255, .66); }
+    .doing-now-bell-main { color: #fff; }
+    .doing-now-bell-shape path { fill: rgba(30, 26, 23, .96); stroke: rgba(0, 0, 0, .65); }
+    .doing-now-item-count { color: rgba(255, 255, 255, .66); }
+    .doing-now-toggle { color: rgba(255, 255, 255, .7); }
     .doing-now-input {
         box-shadow: 0px -1px 1px 1px #000000eb inset, 0px -2px 4px 0px rgba(255, 255, 255, 0.25) inset, 0 2px 4px rgba(0, 0, 0, .25);
         background: linear-gradient(to bottom, rgba(0, 0, 0, 0.95), rgba(0, 0, 0, 0.75));
@@ -6813,8 +6849,8 @@ span.event-face {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .doing-now-overlay, .doing-now-chip { transition: none; }
-    .doing-now-bell.jiggle { animation: none; }
+    .doing-now-overlay, .doing-now-bell-shape path { transition: none; }
+    .doing-now-bell-main.jiggle, .doing-now-bell-main.jiggle .doing-now-bell-clapper { animation: none; }
 }
 
 @media (min-width: 800px) {

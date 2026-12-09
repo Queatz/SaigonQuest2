@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -12,8 +13,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,15 +53,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow as DrawShadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -69,6 +90,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -233,13 +255,13 @@ fun DoingNowFeedEntry(
                             )
                         } else {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                state.doingNows.forEachIndexed { index, doingNow ->
-                                    DoingNowChip(
+                                state.doingNows.forEach { doingNow ->
+                                    DoingNowBell(
                                         doingNow = doingNow,
-                                        index = index,
                                         language = language,
                                         busy = doingNow.id in state.mutatingDoingNowIds,
                                         onSelect = {
@@ -338,71 +360,198 @@ fun DoingNowFeedEntry(
     }
 }
 
+private val BellBodyPath = Path().apply {
+    moveTo(50f, 4f)
+    arcTo(Rect(44.5f, 4f, 55.5f, 15f), 270f, 90f, false)
+    lineTo(55.5f, 11f)
+    cubicTo(60f, 12.5f, 78f, 22f, 78f, 34f)
+    cubicTo(78f, 46f, 88f, 46f, 88f, 56f)
+    lineTo(88f, 70f)
+    cubicTo(88f, 74f, 86f, 76f, 82f, 76f)
+    lineTo(18f, 76f)
+    cubicTo(14f, 76f, 12f, 74f, 12f, 70f)
+    lineTo(12f, 56f)
+    cubicTo(12f, 46f, 22f, 46f, 22f, 34f)
+    cubicTo(22f, 22f, 40f, 12.5f, 44.5f, 11f)
+    lineTo(44.5f, 9.5f)
+    arcTo(Rect(44.5f, 4f, 55.5f, 15f), 180f, 90f, false)
+    close()
+}
+
+private val BellClapperPath = Path().apply {
+    arcTo(Rect(40f, 66f, 60f, 86f), 180f, -180f, true)
+    close()
+}
+
+private object BellShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val path = Path().apply {
+            addPath(BellBodyPath)
+            addPath(BellClapperPath)
+            transform(Matrix().apply { scale(size.width / 100f, size.height / 90f) })
+        }
+        return Outline.Generic(path)
+    }
+}
+
 @Composable
-private fun DoingNowChip(
+private fun DoingNowBell(
     doingNow: DoingNowDto,
-    index: Int,
     language: Language,
     busy: Boolean,
     onSelect: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     val tokens = LocalSaigonTokens.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val rotation = remember { Animatable(0f) }
-    val shape = RoundedCornerShape(999.dp)
-    val borderColor = if (doingNow.notificationsEnabled) tokens.accent else tokens.line
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        modifier = Modifier
-            .graphicsLayer { rotationZ = (rotation.value / 2.0f) + (index % 7 - 3).toFloat() }
-            .clip(shape)
-            .background(tokens.surface.copy(alpha = 0.95f))
-            .border(2.dp, borderColor, shape)
-            .clickable(onClick = onSelect)
-            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 6.dp),
-    ) {
-        Text(doingNow.emoji, fontSize = 15.sp)
-        Text(
-            doingNow.name,
-            color = tokens.text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            doingNow.memberCount.toString(),
-            color = tokens.muted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(enabled = !busy) {
-                    scope.launch {
-                        rotation.snapTo(0f)
-                        rotation.animateTo(8f, tween(55))
-                        rotation.animateTo(-8f, tween(75))
-                        rotation.animateTo(0f, tween(55))
-                    }
-                    onToggle(!doingNow.notificationsEnabled)
+    val dark = isSystemInDarkTheme()
+    val reducedMotion = remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        } catch (_: Throwable) {
+            false
+        }
+    }
+    val bellRotation = remember { Animatable(0f) }
+    val clapperRotation = remember { Animatable(0f) }
+    var shakeJob by remember { mutableStateOf<Job?>(null) }
+    val shake: () -> Unit = {
+        if (!reducedMotion) {
+            shakeJob?.cancel()
+            shakeJob = scope.launch {
+                bellRotation.snapTo(0f)
+                clapperRotation.snapTo(0f)
+                launch {
+                    bellRotation.animateTo(-18f, tween(96, easing = EaseInOut))
+                    bellRotation.animateTo(16f, tween(96, easing = EaseInOut))
+                    bellRotation.animateTo(-12f, tween(96, easing = EaseInOut))
+                    bellRotation.animateTo(8f, tween(96, easing = EaseInOut))
+                    bellRotation.animateTo(0f, tween(96, easing = EaseInOut))
                 }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                launch {
+                    clapperRotation.animateTo(24f, tween(112, easing = EaseInOut))
+                    clapperRotation.animateTo(-20f, tween(136, easing = EaseInOut))
+                    clapperRotation.animateTo(14f, tween(136, easing = EaseInOut))
+                    clapperRotation.animateTo(-8f, tween(124, easing = EaseInOut))
+                    clapperRotation.animateTo(0f, tween(112, easing = EaseInOut))
+                }
+            }
+        }
+    }
+    val bellFill = if (dark) Color(0xFF1E1A17).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f)
+    val bellStroke = when {
+        doingNow.notificationsEnabled -> tokens.accent
+        dark -> Color.Black.copy(alpha = 0.65f)
+        else -> Color(0xFF1D1916).copy(alpha = 0.62f)
+    }
+    val bellText = if (dark) Color.White else Color(0xFF211D1A)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    rotationZ = bellRotation.value
+                    transformOrigin = TransformOrigin(0.5f, 0.1f)
+                }
+                .dropShadow(
+                    shape = BellShape,
+                    shadow = DrawShadow(
+                        radius = 6.dp,
+                        spread = 0.dp,
+                        color = Color.Black.copy(alpha = 0.18f),
+                        offset = DpOffset(0.dp, 3.dp),
+                    ),
+                )
+                .drawWithCache {
+                    val matrix = Matrix().apply { scale(size.width / 100f, size.height / 90f) }
+                    val body = Path().apply { addPath(BellBodyPath); transform(matrix) }
+                    val clapper = Path().apply { addPath(BellClapperPath); transform(matrix) }
+                    val stroke = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round)
+                    val pivot = Offset(size.width * 0.5f, size.height * 76f / 90f)
+                    onDrawBehind {
+                        drawPath(body, bellFill)
+                        drawPath(body, bellStroke, style = stroke)
+                        rotate(clapperRotation.value, pivot) {
+                            drawPath(clapper, bellFill)
+                            drawPath(clapper, bellStroke, style = stroke)
+                        }
+                    }
+                }
+                .clickable {
+                    shake()
+                    onSelect()
+                },
         ) {
-            Icon(
-                imageVector = Icons.Filled.Notifications,
-                contentDescription = Copy.text(
-                    language,
-                    if (doingNow.notificationsEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff",
-                ),
-                tint = if (doingNow.notificationsEnabled) tokens.accent else tokens.muted,
-                modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = rotation.value },
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .widthIn(min = 104.dp)
+                    .padding(start = 30.dp, top = 36.dp, end = 30.dp, bottom = 20.dp),
+            ) {
+                Text(doingNow.emoji, fontSize = 20.sp, lineHeight = 20.sp)
+                Text(
+                    doingNow.name,
+                    color = bellText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp),
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                doingNow.memberCount.toString(),
+                color = tokens.muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
             )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = !busy) {
+                        shake()
+                        onToggle(!doingNow.notificationsEnabled)
+                    },
+            ) {
+                val tint = if (doingNow.notificationsEnabled) tokens.accent else tokens.muted
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = Copy.text(
+                        language,
+                        if (doingNow.notificationsEnabled) "doingNowNotificationsOn" else "doingNowNotificationsOff",
+                    ),
+                    tint = tint,
+                    modifier = Modifier.size(16.dp),
+                )
+                if (!doingNow.notificationsEnabled) {
+                    Canvas(Modifier.size(16.dp)) {
+                        val scale = size.width / 24f
+                        drawLine(
+                            color = tint,
+                            start = Offset(4f * scale, 4f * scale),
+                            end = Offset(16f * scale, 16f * scale),
+                            strokeWidth = 2.5f * scale,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
         }
     }
 }
