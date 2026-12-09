@@ -427,6 +427,36 @@ class RoomBehaviorTest {
     }
 
     @Test
+    fun sharedRoomsIncludeOnlyMutualMemberships() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550117")
+        register(minh, "Minh", "0905550118")
+        val linhId = mapper.readTree(linh.get("/api/me").bodyAsText()).path("id").asText()
+        val minhId = mapper.readTree(minh.get("/api/me").bodyAsText()).path("id").asText()
+        val sharedRoom = createRoom(linh, "Coffee circle")
+        minh.post("/api/rooms/$sharedRoom/join")
+        createRoom(minh, "Minh's room")
+        createRoom(linh, "Linh's room")
+
+        val shared = mapper.readTree(linh.get("/api/users/$minhId/shared-rooms").bodyAsText()).path("rooms")
+        assertEquals(listOf(sharedRoom), (0 until shared.size()).map { shared.path(it).path("id").asText() })
+        assertTrue(shared.path(0).path("joined").asBoolean())
+        val reverse = mapper.readTree(minh.get("/api/users/$linhId/shared-rooms").bodyAsText()).path("rooms")
+        assertEquals(listOf(sharedRoom), (0 until reverse.size()).map { reverse.path(it).path("id").asText() })
+
+        val anonymous = createClient { }
+        assertEquals(0, mapper.readTree(anonymous.get("/api/users/$minhId/shared-rooms").bodyAsText()).path("rooms").size())
+        assertEquals(0, mapper.readTree(linh.get("/api/users/$linhId/shared-rooms").bodyAsText()).path("rooms").size())
+        assertEquals(HttpStatusCode.NotFound, linh.get("/api/users/missing/shared-rooms").status)
+
+        minh.post("/api/rooms/$sharedRoom/leave")
+        assertEquals(0, mapper.readTree(linh.get("/api/users/$minhId/shared-rooms").bodyAsText()).path("rooms").size())
+    }
+
+    @Test
     fun roomPhotosAreQueuedAndPersistedInRoomsDirectory() = testApplication {
         val pendingJobs = mutableListOf<Runnable>()
         val renderedNames = mutableListOf<String>()

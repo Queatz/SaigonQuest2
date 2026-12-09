@@ -1087,6 +1087,13 @@ class InMemoryTownRepository : TownRepository {
             .sortedWith(compareByDescending<RoomRecord> { it.createdAt }.thenByDescending { it.id })
     }
 
+    override fun roomsForMember(userId: String): List<RoomRecord> = synchronized(this) {
+        roomMemberships.values
+            .filter { it.userId == userId }
+            .sortedWith(compareByDescending<RoomMember> { it.joinedAt }.thenByDescending { it.roomId })
+            .mapNotNull { rooms[it.roomId] }
+    }
+
     override fun deleteRoom(id: String): RoomRecord? = synchronized(this) {
         val removed = rooms.remove(id) ?: return@synchronized null
         roomMemberships.entries.removeIf { it.value.roomId == id }

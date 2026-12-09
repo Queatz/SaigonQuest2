@@ -522,4 +522,35 @@ class CoreStoresTest {
         assertEquals(true, resolved?.resolved)
         assertTrue(profile.state.value.features.single().resolved)
     }
+
+    @Test
+    fun profileStoreLoadsSharedRoomsForViewedUser() = runTest {
+        val storage = InMemoryTokenStorage(initialToken = "tok")
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                when (request.url.encodedPath) {
+                    "/api/users/u2" -> respond("""{"id":"u2","name":"Minh"}""", HttpStatusCode.OK, jsonHeaders)
+                    "/api/users/u2/shared-rooms" -> respond(
+                        """{"rooms":[{"id":"r1","name":"Coffee circle","photoUrl":"/media/rooms/r1.jpg","joined":true,"memberCount":2}],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = storage, serverOriginProvider = { "https://saigon.town" })
+        val storeScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val profile = quest.saigon.shared.store.ProfileStore(api, storeScope)
+
+        profile.loadUserProfile("u2")
+        advanceUntilIdle()
+
+        assertEquals("Minh", profile.state.value.viewedUser?.name)
+        val room = profile.state.value.viewedUserSharedRooms.single()
+        assertEquals("Coffee circle", room.name)
+        assertTrue(room.joined)
+        assertEquals("https://saigon.town/media/rooms/r1.jpg", room.photoUrl)
+    }
 }

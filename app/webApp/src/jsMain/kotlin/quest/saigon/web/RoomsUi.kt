@@ -45,6 +45,26 @@ internal fun discoverRoomsRow(
     return section
 }
 
+internal fun miniProfileSharedRooms(userId: String, router: HistoryRouter): HTMLElement {
+    val section = el("section", "community-panel mini-shared-rooms")
+    section.asDynamic().hidden = true
+    section.appendChild(el("h3", "profile-sheet-count", text = Town.t("sharedRooms")))
+    val cards = el("div", "room-card-row")
+    section.appendChild(cards)
+    launchAction(JsSharedHolder.scope) {
+        val res = JsSharedHolder.client.api.getUserSharedRooms(userId)
+        if (res is ApiResult.Success && section.asDynamic().isConnected != false) {
+            val rooms = res.value.rooms
+            if (rooms.isNotEmpty()) {
+                cards.clear()
+                rooms.forEach { room -> cards.appendChild(discoverRoomCard(room, router)) }
+                section.asDynamic().hidden = false
+            }
+        }
+    }
+    return section
+}
+
 internal fun locationRoomsSection(
     host: HTMLElement,
     router: HistoryRouter,

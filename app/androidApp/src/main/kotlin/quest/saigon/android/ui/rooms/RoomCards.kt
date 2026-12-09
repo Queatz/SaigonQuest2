@@ -69,6 +69,7 @@ fun RoomCardsRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 14.dp,
     enabled: Boolean = true,
+    includeCreateCard: Boolean = true,
 ) {
     val scrollState = rememberScrollState()
     Row(
@@ -78,7 +79,9 @@ fun RoomCardsRow(
             .padding(horizontal = horizontalPadding)
             .horizontalScroll(scrollState, enabled = enabled),
     ) {
-        CreateRoomCard(language = language, enabled = enabled, onClick = onCreateRoom)
+        if (includeCreateCard) {
+            CreateRoomCard(language = language, enabled = enabled, onClick = onCreateRoom)
+        }
         rooms.forEach { room ->
             RoomCard(room = room, language = language, enabled = enabled, onClick = { onRoomClick(room.id) })
         }

@@ -33,6 +33,7 @@ data class ProfileUiState(
     val viewedUserWants: List<WantDto> = emptyList(),
     val viewedUserActivities: List<ActivityDto> = emptyList(),
     val viewedUserProducts: List<ProductDto> = emptyList(),
+    val viewedUserSharedRooms: List<RoomDto> = emptyList(),
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
     val isFriendActionLoading: Boolean = false,
@@ -441,6 +442,7 @@ class ProfileStore(
                     viewedUserWants = emptyList(),
                     viewedUserActivities = emptyList(),
                     viewedUserProducts = emptyList(),
+                    viewedUserSharedRooms = emptyList(),
                     error = null,
                 )
             }
@@ -450,6 +452,7 @@ class ProfileStore(
             val wantsDef = scope.async { api.getUserWants(userId) }
             val activitiesDef = scope.async { api.getUserActivities(userId) }
             val productsDef = scope.async { api.getUserProducts(userId) }
+            val sharedRoomsDef = scope.async { api.getUserSharedRooms(userId) }
 
             val userRes = userDef.await()
             val postsRes = postsDef.await()
@@ -457,6 +460,7 @@ class ProfileStore(
             val wantsRes = wantsDef.await()
             val activitiesRes = activitiesDef.await()
             val productsRes = productsDef.await()
+            val sharedRoomsRes = sharedRoomsDef.await()
 
             when (userRes) {
                 is ApiResult.Success -> {
@@ -471,6 +475,7 @@ class ProfileStore(
                             viewedUserWants = (wantsRes as? ApiResult.Success)?.value?.wants.orEmpty(),
                             viewedUserActivities = (activitiesRes as? ApiResult.Success)?.value?.activities.orEmpty(),
                             viewedUserProducts = (productsRes as? ApiResult.Success)?.value?.products.orEmpty(),
+                            viewedUserSharedRooms = (sharedRoomsRes as? ApiResult.Success)?.value?.rooms.orEmpty(),
                             isLoading = false,
                         )
                     }

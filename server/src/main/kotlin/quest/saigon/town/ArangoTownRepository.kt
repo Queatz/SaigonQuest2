@@ -55,6 +55,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(ROOMS).ensurePersistentIndex(listOf("placeId", "createdAt"), PersistentIndexOptions())
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("roomKey", "joinedAt"), PersistentIndexOptions())
+        db.collection(ROOM_MEMBERSHIPS).ensurePersistentIndex(listOf("userKey", "joinedAt"), PersistentIndexOptions())
         db.collection(ROOM_ACTIONS).ensurePersistentIndex(listOf("roomKey", "createdAt"), PersistentIndexOptions())
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "userKey"), PersistentIndexOptions().unique(true))
         db.collection(EVENT_ATTENDANCES).ensurePersistentIndex(listOf("postKey", "joinedAt"), PersistentIndexOptions())
@@ -2103,6 +2104,18 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
 
     override fun roomsCreatedBy(userId: String): List<RoomRecord> = queryList(
         "FOR r IN $ROOMS FILTER r.createdBy == @userId SORT r.createdAt DESC, r._key DESC RETURN r",
+        mapOf("userId" to userId),
+    ).map(::roomFrom)
+
+    override fun roomsForMember(userId: String): List<RoomRecord> = queryList(
+        """
+        FOR m IN $ROOM_MEMBERSHIPS
+          FILTER m.userKey == @userId
+          SORT m.joinedAt DESC, m._key DESC
+          LET r = DOCUMENT("$ROOMS", m.roomKey)
+          FILTER r != null
+          RETURN r
+        """.trimIndent(),
         mapOf("userId" to userId),
     ).map(::roomFrom)
 

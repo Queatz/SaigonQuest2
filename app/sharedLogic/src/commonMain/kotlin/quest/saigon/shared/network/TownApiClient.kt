@@ -640,6 +640,9 @@ class TownApiClient(
     suspend fun getMyRooms(): ApiResult<RoomsPageDto> =
         get("/api/me/rooms", RoomsPageDto.serializer()).map(::normalizeRoomsUrls)
 
+    suspend fun getUserSharedRooms(userId: String): ApiResult<RoomsPageDto> =
+        get("/api/users/$userId/shared-rooms", RoomsPageDto.serializer()).map(::normalizeRoomsUrls)
+
     suspend fun getRooms(
         cursor: String? = null,
         limit: Int = 10,

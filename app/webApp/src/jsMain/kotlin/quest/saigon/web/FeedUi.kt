@@ -1189,6 +1189,9 @@ internal fun openMiniProfile(
         head.appendChild(copyLinkButton(host, "/u/$userId", "text-button profile-sheet-copy-link"))
     }
     body.appendChild(head)
+    if (userId.isNotBlank() && router != null && userId != Town.me?.id) {
+        body.appendChild(miniProfileSharedRooms(userId, router))
+    }
     if (userId.isNotBlank()) body.appendChild(miniProfileWants(userId, name, host, router))
     if (userId.isNotBlank() && router != null) body.appendChild(miniProfileActivities(userId, name, router, host))
     if (userId.isNotBlank() && router != null) body.appendChild(miniProfileProducts(userId, name, router, host))

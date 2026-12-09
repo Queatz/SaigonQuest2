@@ -95,6 +95,7 @@ import quest.saigon.android.ui.components.rememberDirectMessageOpener
 import quest.saigon.android.ui.shop.ProductEditorDialog
 import quest.saigon.android.ui.rooms.CreateRoomDialog
 import quest.saigon.android.ui.rooms.RoomActionDialog
+import quest.saigon.android.ui.rooms.RoomCardsRow
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ActivityDto
 import quest.saigon.shared.model.FeatureSuggestionDto
@@ -690,6 +691,23 @@ fun PublicUserProfileScreen(
                                     }
                                 }
                             }
+                        }
+                        if (profileState.viewedUserSharedRooms.isNotEmpty()) {
+                            Text(
+                                text = Copy.text(lang, "sharedRooms"),
+                                color = tokens.text,
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                            RoomCardsRow(
+                                rooms = profileState.viewedUserSharedRooms,
+                                language = lang,
+                                onCreateRoom = {},
+                                onRoomClick = { onNavigate(AppRoute.Room(it)) },
+                                horizontalPadding = 0.dp,
+                                includeCreateCard = false,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                         if (profileState.viewedUserWants.isNotEmpty()) {
                             Text(

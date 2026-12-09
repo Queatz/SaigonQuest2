@@ -92,6 +92,12 @@ class RoomService(
 
     fun mine(userId: String): List<RoomView> = repo.roomsCreatedBy(userId).map { view(it, userId, Limits.ROOM_CARD_MEMBER_LIMIT) }
 
+    fun shared(viewerId: String, otherUserId: String): List<RoomView> =
+        repo.roomsForMember(otherUserId)
+            .filter { repo.isRoomMember(it.id, viewerId) }
+            .take(10)
+            .map { view(it, viewerId, Limits.ROOM_CARD_MEMBER_LIMIT) }
+
     fun delete(actor: UserRecord, roomId: String) {
         val room = repo.findRoom(roomId) ?: throw TownException("not_found")
         if (room.createdBy != actor.id) throw TownException("forbidden")

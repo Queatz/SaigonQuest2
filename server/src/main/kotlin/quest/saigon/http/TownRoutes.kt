@@ -1947,6 +1947,17 @@ fun Route.townApi(services: TownServices) {
         )
     }
 
+    get("/users/{id}/shared-rooms") {
+        val user = services.repo.findUser(call.parameters["id"].orEmpty()) ?: return@get call.fail("not_found")
+        val viewer = call.user(services)
+        val rooms = if (viewer == null || viewer.id == user.id) {
+            emptyList()
+        } else {
+            services.rooms.shared(viewer.id, user.id)
+        }
+        call.respondJson(mapOf("rooms" to rooms.map(::roomPayload), "nextCursor" to null))
+    }
+
     get("/rooms") {
         val viewer = call.user(services)
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, Limits.ROOM_PAGE_SIZE)
