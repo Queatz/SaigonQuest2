@@ -242,7 +242,7 @@ class ThingService(
         return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
     }
 
-    fun topics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50)) + TopicRecord(
+    fun topics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50)).map(::ensureTopicTranslations) + TopicRecord(
         id = Limits.OTHER_TOPIC_ID,
         name = "Other",
         slug = "other",
@@ -254,12 +254,14 @@ class ThingService(
     private fun view(thing: ThingRecord, viewerId: String?, includePeople: Boolean): ThingView {
         if (thing.photoPath.isNullOrBlank()) enqueuePhoto(thing)
         val author = repo.findUser(thing.createdBy)
+        val topic = thing.topicId?.let { repo.findTopic(it) }?.let(::ensureTopicTranslations)
         val cap = if (includePeople) Limits.THING_SHEET_INTERESTED_LIMIT else Limits.THING_CARD_INTERESTED_LIMIT
         return ThingView(
             thing = thing,
             authorName = author?.name.orEmpty(),
             authorPhotoPath = author?.profilePhotoPath,
-            topicName = thing.topicId?.let { repo.findTopic(it)?.name },
+            topicName = topic?.name,
+            topicTranslations = topic?.translations,
             interested = viewerId != null && repo.isThingInterested(thing.id, viewerId),
             interestedPeople = repo.thingInterested(thing.id, null, cap).items,
         )
@@ -283,20 +285,39 @@ class ThingService(
         return if (blob == null || blob == thing.translations) thing else thing.copy(translations = blob)
     }
 
+    private fun ensureTopicTranslations(topic: TopicRecord): TopicRecord {
+        val blob = translations.ensure(
+            id = "topic:${topic.id}",
+            fields = mapOf("name" to topic.name),
+            current = topic.translations,
+            persist = { next ->
+                val live = repo.findTopic(topic.id) ?: return@ensure
+                if (TranslationService.sourceHash(mapOf("name" to live.name)) != next.sourceHash) return@ensure
+                if (live.translations?.let { it.sourceHash == next.sourceHash && it.status == TranslationService.STATUS_READY } == true) {
+                    return@ensure
+                }
+                repo.updateTopic(live.copy(translations = next))
+            },
+            maxLengths = mapOf("name" to Limits.TOPIC_NAME_MAX),
+        )
+        return if (blob == null || blob == topic.translations) topic else topic.copy(translations = blob)
+    }
+
     private fun resolveTopic(actor: UserRecord, topicId: String?, topicName: String?): TopicRecord? {
         val id = topicId?.trim()?.takeIf { it.isNotBlank() }
-        if (id != null) return repo.findTopic(id) ?: throw TownException("invalid_topic")
+        if (id != null) return (repo.findTopic(id) ?: throw TownException("invalid_topic")).let(::ensureTopicTranslations)
         val raw = topicName?.trim()?.takeIf { it.isNotBlank() } ?: return null
         val name = raw.replace(Regex("\\s+"), " ")
         if (name.length > Limits.TOPIC_NAME_MAX || name.any(Char::isISOControl)) throw TownException("invalid_topic_name")
         val slug = CommunityNames.slug(name)
-        repo.findTopicBySlug(slug)?.let { return it }
-        return try {
+        repo.findTopicBySlug(slug)?.let { return ensureTopicTranslations(it) }
+        val created = try {
             repo.insertTopic(TopicRecord(id = "", name = name, slug = slug, createdBy = actor.id, createdAt = clock()))
         } catch (error: TownException) {
             if (error.code != "topic_taken") throw error
             repo.findTopicBySlug(slug) ?: throw error
         }
+        return ensureTopicTranslations(created)
     }
 
     private fun attachPhoto(thingId: String, photo: ByteArray, previous: String? = null) {

@@ -544,6 +544,7 @@ private fun StoriesRow(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(4.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .graphicsLayer { alpha = 0.3f },
                         ) {
                             gridPosts.chunked(2).forEach { pair ->
@@ -682,7 +683,7 @@ private fun TopicChipsRow(
         )
         visibleTopics.forEach { topic ->
             SaigonPillChip(
-                label = if (topic.id == Limits.OTHER_TOPIC_ID) Copy.text(lang, "other") else topic.name,
+                label = if (topic.id == Limits.OTHER_TOPIC_ID) Copy.text(lang, "other") else ThingStore.localizedTopicName(topic, lang),
                 selected = topic.id in selectedTopicIds,
                 onClick = { onToggleTopic(topic.id) },
                 count = topic.thingCount,
@@ -762,7 +763,7 @@ private fun StartThingInput(
                     topics.forEach { topic ->
                         if (topic.id == Limits.OTHER_TOPIC_ID) return@forEach
                         SaigonPillChip(
-                            label = topic.name,
+                            label = ThingStore.localizedTopicName(topic, lang),
                             selected = !newTopicMode && selectedTopicId == topic.id,
                             onClick = {
                                 UiSounds.toggle()
@@ -923,7 +924,7 @@ private fun ThingCard(
         interactionSource = cardInteraction,
     ) {
         Text(
-            text = thing.topicName.orEmpty().ifBlank { Copy.text(lang, "other") },
+            text = ThingStore.localizedTopicName(thing, lang).ifBlank { Copy.text(lang, "other") },
             color = tokens.accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,

@@ -4805,14 +4805,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     ).map { string(it, "userKey") }
 
     override fun insertTopic(topic: TopicRecord): TopicRecord {
-        val doc = BaseDocument()
-        doc.addAttribute("name", topic.name)
-        doc.addAttribute("slug", topic.slug)
-        doc.addAttribute("createdBy", topic.createdBy)
-        doc.addAttribute("thingCount", topic.thingCount)
-        doc.addAttribute("createdAt", topic.createdAt)
         val key = try {
-            db.collection(TOPICS).insertDocument(doc).key
+            db.collection(TOPICS).insertDocument(topicDocument(topic)).key
         } catch (error: ArangoDBException) {
             if (error.errorNum == 1210) throw TownException("topic_taken")
             throw error
@@ -4827,6 +4821,12 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         "FOR t IN $TOPICS FILTER t.slug == @slug LIMIT 1 RETURN t",
         mapOf("slug" to slug),
     )?.let(::topicFrom)
+
+    override fun updateTopic(topic: TopicRecord): TopicRecord? {
+        if (!db.collection(TOPICS).documentExists(topic.id)) return null
+        db.collection(TOPICS).replaceDocument(topic.id, topicDocument(topic))
+        return topic
+    }
 
     override fun topics(limit: Int): List<TopicRecord> = queryList(
         """
@@ -5123,6 +5123,15 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         translations = translationBlobFrom(doc),
     )
 
+    private fun topicDocument(topic: TopicRecord): BaseDocument = BaseDocument().apply {
+        addAttribute("name", topic.name)
+        addAttribute("slug", topic.slug)
+        addAttribute("createdBy", topic.createdBy)
+        addAttribute("thingCount", topic.thingCount)
+        addAttribute("createdAt", topic.createdAt)
+        topic.translations?.let { addAttribute("translations", translationBlobMap(it)) }
+    }
+
     private fun topicFrom(doc: BaseDocument) = TopicRecord(
         id = doc.key,
         name = string(doc, "name"),
@@ -5130,6 +5139,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         createdBy = string(doc, "createdBy"),
         thingCount = long(doc, "thingCount"),
         createdAt = long(doc, "createdAt"),
+        translations = translationBlobFrom(doc),
     )
 
     private fun proposalDocument(proposal: ProposalRecord): BaseDocument = BaseDocument().apply {

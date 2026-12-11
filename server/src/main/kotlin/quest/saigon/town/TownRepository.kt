@@ -287,6 +287,7 @@ interface TownRepository {
     fun findTopic(id: String): TopicRecord?
     fun findTopicBySlug(slug: String): TopicRecord?
     fun topics(limit: Int): List<TopicRecord>
+    fun updateTopic(topic: TopicRecord): TopicRecord?
     fun topiclessThingCount(): Long
     fun adjustTopicThingCount(topicId: String, delta: Int)
     fun deleteTopic(id: String): TopicRecord?

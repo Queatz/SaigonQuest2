@@ -56,9 +56,9 @@ internal fun openInterestedUsersSheet(
 
     fun paint() {
         body.clear()
-        val thingText = (thing.text as? String).orEmpty()
+        val thingText = localizedTranslation(thing.translations, "text", (thing.text as? String).orEmpty())
         if (thingText.isNotBlank()) body.appendChild(el("div", "interested-thing", text = thingText))
-        val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+        val topicName = localizedTranslation(thing.translations, "topicName", (thing.topicName as? String).orEmpty()).ifBlank { Town.t("other") }
         body.appendChild(el("div", "interested-topic", text = topicName))
         if (noteStep) {
             body.appendChild(el("div", "interested-plan-label", text = planLabel()))

@@ -3323,7 +3323,32 @@ private fun thingPayload(view: ThingView): Map<String, Any?> {
         "interestedPeople" to view.interestedPeople.map { attendeePayload(it, includePhone = false) },
         "createdAt" to thing.createdAt,
     )
-    val translations = thing.translations ?: return payload
+    val thingTranslations = thing.translations
+    val topicTranslations = view.topicTranslations
+    val status = thingTranslations?.status ?: topicTranslations?.status ?: return payload
+    fun localeFields(locale: String): Map<String, String> {
+        val fields = thingTranslations?.locales?.get(locale).orEmpty().toMutableMap()
+        topicTranslations?.locales?.get(locale)?.get("name")?.let { fields["topicName"] = it }
+        return fields
+    }
+    return payload + (
+        "translations" to mapOf(
+            "status" to status,
+            "en" to localeFields("en"),
+            "vi" to localeFields("vi"),
+        )
+    )
+}
+
+private fun topicPayload(topic: TopicRecord): Map<String, Any?> {
+    val payload = mapOf(
+        "id" to topic.id,
+        "name" to topic.name,
+        "slug" to topic.slug,
+        "thingCount" to topic.thingCount,
+        "createdAt" to topic.createdAt,
+    )
+    val translations = topic.translations ?: return payload
     return payload + (
         "translations" to mapOf(
             "status" to translations.status,
@@ -3333,17 +3358,9 @@ private fun thingPayload(view: ThingView): Map<String, Any?> {
     )
 }
 
-private fun topicPayload(topic: TopicRecord) = mapOf(
-    "id" to topic.id,
-    "name" to topic.name,
-    "slug" to topic.slug,
-    "thingCount" to topic.thingCount,
-    "createdAt" to topic.createdAt,
-)
-
 private fun proposalPayload(view: ProposalView): Map<String, Any?> {
     val proposal = view.proposal
-    return mapOf(
+    val payload = mapOf(
         "id" to proposal.id,
         "thingId" to proposal.thingId,
         "thingText" to view.thingText,
@@ -3368,6 +3385,22 @@ private fun proposalPayload(view: ProposalView): Map<String, Any?> {
                 "status" to person.status,
             )
         },
+    )
+    val thingTranslations = view.thingTranslations
+    val topicTranslations = view.topicTranslations
+    val status = thingTranslations?.status ?: topicTranslations?.status ?: return payload
+    fun localeFields(locale: String): Map<String, String> {
+        val fields = mutableMapOf<String, String>()
+        thingTranslations?.locales?.get(locale)?.get("text")?.let { fields["text"] = it }
+        topicTranslations?.locales?.get(locale)?.get("name")?.let { fields["topicName"] = it }
+        return fields
+    }
+    return payload + (
+        "translations" to mapOf(
+            "status" to status,
+            "en" to localeFields("en"),
+            "vi" to localeFields("vi"),
+        )
     )
 }
 

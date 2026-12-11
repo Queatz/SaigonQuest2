@@ -187,7 +187,7 @@ private class HomeFeed(
         val visible = if (topicsExpanded) topics else topics.take(Limits.TOPICS_PREVIEW_COUNT)
         visible.forEach { topic ->
             val id = topic.id as String
-            val label = if (id == Limits.OTHER_TOPIC_ID) Town.t("other") else topic.name as String
+            val label = if (id == Limits.OTHER_TOPIC_ID) Town.t("other") else localizedTranslation(topic.translations, "name", topic.name as String)
             val count = num(topic.thingCount).toInt()
             chipsRow.appendChild(chip(label, id in selectedTopics, count) {
                 if (id in selectedTopics) selectedTopics.remove(id) else selectedTopics.add(id)
@@ -310,7 +310,7 @@ private fun startThingInput(
         topics().forEach { topic ->
             val id = topic.id as String
             if (id == Limits.OTHER_TOPIC_ID) return@forEach
-            topicChips.appendChild(chip(topic.name as String, !newTopicMode && selectedTopicId == id) {
+            topicChips.appendChild(chip(localizedTranslation(topic.translations, "name", topic.name as String), !newTopicMode && selectedTopicId == id) {
                 newTopicMode = false
                 newTopicInput.asDynamic().hidden = true
                 selectedTopicId = if (selectedTopicId == id) null else id
@@ -445,7 +445,7 @@ private fun thingCard(
     }
 
     card.onClick { openInterestedUsersSheet(shell, router, thing, ::reconcile) }
-    val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+    val topicName = localizedTranslation(thing.translations, "topicName", (thing.topicName as? String).orEmpty()).ifBlank { Town.t("other") }
     card.appendChild(el("div", "thing-topic", text = topicName))
     card.appendChild(el("div", "thing-text", text = localizedTranslation(thing.translations, "text", (thing.text as? String).orEmpty())))
     val photoUrl = (thing.photoUrl as? String)?.let(::prefixServerOrigin)

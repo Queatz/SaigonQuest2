@@ -1870,6 +1870,12 @@ class InMemoryTownRepository : TownRepository {
 
     override fun findTopicBySlug(slug: String): TopicRecord? = topics.values.firstOrNull { it.slug == slug }
 
+    override fun updateTopic(topic: TopicRecord): TopicRecord? {
+        if (!topics.containsKey(topic.id)) return null
+        topics[topic.id] = topic
+        return topic
+    }
+
     override fun topics(limit: Int): List<TopicRecord> = topics.values
         .sortedWith(
             compareByDescending<TopicRecord> { it.thingCount }

@@ -50,6 +50,7 @@ import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.saigonSoftShadow
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ProposalDto
+import quest.saigon.shared.store.ThingStore
 import quest.saigon.shared.platform.currentTimeMillis
 
 @Composable
@@ -219,11 +220,11 @@ private fun IncomingProposalCard(
         }
         if (proposal.thingText.isNotBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(text = proposal.thingText, color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = ThingStore.localizedProposalText(proposal, language), color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = proposal.topicName.ifBlank { Copy.text(language, "other") },
+            text = ThingStore.localizedProposalTopicName(proposal, language).ifBlank { Copy.text(language, "other") },
             color = tokens.muted,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -308,7 +309,7 @@ private fun PlanRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = plan.thingText.ifBlank { plan.senderName },
+                    text = ThingStore.localizedProposalText(plan, language).ifBlank { plan.senderName },
                     color = tokens.text,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -361,7 +362,7 @@ private fun OutgoingProposalCard(
     val tokens = LocalSaigonTokens.current
     SaigonCard(modifier = Modifier.fillMaxWidth()) {
         if (proposal.thingText.isNotBlank()) {
-            Text(text = proposal.thingText, color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = ThingStore.localizedProposalText(proposal, language), color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         if (proposal.note.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))

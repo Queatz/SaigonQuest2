@@ -140,9 +140,9 @@ private class PeekPanel(
         info.appendChild(el("div", "peek-expiry", text = Town.t(expiryKey, mapOf("count" to daysLeft.toString()))))
         head.appendChild(info)
         card.appendChild(head)
-        val thingText = (proposal.thingText as? String).orEmpty()
+        val thingText = localizedTranslation(proposal.translations, "text", (proposal.thingText as? String).orEmpty())
         if (thingText.isNotBlank()) card.appendChild(el("div", "peek-thing", text = thingText))
-        val topicName = (proposal.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+        val topicName = localizedTranslation(proposal.translations, "topicName", (proposal.topicName as? String).orEmpty()).ifBlank { Town.t("other") }
         card.appendChild(el("div", "peek-topic", text = topicName))
         val note = (proposal.note as? String).orEmpty()
         if (note.isNotBlank()) card.appendChild(el("div", "peek-note", text = note))
@@ -182,7 +182,7 @@ private class PeekPanel(
         row.appendChild(personFace((plan.senderPhotoUrl as? String)?.let(::prefixServerOrigin), (plan.senderName as? String).orEmpty()))
         val info = el("div", "peek-plan-info")
         val titleLine = el("div", "peek-plan-title-line")
-        val title = (plan.thingText as? String)?.takeIf { it.isNotBlank() } ?: (plan.senderName as? String).orEmpty()
+        val title = localizedTranslation(plan.translations, "text", (plan.thingText as? String).orEmpty()).takeIf { it.isNotBlank() } ?: (plan.senderName as? String).orEmpty()
         titleLine.appendChild(el("div", "peek-plan-title", text = title))
         if (num(plan.unreadCount) > 0) titleLine.appendChild(el("span", "unread-dot") { it.setAttribute("aria-hidden", "true") })
         info.appendChild(titleLine)
@@ -216,7 +216,7 @@ private class PeekPanel(
 
     private fun outgoingCard(proposal: dynamic): HTMLElement {
         val card = el("div", "home-card peek-card")
-        val thingText = (proposal.thingText as? String).orEmpty()
+        val thingText = localizedTranslation(proposal.translations, "text", (proposal.thingText as? String).orEmpty())
         if (thingText.isNotBlank()) card.appendChild(el("div", "peek-thing", text = thingText))
         val note = (proposal.note as? String).orEmpty()
         if (note.isNotBlank()) card.appendChild(el("div", "peek-note", text = note))

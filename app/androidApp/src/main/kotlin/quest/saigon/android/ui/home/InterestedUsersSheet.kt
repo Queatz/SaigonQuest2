@@ -57,6 +57,7 @@ import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.EventPersonDto
 import quest.saigon.shared.model.ThingDto
+import quest.saigon.shared.store.ThingStore
 
 @Composable
 fun InterestedUsersSheet(
@@ -122,7 +123,7 @@ fun InterestedUsersSheet(
         ) {
             if (thing.text.isNotBlank()) {
                 Text(
-                    text = thing.text,
+                    text = ThingStore.localizedText(thing, language),
                     color = tokens.text,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
@@ -130,7 +131,7 @@ fun InterestedUsersSheet(
                 Spacer(modifier = Modifier.height(4.dp))
             }
             Text(
-                text = thing.topicName.orEmpty().ifBlank { Copy.text(language, "other") },
+                text = ThingStore.localizedTopicName(thing, language).ifBlank { Copy.text(language, "other") },
                 color = tokens.muted,
                 fontSize = 13.sp,
             )

@@ -299,5 +299,25 @@ class ThingStore(
             val map = if (language == Language.VI) thing.translations?.vi else thing.translations?.en
             return map?.get("text")?.takeIf { it.isNotBlank() } ?: thing.text
         }
+
+        fun localizedTopicName(thing: ThingDto, language: Language): String {
+            val map = if (language == Language.VI) thing.translations?.vi else thing.translations?.en
+            return map?.get("topicName")?.takeIf { it.isNotBlank() } ?: thing.topicName.orEmpty()
+        }
+
+        fun localizedTopicName(topic: TopicDto, language: Language): String {
+            val map = if (language == Language.VI) topic.translations?.vi else topic.translations?.en
+            return map?.get("name")?.takeIf { it.isNotBlank() } ?: topic.name
+        }
+
+        fun localizedProposalText(proposal: ProposalDto, language: Language): String {
+            val map = if (language == Language.VI) proposal.translations?.vi else proposal.translations?.en
+            return map?.get("text")?.takeIf { it.isNotBlank() } ?: proposal.thingText
+        }
+
+        fun localizedProposalTopicName(proposal: ProposalDto, language: Language): String {
+            val map = if (language == Language.VI) proposal.translations?.vi else proposal.translations?.en
+            return map?.get("topicName")?.takeIf { it.isNotBlank() } ?: proposal.topicName
+        }
     }
 }

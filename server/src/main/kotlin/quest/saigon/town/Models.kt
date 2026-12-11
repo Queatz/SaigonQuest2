@@ -1077,6 +1077,7 @@ data class ThingView(
     val authorName: String,
     val authorPhotoPath: String?,
     val topicName: String? = null,
+    val topicTranslations: TranslationBlob? = null,
     val interested: Boolean = false,
     val interestedPeople: List<EventAttendee> = emptyList(),
 )
@@ -1093,6 +1094,7 @@ data class TopicRecord(
     val createdBy: String,
     val thingCount: Long = 0,
     val createdAt: Long,
+    val translations: TranslationBlob? = null,
 )
 
 object ProposalStatus {
@@ -1136,4 +1138,6 @@ data class ProposalView(
     val people: List<ProposalPerson>,
     val chatSummary: ChatSummary? = null,
     val topicName: String = "",
+    val thingTranslations: TranslationBlob? = null,
+    val topicTranslations: TranslationBlob? = null,
 )

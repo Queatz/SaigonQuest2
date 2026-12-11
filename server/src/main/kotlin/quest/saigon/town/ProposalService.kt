@@ -225,7 +225,7 @@ class ProposalService(
     private fun view(proposal: ProposalRecord, viewerId: String? = null): ProposalView {
         val sender = repo.findUser(proposal.senderId)
         val thing = repo.findThing(proposal.thingId)
-        val topicName = thing?.topicId?.let { repo.findTopic(it)?.name }.orEmpty()
+        val topic = thing?.topicId?.let { repo.findTopic(it) }
         val chatSummary = if (viewerId != null && proposal.chatId.isNotBlank()) {
             repo.chatSummary(proposal.chatId, viewerId)
         } else {
@@ -248,7 +248,9 @@ class ProposalService(
                 }
             },
             chatSummary = chatSummary,
-            topicName = topicName,
+            topicName = topic?.name.orEmpty(),
+            thingTranslations = thing?.translations?.takeIf { proposal.thingText.isBlank() || proposal.thingText == thing.text },
+            topicTranslations = topic?.translations,
         )
     }
 

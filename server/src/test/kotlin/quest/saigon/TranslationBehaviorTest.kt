@@ -413,6 +413,108 @@ class TranslationBehaviorTest {
         assertEquals("en:Tea walk", afterCurrentResult.path("translations").path("en").path("name").asText())
     }
 
+    @Test
+    fun thingsAndTopicsAreLocalizedAndOtherTopicStaysRaw() = testApplication {
+        var calls = 0
+        val translation = TranslationService(
+            translator = Translator { fields, locales ->
+                calls++
+                locales.associateWith { locale -> fields.mapValues { (_, value) -> "$locale:$value" } }
+            },
+            configured = true,
+            executor = Executor { it.run() },
+        )
+        val services = services({ 1_700_000_000_000L }, translation)
+        application { module(databaseHealth = { HealthStatus(true, "saigonquest", "3") }, services) }
+        val author = createClient { install(HttpCookies) }
+        register(author, "Linh", "0905550320")
+
+        val created = author.post("/api/things") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Coffee at the workshop","topicName":"Coffee"}""")
+        }
+        assertEquals(HttpStatusCode.Created, created.status)
+        val thing = mapper.readTree(created.bodyAsText())
+        val thingId = thing.path("id").asText()
+        assertEquals("Coffee at the workshop", thing.path("text").asText())
+        assertEquals("Coffee", thing.path("topicName").asText())
+        assertEquals("pending", thing.path("translations").path("status").asText())
+        assertFalse(thing.path("translations").has("sourceHash"))
+
+        val ready = mapper.readTree(author.get("/api/things/$thingId").bodyAsText())
+        assertEquals("ready", ready.path("translations").path("status").asText())
+        assertEquals("en:Coffee at the workshop", ready.path("translations").path("en").path("text").asText())
+        assertEquals("vi:Coffee at the workshop", ready.path("translations").path("vi").path("text").asText())
+        assertEquals("en:Coffee", ready.path("translations").path("en").path("topicName").asText())
+        assertEquals("vi:Coffee", ready.path("translations").path("vi").path("topicName").asText())
+        assertEquals("Coffee at the workshop", ready.path("text").asText())
+        assertEquals("Coffee", ready.path("topicName").asText())
+        assertEquals(2, calls)
+
+        val topics = mapper.readTree(author.get("/api/topics").bodyAsText()).path("topics")
+        val coffee = topics.first { it.path("name").asText() == "Coffee" }
+        assertEquals("ready", coffee.path("translations").path("status").asText())
+        assertEquals("en:Coffee", coffee.path("translations").path("en").path("name").asText())
+        assertEquals("vi:Coffee", coffee.path("translations").path("vi").path("name").asText())
+        assertFalse(coffee.path("translations").has("sourceHash"))
+        val other = topics.first { it.path("id").asText() == Limits.OTHER_TOPIC_ID }
+        assertFalse(other.has("translations"))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun proposalsCarryThingAndTopicTranslationsAndStayCanonical() = testApplication {
+        var calls = 0
+        val translation = TranslationService(
+            translator = Translator { fields, locales ->
+                calls++
+                locales.associateWith { locale -> fields.mapValues { (_, value) -> "$locale:$value" } }
+            },
+            configured = true,
+            executor = Executor { it.run() },
+        )
+        val services = services({ 1_700_000_000_000L }, translation)
+        application { module(databaseHealth = { HealthStatus(true, "saigonquest", "3") }, services) }
+        val author = createClient { install(HttpCookies) }
+        val viewer = createClient { install(HttpCookies) }
+        register(author, "Linh", "0905550322")
+        register(viewer, "Minh", "0905550323")
+        val viewerId = mapper.readTree(viewer.get("/api/me").bodyAsText()).path("id").asText()
+
+        val created = author.post("/api/things") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Coffee at the workshop","topicName":"Coffee"}""")
+        }
+        val thingId = mapper.readTree(created.bodyAsText()).path("id").asText()
+        author.get("/api/things/$thingId")
+        assertEquals(2, calls)
+
+        val interest = viewer.post("/api/things/$thingId/interest")
+        assertEquals(HttpStatusCode.OK, interest.status)
+        val proposal = author.post("/api/things/$thingId/proposals") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"note":"Join me","userIds":["$viewerId"]}""")
+        }
+        assertEquals(HttpStatusCode.Created, proposal.status)
+        val createdProposal = mapper.readTree(proposal.bodyAsText())
+        assertEquals("Coffee at the workshop", createdProposal.path("thingText").asText())
+        assertEquals("Coffee", createdProposal.path("topicName").asText())
+        assertEquals("ready", createdProposal.path("translations").path("status").asText())
+        assertEquals("en:Coffee at the workshop", createdProposal.path("translations").path("en").path("text").asText())
+        assertEquals("vi:Coffee", createdProposal.path("translations").path("vi").path("topicName").asText())
+        assertFalse(createdProposal.path("translations").has("sourceHash"))
+        assertEquals(2, calls)
+
+        val incoming = mapper.readTree(viewer.get("/api/me/proposals").bodyAsText()).path("proposals")
+        assertEquals("ready", incoming[0].path("translations").path("status").asText())
+        assertEquals("vi:Coffee at the workshop", incoming[0].path("translations").path("vi").path("text").asText())
+        assertEquals("en:Coffee", incoming[0].path("translations").path("en").path("topicName").asText())
+        val outgoing = mapper.readTree(author.get("/api/me/proposals?box=outgoing").bodyAsText()).path("proposals")
+        assertEquals("en:Coffee at the workshop", outgoing[0].path("translations").path("en").path("text").asText())
+        assertEquals("Coffee at the workshop", outgoing[0].path("thingText").asText())
+        assertEquals(2, calls)
+    }
+
     private suspend fun register(client: io.ktor.client.HttpClient, name: String, phone: String) {
         val response = client.post("/api/auth/register") {
             contentType(ContentType.Application.Json)

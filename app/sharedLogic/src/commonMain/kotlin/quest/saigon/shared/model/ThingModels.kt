@@ -39,6 +39,7 @@ data class TopicDto(
     val slug: String = "",
     val thingCount: Long = 0L,
     val createdAt: Long = 0L,
+    val translations: ActivityTranslationsDto? = null,
 )
 
 @Serializable
@@ -79,6 +80,7 @@ data class ProposalDto(
     val lastMessageText: String = "",
     val lastMessageSenderName: String = "",
     val unreadCount: Long = 0L,
+    val translations: ActivityTranslationsDto? = null,
 )
 
 @Serializable
