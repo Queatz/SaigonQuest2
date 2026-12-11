@@ -1942,26 +1942,29 @@ fun FeatureSuggestionsScreen(
         onBack = onBack,
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SaigonTextField(
                     value = input,
                     onValueChange = { if (it.length <= Limits.FEATURE_MAX) input = it },
                     placeholder = Copy.text(lang, "suggestFeatureHint"),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    singleLine = false,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                SaigonPrimaryButton(
-                    text = Copy.text(lang, "submitFeature"),
-                    enabled = input.isNotBlank() && !state.isMutating,
-                    dimWhenDisabled = false,
-                    onClick = {
-                        val text = input.trim()
-                        scope.launch {
-                            if (shared.profile.createFeature(text) != null) input = ""
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    SaigonPrimaryButton(
+                        text = Copy.text(lang, "submitFeature"),
+                        enabled = input.isNotBlank() && !state.isMutating,
+                        dimWhenDisabled = false,
+                        onClick = {
+                            val text = input.trim()
+                            scope.launch {
+                                if (shared.profile.createFeature(text) != null) input = ""
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             if (state.isLoading && state.features.isEmpty()) {
@@ -1985,12 +1988,44 @@ fun FeatureSuggestionsScreen(
                                 .fillMaxWidth()
                                 .alpha(if (feat.resolved) 0.72f else 1f),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(feat.text, color = tokens.text, fontWeight = FontWeight.Medium)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    itemVerticalAlignment = Alignment.CenterVertically,
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (feat.voted) tokens.accent else tokens.surface)
+                                        .border(
+                                            2.dp,
+                                            if (feat.voted) tokens.accent else tokens.line,
+                                            RoundedCornerShape(12.dp),
+                                        )
+                                        .clickable { scope.launch { shared.profile.voteFeature(feat.id) } }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        "▲",
+                                        fontSize = 13.sp,
+                                        lineHeight = 14.sp,
+                                        color = if (feat.voted) Color.White else tokens.text,
+                                    )
+                                    Text(
+                                        feat.voteCount.toString(),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (feat.voted) Color.White else tokens.text,
+                                    )
+                                    Text(
+                                        Copy.text(lang, if (feat.voted) "voted" else "vote").uppercase(),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (feat.voted) Color.White else tokens.muted,
+                                    )
+                                }
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
                                 ) {
                                     if (feat.resolved) {
                                         Text(
@@ -2000,29 +2035,25 @@ fun FeatureSuggestionsScreen(
                                             color = tokens.accent,
                                         )
                                     }
-                                    SaigonTinyPill(
-                                        label = Copy.text(lang, if (feat.voted) "voted" else "vote"),
-                                        selected = feat.voted,
-                                        onClick = { scope.launch { shared.profile.voteFeature(feat.id) } },
-                                    )
-                                    Text(
-                                        Copy.text(lang, "votes", mapOf("count" to feat.voteCount.toString())),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = tokens.muted,
-                                    )
+                                    Text(feat.text, color = tokens.text, fontWeight = FontWeight.Medium)
                                     if (sessionState.me?.admin == true) {
-                                        if (!feat.resolved) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            itemVerticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            if (!feat.resolved) {
+                                                SaigonTinyPill(
+                                                    label = Copy.text(lang, "resolveFeature"),
+                                                    onClick = { scope.launch { shared.profile.resolveFeature(feat.id) } },
+                                                )
+                                            }
                                             SaigonTinyPill(
-                                                label = Copy.text(lang, "resolveFeature"),
-                                                onClick = { scope.launch { shared.profile.resolveFeature(feat.id) } },
+                                                label = Copy.text(lang, "delete"),
+                                                danger = true,
+                                                onClick = { pendingDeleteFeature = feat },
                                             )
                                         }
-                                        SaigonTinyPill(
-                                            label = Copy.text(lang, "delete"),
-                                            danger = true,
-                                            onClick = { pendingDeleteFeature = feat },
-                                        )
                                     }
                                 }
                             }

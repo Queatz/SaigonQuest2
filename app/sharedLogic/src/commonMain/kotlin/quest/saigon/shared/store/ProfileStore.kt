@@ -386,6 +386,14 @@ class ProfileStore(
     }
 
     suspend fun voteFeature(id: String): FeatureSuggestionDto? {
+        val previous = _state.value.features.firstOrNull { it.id == id } ?: return null
+        val optimistic = previous.copy(
+            voted = !previous.voted,
+            voteCount = previous.voteCount + if (previous.voted) -1 else 1,
+        )
+        _state.update { prev ->
+            prev.copy(features = prev.features.map { if (it.id == id) optimistic else it })
+        }
         return when (val res = api.voteFeature(id)) {
             is ApiResult.Success -> {
                 val updated = res.value
@@ -395,7 +403,12 @@ class ProfileStore(
                 updated
             }
             is ApiResult.Failure -> {
-                _state.update { it.copy(error = res.message) }
+                _state.update { prev ->
+                    prev.copy(
+                        features = prev.features.map { if (it.id == id) previous else it },
+                        error = res.message,
+                    )
+                }
                 null
             }
         }

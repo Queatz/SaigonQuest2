@@ -5719,9 +5719,12 @@ span.event-face {
     resize: vertical;
 }
 
+.feature-form button { justify-self: end; }
+
 .feature-row {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
     margin: 8px 0;
     padding: 12px;
     border: 2px solid var(--line);
@@ -5730,20 +5733,62 @@ span.event-face {
 
 .feature-row.resolved { opacity: 0.72; }
 
+.feature-vote {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 58px;
+    padding: 8px 10px;
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.feature-vote-arrow { font-size: 13px; line-height: 1; }
+
+.feature-vote-count { font-size: 16px; font-weight: 800; line-height: 1.1; }
+
+.feature-vote-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.feature-vote.voted {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.feature-vote.voted .feature-vote-label { color: #fff; }
+
+.feature-vote:disabled { opacity: 0.6; cursor: default; }
+
+.feature-body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+}
+
 .feature-text {
     margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
 }
 
-.feature-meta {
+.feature-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
-
-.feature-votes { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 .feature-resolved {
     font-size: 11px;

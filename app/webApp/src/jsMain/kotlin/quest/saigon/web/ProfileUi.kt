@@ -467,9 +467,40 @@ internal fun featureSuggestionsScreen(router: HistoryRouter): HTMLElement {
     shell.appendChild(pageHead(router, Town.t("allFeatures"), showProfile = false))
     val body = el("div", "page-body")
     val list = el("div", "feature-list")
+    val admin = Town.me?.admin == true
+    val form = el("div", "feature-form")
+    val input = el("textarea")
+    input.setAttribute("maxlength", Limits.FEATURE_MAX.toString())
+    input.setAttribute("placeholder", Town.t("suggestFeatureHint"))
+    val submit = el("button", "secondary", text = Town.t("submitFeature"))
+    submit.setAttribute("type", "button")
+    submit.onClick {
+        val text = (input.asDynamic().value as String).trim()
+        if (text.isEmpty()) {
+            toast(shell, Town.t("invalidFeature"))
+            return@onClick
+        }
+        submit.setAttribute("disabled", "disabled")
+        val payload = js("({})")
+        payload.text = text
+        http("POST", "/api/features", jsonStringify(payload)) { status, responseBody ->
+            submit.removeAttribute("disabled")
+            if (status == 200 || status == 201) {
+                input.asDynamic().value = ""
+                toast(shell, Town.t("featureSubmitted"))
+                list.querySelector(".hint")?.remove()
+                list.insertBefore(featureRow(parseJson(responseBody), shell, router, admin), list.firstChild)
+            } else {
+                toast(shell, errorText(responseBody, status))
+            }
+        }
+    }
+    form.appendChild(input)
+    form.appendChild(submit)
+    body.appendChild(form)
     body.appendChild(list)
     shell.appendChild(body)
-    loadFeatures(list, shell, router, limit = 100, openOnly = false, admin = Town.me?.admin == true)
+    loadFeatures(list, shell, router, limit = 100, openOnly = false, admin = admin)
     return shell
 }
 
@@ -543,6 +574,7 @@ private fun loadFeatures(
 
 private fun featureRow(item: dynamic, shell: HTMLElement, router: HistoryRouter, admin: Boolean): HTMLElement {
     val row = el("article", "feature-row")
+    var voteBusy = false
     fun paint(current: dynamic) {
         row.clear()
         if (current.resolved == true) {
@@ -550,37 +582,50 @@ private fun featureRow(item: dynamic, shell: HTMLElement, router: HistoryRouter,
         } else {
             row.asDynamic().classList.remove("resolved")
         }
-        row.appendChild(el("p", "feature-text", text = current.text as? String ?: ""))
-        val meta = el("div", "feature-meta")
-        if (current.resolved == true) {
-            meta.appendChild(el("span", "feature-resolved", text = Town.t("featureResolved")))
-        }
         val voted = current.voted == true
-        val vote = el("button", if (voted) "tiny voted" else "tiny", text = Town.t(if (voted) "voted" else "vote"))
-        vote.setAttribute("type", "button")
+        val count = num(current.voteCount).toLong()
+        val voteLabel = Town.t(if (voted) "voted" else "vote")
+        val vote = el("button", if (voted) "feature-vote voted" else "feature-vote") { button ->
+            button.setAttribute("type", "button")
+            button.setAttribute("aria-pressed", voted.toString())
+            button.setAttribute("aria-label", "$voteLabel · $count")
+            button.setAttribute("title", voteLabel)
+        }
+        vote.appendChild(el("span", "feature-vote-arrow", text = "▲"))
+        vote.appendChild(el("span", "feature-vote-count", text = count.toString()))
+        vote.appendChild(el("span", "feature-vote-label", text = voteLabel))
         vote.onClick {
             if (Town.me == null) {
                 toast(shell, Town.t("needSignInToVote"))
                 return@onClick
             }
-            val id = current.id as String
-            vote.setAttribute("disabled", "disabled")
-            http("POST", "/api/features/$id/vote") { status, body ->
-                vote.removeAttribute("disabled")
-                if (status == 200) paint(parseJson(body)) else toast(shell, errorText(body, status))
+            if (voteBusy) return@onClick
+            voteBusy = true
+            val optimistic = js("({})")
+            optimistic.id = current.id
+            optimistic.text = current.text
+            optimistic.resolved = current.resolved
+            optimistic.voted = !voted
+            optimistic.voteCount = count + if (voted) -1 else 1
+            paint(optimistic)
+            http("POST", "/api/features/${current.id}/vote") { status, body ->
+                voteBusy = false
+                if (status == 200) paint(parseJson(body)) else {
+                    paint(current)
+                    toast(shell, errorText(body, status))
+                }
             }
         }
-        meta.appendChild(vote)
-        meta.appendChild(
-            el(
-                "span",
-                "feature-votes",
-                text = Town.t("votes", mapOf("count" to num(current.voteCount).toLong().toString())),
-            ),
-        )
+        row.appendChild(vote)
+        val content = el("div", "feature-body")
+        if (current.resolved == true) {
+            content.appendChild(el("span", "feature-resolved", text = Town.t("featureResolved")))
+        }
+        content.appendChild(el("p", "feature-text", text = current.text as? String ?: ""))
         if (admin) {
+            val actions = el("div", "feature-actions")
             if (current.resolved != true) {
-                meta.appendChild(el("button", "tiny", text = Town.t("resolveFeature")) { button ->
+                actions.appendChild(el("button", "tiny", text = Town.t("resolveFeature")) { button ->
                     button.setAttribute("type", "button")
                     button.onClick {
                         button.setAttribute("disabled", "disabled")
@@ -593,7 +638,7 @@ private fun featureRow(item: dynamic, shell: HTMLElement, router: HistoryRouter,
                     }
                 })
             }
-            meta.appendChild(el("button", "tiny danger", text = Town.t("delete")) { button ->
+            actions.appendChild(el("button", "tiny danger", text = Town.t("delete")) { button ->
                 button.setAttribute("type", "button")
                 button.onClick {
                     confirmDialog(shell, Town.t("deleteFeatureAsk"), Town.t("deleteFeatureHint")) {
@@ -608,8 +653,9 @@ private fun featureRow(item: dynamic, shell: HTMLElement, router: HistoryRouter,
                     }
                 }
             })
+            content.appendChild(actions)
         }
-        row.appendChild(meta)
+        row.appendChild(content)
     }
     paint(item)
     return row
