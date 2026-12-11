@@ -286,6 +286,7 @@ interface TownRepository {
     fun findTopic(id: String): TopicRecord?
     fun findTopicBySlug(slug: String): TopicRecord?
     fun topics(limit: Int): List<TopicRecord>
+    fun topiclessThingCount(): Long
     fun insertProposal(proposal: ProposalRecord): ProposalRecord
     fun findProposal(id: String): ProposalRecord?
     fun updateProposal(proposal: ProposalRecord): ProposalRecord?

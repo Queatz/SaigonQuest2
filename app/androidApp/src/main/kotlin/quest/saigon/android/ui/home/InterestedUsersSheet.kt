@@ -1,6 +1,8 @@
 package quest.saigon.android.ui.home
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -289,6 +295,7 @@ fun InterestedUsersSheet(
                                 photoUrl = person.photoUrl,
                                 name = person.name,
                                 location = person.location,
+                                intro = person.intro,
                                 selectable = true,
                                 selected = isSelected,
                                 onFaceClick = {
@@ -340,6 +347,7 @@ private fun InterestedPersonRow(
     photoUrl: String?,
     name: String,
     location: String?,
+    intro: String? = null,
     enabled: Boolean = true,
     selectable: Boolean = false,
     selected: Boolean = false,
@@ -371,21 +379,36 @@ private fun InterestedPersonRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!location.isNullOrBlank()) {
+            val secondary = listOfNotNull(
+                location?.takeIf { it.isNotBlank() },
+                intro?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (secondary.isNotBlank()) {
                 Text(
-                    text = location,
+                    text = secondary,
                     color = tokens.muted,
                     fontSize = 12.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (selectable) {
+            val checkScale = remember { Animatable(1f) }
+            LaunchedEffect(selected) {
+                if (selected) {
+                    checkScale.snapTo(0.6f)
+                    checkScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
+                }
+            }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(24.dp)
+                    .graphicsLayer {
+                        scaleX = checkScale.value
+                        scaleY = checkScale.value
+                    }
                     .clip(CircleShape)
                     .then(
                         if (selected) Modifier.background(tokens.accent)
@@ -393,7 +416,12 @@ private fun InterestedPersonRow(
                     ),
             ) {
                 if (selected) {
-                    Text(text = "✓", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }

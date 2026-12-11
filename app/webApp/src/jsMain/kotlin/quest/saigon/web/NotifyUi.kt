@@ -171,7 +171,7 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
             item.appendChild(headRow)
             val proposalStatus = (note.proposalStatus as? String).orEmpty()
             if (type.startsWith("proposal_")) {
-                val topicName = (note.topicName as? String).orEmpty()
+                val topicName = (note.topicName as? String).orEmpty().ifBlank { Town.t("other") }
                 val contextLine = listOf(contextName, topicName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                 if (contextLine.isNotBlank()) item.appendChild(el("span", "notify-thing", text = contextLine))
                 val peopleArr = note.people

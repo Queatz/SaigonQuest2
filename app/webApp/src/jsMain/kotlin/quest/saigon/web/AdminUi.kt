@@ -564,8 +564,8 @@ private fun adminThingRow(thing: dynamic, shell: HTMLElement): HTMLElement {
     face.asDynamic().classList.add("tiny")
     meta.appendChild(face)
     meta.appendChild(el("span", text = authorName))
-    val topicName = thing.topicName as? String
-    if (!topicName.isNullOrBlank()) meta.appendChild(el("span", "admin-thing-topic", text = topicName))
+    val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+    meta.appendChild(el("span", "admin-thing-topic", text = topicName))
     copy.appendChild(meta)
     copy.appendChild(
         el("p", "admin-user-count", text = Town.t("interestedCount", mapOf("count" to num(thing.interestedCount).toLong().toString()))),

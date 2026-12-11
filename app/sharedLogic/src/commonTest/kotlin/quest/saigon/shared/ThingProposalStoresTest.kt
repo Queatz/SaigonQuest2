@@ -9,14 +9,17 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import quest.saigon.shared.model.ChatAttachmentDto
 import quest.saigon.shared.model.CreateThingRequest
+import quest.saigon.shared.model.MeDto
 import quest.saigon.shared.model.NotificationDto
 import quest.saigon.shared.model.ProposalDto
 import quest.saigon.shared.network.TownApiClient
@@ -137,6 +140,65 @@ class ThingProposalStoresTest {
         val people = store.interested("t1")
         assertEquals("D1", people?.people?.single()?.location)
         assertEquals("https://saigon.town/api/users/u2/photo", people?.people?.single()?.photoUrl)
+    }
+
+    @Test
+    fun toggleInterestOptimisticallyUpdatesFaces() = runTest {
+        val joinGate = CompletableDeferred<Unit>()
+        val leaveGate = CompletableDeferred<Unit>()
+        val me = MeDto(id = "u1", name = "Me", photoUrl = "/api/users/u1/photo", location = "D2", intro = "Hi")
+        val joinedJson =
+            """{"id":"t1","createdBy":"u2","authorName":"An","text":"Coffee crawl","interestedCount":3,"interested":true,"interestedPeople":[{"id":"u1","name":"Me","photoUrl":"/api/users/u1/photo","location":"D2","intro":"Hi"},{"id":"u2","name":"An","location":"D1"}],"createdAt":10}"""
+        val leftJson =
+            """{"id":"t1","createdBy":"u2","authorName":"An","text":"Coffee crawl","interestedCount":2,"interested":false,"interestedPeople":[{"id":"u2","name":"An","location":"D1"}],"createdAt":10}"""
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val path = req.url.encodedPath
+                when {
+                    req.method == HttpMethod.Get && path == "/api/things" -> respond(
+                        """{"things":[$thing1Json],"nextCursor":null}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                    req.method == HttpMethod.Post && path == "/api/things/t1/interest" -> {
+                        joinGate.await()
+                        respond(joinedJson, HttpStatusCode.OK, jsonHeaders)
+                    }
+                    req.method == HttpMethod.Delete && path == "/api/things/t1/interest" -> {
+                        leaveGate.await()
+                        respond(leftJson, HttpStatusCode.OK, jsonHeaders)
+                    }
+                    else -> respond("""{"error":"not_found"}""", HttpStatusCode.NotFound, jsonHeaders)
+                }
+            }
+        })
+        val api = TownApiClient(engine = engine, tokenStorage = InMemoryTokenStorage("tok"), serverOriginProvider = { "https://saigon.town" })
+        val unconfined = UnconfinedTestDispatcher(testScheduler)
+        val store = ThingStore(api, CoroutineScope(unconfined), meProvider = { me })
+
+        store.loadThings()
+        advanceUntilIdle()
+        assertEquals(listOf("u2"), store.state.value.things.single().interestedPeople.map { it.id })
+
+        val join = async(unconfined) { store.toggleInterest("t1", currentlyInterested = false) }
+        val optimisticJoin = store.state.value.things.single()
+        assertTrue(optimisticJoin.interested)
+        assertEquals(3L, optimisticJoin.interestedCount)
+        assertEquals(listOf("u1", "u2"), optimisticJoin.interestedPeople.map { it.id })
+        assertEquals("Me", optimisticJoin.interestedPeople.first().name)
+        joinGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("u1", "u2"), join.await()?.interestedPeople?.map { it.id })
+
+        val leave = async(unconfined) { store.toggleInterest("t1", currentlyInterested = true) }
+        val optimisticLeave = store.state.value.things.single()
+        assertFalse(optimisticLeave.interested)
+        assertEquals(2L, optimisticLeave.interestedCount)
+        assertEquals(listOf("u2"), optimisticLeave.interestedPeople.map { it.id })
+        leaveGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("u2"), leave.await()?.interestedPeople?.map { it.id })
     }
 
     @Test

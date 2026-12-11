@@ -49,6 +49,16 @@ class TownRulesTest {
         assertEquals("Plan with everyone (5)", Copy.text(Language.EN, "planWithEveryone", mapOf("count" to "5")))
         assertEquals("Expires in 1 day", Copy.text(Language.EN, "expiresInDays", mapOf("count" to "1")))
         assertEquals("Expires in 3 days", Copy.text(Language.EN, "expiresInDays", mapOf("count" to "3")))
+        assertEquals(8, Limits.TOPICS_PREVIEW_COUNT)
+        assertEquals("__other__", Limits.OTHER_TOPIC_ID)
+        assertEquals("See less", Copy.text(Language.EN, "seeLess"))
+        assertEquals("Thu gọn", Copy.text(Language.VI, "seeLess"))
+        assertEquals("Other", Copy.text(Language.EN, "other"))
+        assertEquals("Khác", Copy.text(Language.VI, "other"))
+        assertEquals("View full profile", Copy.text(Language.EN, "viewFullProfile"))
+        assertEquals("Xem trang cá nhân", Copy.text(Language.VI, "viewFullProfile"))
+        assertEquals("Message", Copy.text(Language.EN, "messageAction"))
+        assertEquals("Nhắn tin", Copy.text(Language.VI, "messageAction"))
     }
 
     @Test

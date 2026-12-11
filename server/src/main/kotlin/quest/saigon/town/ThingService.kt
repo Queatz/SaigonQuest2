@@ -102,7 +102,14 @@ class ThingService(
         return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
     }
 
-    fun topics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50))
+    fun topics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50)) + TopicRecord(
+        id = Limits.OTHER_TOPIC_ID,
+        name = "Other",
+        slug = "other",
+        createdBy = "",
+        thingCount = repo.topiclessThingCount(),
+        createdAt = 0L,
+    )
 
     private fun view(thing: ThingRecord, viewerId: String?, includePeople: Boolean): ThingView {
         val author = repo.findUser(thing.createdBy)

@@ -655,8 +655,8 @@ private fun interestsPanel(host: HTMLElement, router: HistoryRouter): HTMLElemen
 
 private fun interestRow(host: HTMLElement, router: HistoryRouter, thing: dynamic, onChanged: () -> Unit): HTMLElement {
     val card = el("div", "home-card interest-card")
-    val topicName = (thing.topicName as? String).orEmpty()
-    if (topicName.isNotBlank()) card.appendChild(el("div", "thing-topic", text = topicName))
+    val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+    card.appendChild(el("div", "thing-topic", text = topicName))
     card.appendChild(el("div", "thing-text", text = localizedTranslation(thing.translations, "text", (thing.text as? String).orEmpty())))
     val people = thing.interestedPeople
     val count = num(people.length).toInt()

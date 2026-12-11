@@ -221,10 +221,13 @@ private fun IncomingProposalCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(text = proposal.thingText, color = tokens.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
-        if (proposal.topicName.isNotBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(text = proposal.topicName, color = tokens.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = proposal.topicName.ifBlank { Copy.text(language, "other") },
+            color = tokens.muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
         if (proposal.note.isNotBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = proposal.note, color = tokens.muted, fontSize = 13.sp)

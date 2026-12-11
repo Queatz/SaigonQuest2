@@ -573,10 +573,11 @@ fun AdminScreen(
                                             ) {
                                                 UserAvatar(photoUrl = thing.authorPhotoUrl, name = thing.authorName, size = 20.dp, borderWidth = 0.dp)
                                                 Text(thing.authorName, fontSize = 13.sp, color = tokens.muted)
-                                                val topicName = thing.topicName.orEmpty()
-                                                if (topicName.isNotBlank()) {
-                                                    Text(topicName, fontSize = 13.sp, color = tokens.muted)
-                                                }
+                                                Text(
+                                                    text = thing.topicName.orEmpty().ifBlank { Copy.text(lang, "other") },
+                                                    fontSize = 13.sp,
+                                                    color = tokens.muted,
+                                                )
                                             }
                                             Text(
                                                 Copy.text(lang, "interestedCount", mapOf("count" to thing.interestedCount.toString())),

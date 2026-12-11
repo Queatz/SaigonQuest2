@@ -1739,7 +1739,11 @@ class InMemoryTownRepository : TownRepository {
     }
 
     override fun thingsPage(cursor: String?, limit: Int, topicIds: List<String>, popularFirst: Boolean): ThingPage {
-        val matching = things.values.filter { topicIds.isEmpty() || it.topicId in topicIds }
+        val includeOther = Limits.OTHER_TOPIC_ID in topicIds
+        val realIds = topicIds.filter { it != Limits.OTHER_TOPIC_ID }
+        val matching = things.values.filter {
+            topicIds.isEmpty() || (includeOther && it.topicId == null) || it.topicId in realIds
+        }
         return if (popularFirst) {
             val sorted = matching.sortedWith(
                 compareByDescending<ThingRecord> { it.interestedCount }
@@ -1869,6 +1873,8 @@ class InMemoryTownRepository : TownRepository {
                 .thenByDescending { it.id },
         )
         .take(limit)
+
+    override fun topiclessThingCount(): Long = things.values.count { it.topicId == null }.toLong()
 
     override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
         val stored = proposal.copy(id = proposal.id.ifBlank { newId() })

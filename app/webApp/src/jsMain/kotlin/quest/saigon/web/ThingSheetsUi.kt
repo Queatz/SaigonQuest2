@@ -30,12 +30,12 @@ internal fun openInterestedUsersSheet(
 
     fun selectedPeople(): List<dynamic> = people.filter { (it.id as String) in selected }
 
-    fun faceButton(photoUrl: String?, name: String, id: String): HTMLElement {
+    fun faceButton(photoUrl: String?, name: String, id: String, location: String = "", intro: String = ""): HTMLElement {
         val button = el("button", "face-btn") { it.setAttribute("type", "button"); it.setAttribute("aria-label", name) }
         button.appendChild(personFace(photoUrl, name))
         button.asDynamic().addEventListener("click", { event: dynamic ->
             event.stopPropagation()
-            router.navigate("/u/${encodeQuery(id)}")
+            openMiniProfile(document.body, name, photoUrl, location, intro, id, router)
         })
         return button
     }
@@ -62,12 +62,14 @@ internal fun openInterestedUsersSheet(
             body.appendChild(el("div", "interested-plan-label", text = planLabel()))
             val invitees = if (selected.isEmpty()) people.take(maxOthers) else selectedPeople()
             val faces = el("div", "peek-faces interested-faces")
-            if (me != null) faces.appendChild(faceButton(me.photoUrl?.let(::prefixServerOrigin), me.name, me.id))
+            if (me != null) faces.appendChild(faceButton(me.photoUrl?.let(::prefixServerOrigin), me.name, me.id, me.location, me.intro))
             invitees.forEach { person ->
                 faces.appendChild(faceButton(
                     (person.photoUrl as? String)?.let(::prefixServerOrigin),
                     (person.name as? String).orEmpty(),
                     person.id as String,
+                    (person.location as? String).orEmpty(),
+                    (person.intro as? String).orEmpty(),
                 ))
             }
             body.appendChild(faces)
@@ -132,7 +134,7 @@ internal fun openInterestedUsersSheet(
             face.asDynamic().classList.add("face-link")
             face.asDynamic().addEventListener("click", { event: dynamic ->
                 event.stopPropagation()
-                router.navigate("/u/${encodeQuery(me.id)}")
+                openMiniProfile(document.body, me.name, me.photoUrl?.let(::prefixServerOrigin), me.location, me.intro, me.id, router)
             })
             youRow.appendChild(face)
             val info = el("div", "interested-info")
@@ -169,10 +171,21 @@ internal fun openInterestedUsersSheet(
                     photoUrl = (person.photoUrl as? String)?.let(::prefixServerOrigin),
                     name = (person.name as? String).orEmpty(),
                     location = (person.location as? String),
+                    intro = (person.intro as? String),
                     enabled = true,
                     selectable = true,
                     selected = isSelected,
-                    onFaceClick = { router.navigate("/u/${encodeQuery(id)}") },
+                    onFaceClick = {
+                        openMiniProfile(
+                            document.body,
+                            (person.name as? String).orEmpty(),
+                            (person.photoUrl as? String)?.let(::prefixServerOrigin),
+                            (person.location as? String).orEmpty(),
+                            (person.intro as? String).orEmpty(),
+                            id,
+                            router,
+                        )
+                    },
                 ) {
                     if (isSelected) {
                         selected.remove(id)
@@ -220,6 +233,7 @@ private fun interestedRow(
     photoUrl: String?,
     name: String,
     location: String?,
+    intro: String? = null,
     enabled: Boolean,
     selectable: Boolean,
     selected: Boolean,
@@ -239,11 +253,12 @@ private fun interestedRow(
     row.appendChild(face)
     val info = el("div", "interested-info")
     info.appendChild(el("div", "interested-name", text = name))
-    if (!location.isNullOrBlank()) info.appendChild(el("div", "interested-location", text = location))
+    val secondary = listOf(location.orEmpty(), intro.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+    if (secondary.isNotBlank()) info.appendChild(el("div", "interested-location", text = secondary))
     row.appendChild(info)
     if (selectable) {
         val check = el("div", if (selected) "interested-check selected" else "interested-check")
-        if (selected) check.textContent = "✓"
+        if (selected) check.asDynamic().innerHTML = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5 13l4 4L19 7\"/></svg>"
         row.appendChild(check)
     }
     row.onClick { if (enabled) onClick() }

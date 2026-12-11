@@ -1,6 +1,8 @@
 package quest.saigon.android.ui.home
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -13,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +60,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -88,6 +94,7 @@ import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.rememberDirectMessageOpener
 import quest.saigon.android.ui.components.saigonSoftShadow
+import quest.saigon.android.ui.profile.MiniProfileSheet
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.CreateThingRequest
 import quest.saigon.shared.model.EventPersonDto
@@ -96,6 +103,7 @@ import quest.saigon.shared.model.PostCardDto
 import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.model.TopicDto
 import quest.saigon.shared.store.ThingStore
+import town.saigon.R
 
 @Composable
 fun HomeScreen(
@@ -119,6 +127,7 @@ fun HomeScreen(
     var interestedThing by remember { mutableStateOf<ThingDto?>(null) }
     var peekDismissed by remember(me?.id) { mutableStateOf(false) }
     var showPlans by remember { mutableStateOf(false) }
+    var miniProfileUserId by remember { mutableStateOf<String?>(null) }
     val openDirectMessage = rememberDirectMessageOpener(shared, onNavigate, onRequireAuth)
 
     LaunchedEffect(me?.id) {
@@ -312,7 +321,7 @@ fun HomeScreen(
                 interestedThing = null
                 showPlans = true
             },
-            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+            onOpenProfile = { miniProfileUserId = it },
         )
     }
 
@@ -325,8 +334,33 @@ fun HomeScreen(
                 showPlans = false
             },
             onOpenChat = { onNavigate(AppRoute.Chat(it)) },
-            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+            onOpenProfile = { miniProfileUserId = it },
         )
+    }
+
+    miniProfileUserId?.let { userId ->
+        MiniProfileSheet(
+            userId = userId,
+            shared = shared,
+            language = lang,
+            onNavigate = onNavigate,
+            onRequireAuth = onRequireAuth,
+            onDismiss = { miniProfileUserId = null },
+        )
+    }
+}
+
+@Composable
+private fun rememberAppIconPainter(): Painter {
+    val context = LocalContext.current
+    return remember(context) {
+        val px = 192
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        context.getDrawable(R.mipmap.ic_launcher)?.let {
+            it.setBounds(0, 0, px, px)
+            it.draw(Canvas(bmp))
+        }
+        BitmapPainter(bmp.asImageBitmap())
     }
 }
 
@@ -350,22 +384,17 @@ private fun HomeHeader(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = Copy.text(lang, "appName"),
-                style = TextStyle(
-                    fontFamily = LivvicFontFamily,
-                    color = tokens.text,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
-                    letterSpacing = (-0.6).sp,
-                ),
-            )
-            Text(
-                text = Copy.text(lang, "homeSubtitle"),
-                color = tokens.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.weight(1f),
+        ) {
+            Image(
+                painter = rememberAppIconPainter(),
+                contentDescription = Copy.text(lang, "appName"),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape),
             )
         }
         Row(
@@ -594,6 +623,8 @@ private fun TopicChipsRow(
     onPopular: () -> Unit,
     onToggleTopic: (String) -> Unit,
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    val visibleTopics = if (expanded) topics else topics.take(Limits.TOPICS_PREVIEW_COUNT)
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -605,11 +636,19 @@ private fun TopicChipsRow(
             selected = popular,
             onClick = onPopular,
         )
-        topics.forEach { topic ->
+        visibleTopics.forEach { topic ->
             SaigonPillChip(
-                label = topic.name,
+                label = if (topic.id == Limits.OTHER_TOPIC_ID) Copy.text(lang, "other") else topic.name,
                 selected = topic.id in selectedTopicIds,
                 onClick = { onToggleTopic(topic.id) },
+                count = topic.thingCount,
+            )
+        }
+        if (topics.size > Limits.TOPICS_PREVIEW_COUNT) {
+            SaigonPillChip(
+                label = Copy.text(lang, if (expanded) "seeLess" else "seeMore"),
+                selected = false,
+                onClick = { expanded = !expanded },
             )
         }
     }
@@ -667,6 +706,7 @@ private fun StartThingInput(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
                     topics.forEach { topic ->
+                        if (topic.id == Limits.OTHER_TOPIC_ID) return@forEach
                         SaigonPillChip(
                             label = topic.name,
                             selected = !newTopicMode && selectedTopicId == topic.id,
@@ -809,17 +849,26 @@ private fun ThingCard(
         ctaScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
     }
 
-    SaigonCard(modifier = Modifier.fillMaxWidth(), onClick = onSeeInterested) {
-        val topicName = thing.topicName
-        if (!topicName.isNullOrBlank()) {
-            Text(
-                text = topicName,
-                color = tokens.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cardPressed by cardInteraction.collectIsPressedAsState()
+    SaigonCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val scale = if (cardPressed) 0.99f else 1f
+                scaleX = scale
+                scaleY = scale
+            },
+        onClick = onSeeInterested,
+        interactionSource = cardInteraction,
+    ) {
+        Text(
+            text = thing.topicName.orEmpty().ifBlank { Copy.text(lang, "other") },
+            color = tokens.accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = ThingStore.localizedText(thing, lang),
             color = tokens.text,

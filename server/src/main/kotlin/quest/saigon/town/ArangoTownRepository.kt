@@ -4571,12 +4571,15 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
     }
 
     override fun thingsPage(cursor: String?, limit: Int, topicIds: List<String>, popularFirst: Boolean): ThingPage {
+        val includeOther = Limits.OTHER_TOPIC_ID in topicIds
+        val realIds = topicIds.filter { it != Limits.OTHER_TOPIC_ID }
+        val hasTopics = realIds.isNotEmpty() || includeOther
         val rows = if (popularFirst) {
             val parsed = Cursors.parseActivity(cursor)
             queryList(
                 """
                 FOR t IN $THINGS
-                  FILTER @hasTopics == false OR t.topicId IN @topicIds
+                  FILTER @hasTopics == false OR (@includeOther AND t.topicId == null) OR t.topicId IN @realIds
                   FILTER @hasCursor == false
                     OR t.interestedCount < @cursorCount
                     OR (t.interestedCount == @cursorCount AND t.createdAt < @cursorAt)
@@ -4586,8 +4589,9 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                   RETURN t
                 """.trimIndent(),
                 mapOf(
-                    "hasTopics" to topicIds.isNotEmpty(),
-                    "topicIds" to topicIds,
+                    "hasTopics" to hasTopics,
+                    "includeOther" to includeOther,
+                    "realIds" to realIds,
                     "limit" to limit + 1,
                     "hasCursor" to (parsed != null),
                     "cursorCount" to (parsed?.interestedCount ?: 0L),
@@ -4600,15 +4604,16 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             queryList(
                 """
                 FOR t IN $THINGS
-                  FILTER @hasTopics == false OR t.topicId IN @topicIds
+                  FILTER @hasTopics == false OR (@includeOther AND t.topicId == null) OR t.topicId IN @realIds
                   FILTER @hasCursor == false OR t.createdAt < @cursorAt OR (t.createdAt == @cursorAt AND t._key < @cursorKey)
                   SORT t.createdAt DESC, t._key DESC
                   LIMIT @limit
                   RETURN t
                 """.trimIndent(),
                 mapOf(
-                    "hasTopics" to topicIds.isNotEmpty(),
-                    "topicIds" to topicIds,
+                    "hasTopics" to hasTopics,
+                    "includeOther" to includeOther,
+                    "realIds" to realIds,
                     "limit" to limit + 1,
                     "hasCursor" to (parsed != null),
                     "cursorAt" to (parsed?.first ?: 0L),
@@ -4827,6 +4832,14 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         """.trimIndent(),
         mapOf("limit" to limit),
     ).map(::topicFrom)
+
+    override fun topiclessThingCount(): Long = long(
+        first(
+            "FOR t IN $THINGS FILTER t.topicId == null COLLECT WITH COUNT INTO total RETURN { total }",
+            emptyMap(),
+        ),
+        "total",
+    )
 
     override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
         val key = db.collection(PROPOSALS).insertDocument(proposalDocument(proposal)).key

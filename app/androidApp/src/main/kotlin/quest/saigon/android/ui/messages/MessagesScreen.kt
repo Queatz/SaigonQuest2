@@ -71,6 +71,7 @@ import quest.saigon.android.ui.components.WantSheet
 import quest.saigon.android.ui.components.formatVnd
 import quest.saigon.android.ui.home.InterestedUsersSheet
 import quest.saigon.android.ui.home.PeekSheet
+import quest.saigon.android.ui.profile.MiniProfileSheet
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ChatDto
 import quest.saigon.shared.model.ChatMessageDto
@@ -314,6 +315,7 @@ fun ChatScreen(
     var wantSheetId by remember { mutableStateOf<String?>(null) }
     var thingSheet by remember { mutableStateOf<ThingDto?>(null) }
     var showPlansPeek by remember { mutableStateOf(false) }
+    var miniProfileUserId by remember { mutableStateOf<String?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(Limits.PHOTOS_MAX),
@@ -760,7 +762,7 @@ fun ChatScreen(
                 thingSheet = null
                 showPlansPeek = true
             },
-            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+            onOpenProfile = { miniProfileUserId = it },
         )
     }
     if (showPlansPeek) {
@@ -769,7 +771,17 @@ fun ChatScreen(
             language = lang,
             onDismiss = { showPlansPeek = false },
             onOpenChat = { onNavigate(AppRoute.Chat(it)) },
-            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+            onOpenProfile = { miniProfileUserId = it },
+        )
+    }
+    miniProfileUserId?.let { userId ->
+        MiniProfileSheet(
+            userId = userId,
+            shared = shared,
+            language = lang,
+            onNavigate = onNavigate,
+            onRequireAuth = {},
+            onDismiss = { miniProfileUserId = null },
         )
     }
 }

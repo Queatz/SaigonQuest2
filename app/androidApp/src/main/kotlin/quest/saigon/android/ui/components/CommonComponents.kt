@@ -23,6 +23,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -585,6 +586,7 @@ fun SaigonPillChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selectedBrush: Brush? = null,
+    count: Long? = null,
 ) {
     val tokens = LocalSaigonTokens.current
     val shape = RoundedCornerShape(999.dp)
@@ -613,14 +615,28 @@ fun SaigonPillChip(
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(
-            text = label,
-            color = textColor,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = label,
+                color = textColor,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (count != null && count > 0L) {
+                Text(
+                    text = count.toString(),
+                    color = textColor.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -937,6 +953,7 @@ fun SaigonCard(
     containerColor: Color? = null,
     cornerRadius: Dp = if (LocalSaigonTokens.current.legacyFeed) 16.dp else 24.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = LocalSaigonTokens.current
@@ -952,7 +969,17 @@ fun SaigonCard(
         modifier = modifier
             .saigonSoftShadow(shape)
             .clip(shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),
@@ -1550,7 +1577,7 @@ private fun NotificationRow(
             }
         }
         if (item.type.startsWith("proposal_")) {
-            val contextLine = listOf(item.contextName, item.topicName)
+            val contextLine = listOf(item.contextName, item.topicName.ifBlank { Copy.text(language, "other") })
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString(" · ")

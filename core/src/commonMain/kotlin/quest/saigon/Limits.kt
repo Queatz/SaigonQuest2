@@ -92,6 +92,8 @@ object Limits {
     const val PROPOSAL_PENDING_MAX = 3
     const val PROPOSAL_TTL_MILLIS = 7 * 24 * 60 * 60 * 1000L
     const val USER_PREFS_MAX = 50
+    const val TOPICS_PREVIEW_COUNT = 8
+    const val OTHER_TOPIC_ID = "__other__"
 }
 
 object ProductContactMethod {

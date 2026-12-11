@@ -367,9 +367,12 @@ fun ProfileScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        thing.topicName?.takeIf { it.isNotBlank() }?.let { topic ->
-                                            Text(topic, color = tokens.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
+                                        Text(
+                                            text = thing.topicName.orEmpty().ifBlank { Copy.text(lang, "other") },
+                                            color = tokens.accent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                         Text(
                                             text = ThingStore.localizedText(thing, lang),
                                             color = tokens.text,

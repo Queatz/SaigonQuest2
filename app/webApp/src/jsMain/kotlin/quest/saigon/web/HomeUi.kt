@@ -8,6 +8,10 @@ internal fun homeScreen(router: HistoryRouter): HTMLElement {
     val shell = el("section", "shell home-shell")
     val top = el("div", "topbar home-top")
     val brand = el("div", "feed-brand")
+    val appIcon = el("img", "home-app-icon")
+    appIcon.setAttribute("src", "/icon-192.png")
+    appIcon.setAttribute("alt", Town.t("appName"))
+    brand.appendChild(appIcon)
     brand.appendChild(el("div", "feed-app-name", text = Town.t("appName")))
     brand.appendChild(el("div", "home-subtitle", text = Town.t("homeSubtitle")))
     top.appendChild(brand)
@@ -96,6 +100,7 @@ private class HomeFeed(
     var popular = true
     val selectedTopics = mutableSetOf<String>().apply { addAll(Town.me?.selectedTopics.orEmpty()) }
     var topics: List<dynamic> = emptyList()
+    private var topicsExpanded = false
     private var cursor: String? = null
     private var loadingThings = false
     private var thingsGeneration = 0
@@ -166,13 +171,22 @@ private class HomeFeed(
             renderChips()
             reloadThings()
         })
-        topics.forEach { topic ->
+        val visible = if (topicsExpanded) topics else topics.take(Limits.TOPICS_PREVIEW_COUNT)
+        visible.forEach { topic ->
             val id = topic.id as String
-            chipsRow.appendChild(chip(topic.name as String, id in selectedTopics) {
+            val label = if (id == Limits.OTHER_TOPIC_ID) Town.t("other") else topic.name as String
+            val count = num(topic.thingCount).toInt()
+            chipsRow.appendChild(chip(label, id in selectedTopics, count) {
                 if (id in selectedTopics) selectedTopics.remove(id) else selectedTopics.add(id)
                 renderChips()
                 reloadThings()
                 saveTopics()
+            })
+        }
+        if (topics.size > Limits.TOPICS_PREVIEW_COUNT) {
+            chipsRow.appendChild(chip(if (topicsExpanded) Town.t("seeLess") else Town.t("seeMore"), false) {
+                topicsExpanded = !topicsExpanded
+                renderChips()
             })
         }
     }
@@ -207,9 +221,11 @@ private class HomeFeed(
     }
 }
 
-private fun chip(label: String, selected: Boolean, onClick: () -> Unit): HTMLElement {
-    val button = el("button", if (selected) "pill-chip selected" else "pill-chip", text = label)
+private fun chip(label: String, selected: Boolean, count: Int = 0, onClick: () -> Unit): HTMLElement {
+    val button = el("button", if (selected) "pill-chip selected" else "pill-chip")
     button.setAttribute("type", "button")
+    button.appendChild(el("span", text = label))
+    if (count > 0) button.appendChild(el("span", "pill-chip-count", text = count.toString()))
     button.onClick { onClick() }
     return button
 }
@@ -263,6 +279,7 @@ private fun startThingInput(
         topicChips.clear()
         topics().forEach { topic ->
             val id = topic.id as String
+            if (id == Limits.OTHER_TOPIC_ID) return@forEach
             topicChips.appendChild(chip(topic.name as String, !newTopicMode && selectedTopicId == id) {
                 newTopicMode = false
                 newTopicInput.asDynamic().hidden = true
@@ -393,8 +410,8 @@ private fun thingCard(
     }
 
     card.onClick { openInterestedUsersSheet(shell, router, thing, ::reconcile) }
-    val topicName = (thing.topicName as? String).orEmpty()
-    if (topicName.isNotBlank()) card.appendChild(el("div", "thing-topic", text = topicName))
+    val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+    card.appendChild(el("div", "thing-topic", text = topicName))
     card.appendChild(el("div", "thing-text", text = localizedTranslation(thing.translations, "text", (thing.text as? String).orEmpty())))
     val photoUrl = (thing.photoUrl as? String)?.let(::prefixServerOrigin)
     if (!photoUrl.isNullOrBlank()) {
@@ -437,6 +454,26 @@ private fun thingCard(
             val optimistic = parseJson(jsonStringify(thing))
             optimistic.interested = true
             optimistic.interestedCount = interestedCount + 1
+            val me = Town.me
+            if (me != null) {
+                val self = js("({})")
+                self.id = me.id
+                self.name = me.name
+                self.photoUrl = me.photoUrl
+                self.location = me.location
+                self.intro = me.intro
+                val faces = js("[]")
+                faces.push(self)
+                val prevPeople = optimistic.interestedPeople
+                if (prevPeople != null && prevPeople != undefined) {
+                    val prevLength = num(prevPeople.length).toInt()
+                    for (i in 0 until prevLength) {
+                        val person = prevPeople[i]
+                        if (person.id != me.id) faces.push(person)
+                    }
+                }
+                optimistic.interestedPeople = faces
+            }
             replace(optimistic)
             http("POST", "/api/things/$id/interest") { status, text ->
                 if (!shell.asDynamic().isConnected) return@http

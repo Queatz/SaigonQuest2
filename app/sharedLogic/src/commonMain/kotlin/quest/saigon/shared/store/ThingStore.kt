@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import quest.saigon.Language
+import quest.saigon.Limits
 import quest.saigon.shared.model.*
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
@@ -161,6 +162,7 @@ class ThingStore(
 
     suspend fun toggleInterest(id: String, currentlyInterested: Boolean): ThingDto? {
         val prevThing = _state.value.things.firstOrNull { it.id == id }
+        val me = meProvider()
         if (prevThing != null) {
             _state.update { prev ->
                 prev.copy(
@@ -169,6 +171,25 @@ class ThingStore(
                             it.copy(
                                 interested = !currentlyInterested,
                                 interestedCount = (it.interestedCount + if (currentlyInterested) -1 else 1).coerceAtLeast(0),
+                                interestedPeople = if (currentlyInterested) {
+                                    it.interestedPeople.filterNot { person -> person.id == me?.id }
+                                } else {
+                                    val self = me?.let { m ->
+                                        EventPersonDto(
+                                            id = m.id,
+                                            name = m.name,
+                                            photoUrl = m.photoUrl,
+                                            location = m.location,
+                                            intro = m.intro,
+                                        )
+                                    }
+                                    if (self == null) {
+                                        it.interestedPeople
+                                    } else {
+                                        (listOf(self) + it.interestedPeople.filterNot { person -> person.id == self.id })
+                                            .take(Limits.THING_CARD_INTERESTED_LIMIT)
+                                    }
+                                },
                             )
                         } else {
                             it

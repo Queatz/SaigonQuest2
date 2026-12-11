@@ -142,12 +142,22 @@ private class PeekPanel(
         card.appendChild(head)
         val thingText = (proposal.thingText as? String).orEmpty()
         if (thingText.isNotBlank()) card.appendChild(el("div", "peek-thing", text = thingText))
-        val topicName = (proposal.topicName as? String).orEmpty()
-        if (topicName.isNotBlank()) card.appendChild(el("div", "peek-topic", text = topicName))
+        val topicName = (proposal.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+        card.appendChild(el("div", "peek-topic", text = topicName))
         val note = (proposal.note as? String).orEmpty()
         if (note.isNotBlank()) card.appendChild(el("div", "peek-note", text = note))
         if (num(proposal.people.length).toInt() > 0) {
-            card.appendChild(faceStack(proposal.people) { router.navigate("/u/${encodeQuery(it)}") })
+            card.appendChild(faceStack(proposal.people) { person ->
+                openMiniProfile(
+                    document.body,
+                    (person.name as? String).orEmpty(),
+                    (person.photoUrl as? String)?.let(::prefixServerOrigin),
+                    (person.location as? String).orEmpty(),
+                    "",
+                    (person.id as? String).orEmpty(),
+                    router,
+                )
+            })
         } else {
             val peopleLine = nameList(proposal.peopleNames)
             if (peopleLine.isNotBlank()) card.appendChild(el("div", "peek-people", text = peopleLine))
@@ -262,7 +272,7 @@ private class PeekPanel(
         }
     }
 
-    private fun faceStack(people: dynamic, onProfile: (String) -> Unit): HTMLElement {
+    private fun faceStack(people: dynamic, onProfile: (dynamic) -> Unit): HTMLElement {
         val stack = el("div", "peek-faces")
         val length = num(people.length).toInt()
         for (i in 0 until length) {
@@ -274,7 +284,7 @@ private class PeekPanel(
             button.appendChild(personFace(photo, name))
             button.asDynamic().addEventListener("click", { event: dynamic ->
                 event.stopPropagation()
-                if (id.isNotBlank()) onProfile(id)
+                if (id.isNotBlank()) onProfile(person)
             })
             stack.appendChild(button)
         }

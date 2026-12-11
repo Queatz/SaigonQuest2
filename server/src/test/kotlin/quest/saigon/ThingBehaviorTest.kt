@@ -78,9 +78,11 @@ class ThingBehaviorTest {
         assertEquals(HttpStatusCode.Created, deduped.status)
         assertEquals(topicId, mapper.readTree(deduped.bodyAsText()).path("topicId").asText())
         val topics = mapper.readTree(linh.get("/api/topics").bodyAsText()).path("topics")
-        assertEquals(1, topics.size())
+        assertEquals(2, topics.size())
         assertEquals("ca-phe", topics.path(0).path("slug").asText())
         assertEquals(2, topics.path(0).path("thingCount").asInt())
+        assertEquals("__other__", topics.path(1).path("id").asText())
+        assertEquals(0, topics.path(1).path("thingCount").asInt())
 
         val joined = minh.post("/api/things/$thingId/interest")
         assertEquals(HttpStatusCode.OK, joined.status)
@@ -283,6 +285,59 @@ class ThingBehaviorTest {
         }
         assertEquals(HttpStatusCode.Created, replaced.status)
         assertNotEquals(photoUrl, mapper.readTree(replaced.bodyAsText()).path("photoUrl").asText())
+    }
+
+    @Test
+    fun otherTopicFilterIncludesTopiclessInterests() = testApplication {
+        var now = 1_700_000_000_000L
+        val services = services({ now })
+        application { module(databaseHealth = { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550308")
+
+        suspend fun create(text: String, topicName: String? = null): String {
+            now += 1_000
+            val topicJson = topicName?.let { ""","topicName":"$it"""" }.orEmpty()
+            val response = linh.post("/api/things") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"$text"$topicJson}""")
+            }
+            assertEquals(HttpStatusCode.Created, response.status)
+            return mapper.readTree(response.bodyAsText()).path("id").asText()
+        }
+
+        fun ids(json: com.fasterxml.jackson.databind.JsonNode): List<String> =
+            (0 until json.size()).map { json.path(it).path("id").asText() }
+
+        val plainId = create("Walk around town")
+        val coffeeId = create("Morning coffee", "Coffee")
+        val climbId = create("Bouldering session", "Climbing")
+        val coffeeTopicId = mapper.readTree(linh.get("/api/things/$coffeeId").bodyAsText()).path("topicId").asText()
+
+        val topics = mapper.readTree(linh.get("/api/topics").bodyAsText()).path("topics")
+        val other = topics.path(topics.size() - 1)
+        assertEquals("__other__", other.path("id").asText())
+        assertEquals("Other", other.path("name").asText())
+        assertEquals(1, other.path("thingCount").asInt())
+
+        val onlyOther = mapper.readTree(linh.get("/api/things?topics=__other__").bodyAsText()).path("things")
+        assertEquals(listOf(plainId), ids(onlyOther))
+
+        val union = mapper.readTree(linh.get("/api/things?topics=__other__,$coffeeTopicId").bodyAsText()).path("things")
+        assertEquals(setOf(plainId, coffeeId), ids(union).toSet())
+        assertEquals(2, union.size())
+
+        val all = mapper.readTree(linh.get("/api/things").bodyAsText()).path("things")
+        assertEquals(setOf(plainId, coffeeId, climbId), ids(all).toSet())
+
+        val recentOther = mapper.readTree(linh.get("/api/things?popular=false&topics=__other__").bodyAsText()).path("things")
+        assertEquals(listOf(plainId), ids(recentOther))
+
+        val secondPlain = create("Another topicless idea")
+        val topicsAfter = mapper.readTree(linh.get("/api/topics").bodyAsText()).path("topics")
+        assertEquals(2, topicsAfter.path(topicsAfter.size() - 1).path("thingCount").asInt())
+        val onlyOtherAfter = mapper.readTree(linh.get("/api/things?topics=__other__").bodyAsText()).path("things")
+        assertEquals(setOf(plainId, secondPlain), ids(onlyOtherAfter).toSet())
     }
 
     private fun solid(width: Int, height: Int, color: Color): BufferedImage {
