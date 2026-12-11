@@ -4,6 +4,7 @@ import org.slf4j.LoggerFactory
 import quest.saigon.Limits
 import quest.saigon.ai.UnsafeWantPromptException
 import quest.saigon.ai.WantPhotoRenderer
+import quest.saigon.http.Jsons
 import quest.saigon.media.ImageOps
 import quest.saigon.media.UploadStore
 import java.util.concurrent.ConcurrentHashMap
@@ -19,6 +20,8 @@ class ThingService(
     private val images: ImageOps = ImageOps(),
     private val renderer: WantPhotoRenderer? = null,
     private val configured: Boolean = false,
+    private val hub: NotificationHub = NotificationHub(),
+    private val pusher: NotificationPusher = NoNotificationPush,
     private val executor: Executor = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "thing-photo").apply { isDaemon = true }
     },
@@ -116,6 +119,44 @@ class ThingService(
         cascadeDelete(id)
     }
 
+    fun adminEdit(actor: UserRecord, id: String, text: String?, topicId: String?): ThingView {
+        val thing = repo.findThing(id) ?: throw TownException("not_found")
+        var updated = thing
+        var textChanged = false
+        if (text != null) {
+            val cleaned = cleanText(text)
+            if (cleaned != thing.text) {
+                updated = updated.copy(text = cleaned, translations = null)
+                textChanged = true
+            }
+        }
+        if (topicId != null) {
+            val target = when {
+                topicId.isBlank() || topicId == Limits.OTHER_TOPIC_ID -> null
+                else -> repo.findTopic(topicId)?.id ?: throw TownException("invalid_topic")
+            }
+            if (target != thing.topicId) {
+                thing.topicId?.let { repo.adjustTopicThingCount(it, -1) }
+                target?.let { repo.adjustTopicThingCount(it, 1) }
+                updated = updated.copy(topicId = target)
+            }
+        }
+        if (textChanged) {
+            updated.photoPath?.let { uploads.delete(it) }
+            updated = updated.copy(photoPath = null)
+        }
+        val stored = repo.updateThing(updated) ?: throw TownException("not_found")
+        if (textChanged) enqueuePhoto(stored)
+        return view(ensureTranslations(stored), actor.id, includePeople = true)
+    }
+
+    fun adminTopics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50))
+
+    fun adminDeleteTopic(id: String) {
+        if (id == Limits.OTHER_TOPIC_ID) throw TownException("invalid_topic")
+        repo.deleteTopic(id) ?: throw TownException("not_found")
+    }
+
     private fun cascadeDelete(id: String) {
         val removed = repo.deleteThing(id, clock()) ?: throw TownException("not_found")
         inFlight.remove(id)
@@ -152,7 +193,33 @@ class ThingService(
     fun interest(actor: UserRecord, id: String): ThingView {
         ensureAvailable(actor)
         val thing = repo.findThing(id) ?: throw TownException("not_found")
-        repo.addThingInterest(thing.id, actor.id, clock())
+        val existingMembers = repo.thingInterestedIds(thing.id)
+        if (repo.addThingInterest(thing.id, actor.id, clock())) {
+            val topicName = thing.topicId?.let { repo.findTopic(it)?.name }.orEmpty()
+            existingMembers.asSequence()
+                .filter { it != actor.id }
+                .distinct()
+                .forEach { userId ->
+                    val notification = repo.insertNotification(
+                        NotificationRecord(
+                            id = "",
+                            userId = userId,
+                            type = NotificationType.THING_INTEREST_JOINED,
+                            postId = "",
+                            thingId = thing.id,
+                            commentId = "",
+                            actorId = actor.id,
+                            actorName = actor.name,
+                            preview = thing.text.take(80),
+                            createdAt = clock(),
+                            contextName = thing.text.take(80),
+                            topicName = topicName,
+                        ),
+                    )
+                    hub.publish(userId, Jsons.write(CommentService.notificationPayload(notification)))
+                    pusher.notify(userId, notification)
+                }
+        }
         return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
     }
 

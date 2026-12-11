@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,15 +24,20 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import quest.saigon.Copy
+import quest.saigon.Language
+import quest.saigon.Limits
 import quest.saigon.PostAge
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.ui.components.LinkifiedText
 import quest.saigon.android.ui.components.SaigonCard
 import quest.saigon.android.ui.components.SaigonConfirmDialog
+import quest.saigon.android.ui.components.SaigonDialog
 import quest.saigon.android.ui.components.SaigonPageShell
 import quest.saigon.android.ui.components.SaigonPillChip
+import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextButton
+import quest.saigon.android.ui.components.SaigonTextField
 import quest.saigon.android.ui.components.SaigonTinyPill
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.shared.TownSharedClient
@@ -40,10 +46,11 @@ import quest.saigon.shared.model.CommentCardDto
 import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.ThingDto
+import quest.saigon.shared.model.TopicDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.platform.currentTimeMillis
 
-private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, DOING_NOWS, ROOMS, THINGS }
+private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, DOING_NOWS, ROOMS, THINGS, TOPICS }
 
 @Composable
 fun AdminScreen(
@@ -61,6 +68,8 @@ fun AdminScreen(
     var pendingDeleteDoingNow by remember { mutableStateOf<DoingNowDto?>(null) }
     var pendingDeleteRoom by remember { mutableStateOf<RoomDto?>(null) }
     var pendingDeleteThing by remember { mutableStateOf<ThingDto?>(null) }
+    var pendingDeleteTopic by remember { mutableStateOf<TopicDto?>(null) }
+    var editingThing by remember { mutableStateOf<ThingDto?>(null) }
 
     LaunchedEffect(Unit) {
         if (shared.admin.verifyAdmin()) {
@@ -71,6 +80,7 @@ fun AdminScreen(
             shared.admin.loadDoingNows()
             shared.admin.loadRooms()
             shared.admin.loadThings()
+            shared.admin.loadTopics()
         }
     }
 
@@ -102,6 +112,7 @@ fun AdminScreen(
                     SaigonPillChip(selected = tab == AdminTab.DOING_NOWS, onClick = { tab = AdminTab.DOING_NOWS }, label = Copy.text(lang, "adminDoingNows"))
                     SaigonPillChip(selected = tab == AdminTab.ROOMS, onClick = { tab = AdminTab.ROOMS }, label = Copy.text(lang, "adminRooms"))
                     SaigonPillChip(selected = tab == AdminTab.THINGS, onClick = { tab = AdminTab.THINGS }, label = Copy.text(lang, "adminThings"))
+                    SaigonPillChip(selected = tab == AdminTab.TOPICS, onClick = { tab = AdminTab.TOPICS }, label = Copy.text(lang, "adminTopics"))
                 }
 
                 when (tab) {
@@ -585,11 +596,24 @@ fun AdminScreen(
                                                 color = tokens.muted,
                                             )
                                         }
-                                        SaigonTinyPill(
-                                            label = Copy.text(lang, "delete"),
-                                            danger = true,
-                                            onClick = { pendingDeleteThing = thing },
-                                        )
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalAlignment = Alignment.End,
+                                        ) {
+                                            SaigonTinyPill(
+                                                label = Copy.text(lang, "edit"),
+                                                onClick = {
+                                                    shared.admin.clearError()
+                                                    shared.admin.loadTopics()
+                                                    editingThing = thing
+                                                },
+                                            )
+                                            SaigonTinyPill(
+                                                label = Copy.text(lang, "delete"),
+                                                danger = true,
+                                                onClick = { pendingDeleteThing = thing },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -600,6 +624,48 @@ fun AdminScreen(
                                         onClick = { shared.admin.loadThings(loadMore = true) },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    AdminTab.TOPICS -> if (state.isLoading && state.topics.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaigonSpinner() }
+                    } else if (state.topics.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(Copy.text(lang, "topicsEmpty"), color = tokens.muted)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.navigationBarsPadding(),
+                        ) {
+                            items(state.topics, key = { it.id }) { topic ->
+                                SaigonCard(
+                                    borderWidth = 1.dp,
+                                    cornerRadius = 16.dp,
+                                    contentPadding = PaddingValues(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                            Text(topic.name, color = tokens.text, fontWeight = FontWeight.ExtraBold)
+                                            Text(
+                                                Copy.text(lang, "topicThingCount", mapOf("count" to topic.thingCount.toString())),
+                                                fontSize = 13.sp,
+                                                color = tokens.muted,
+                                            )
+                                        }
+                                        SaigonTinyPill(
+                                            label = Copy.text(lang, "delete"),
+                                            danger = true,
+                                            onClick = { pendingDeleteTopic = topic },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -715,5 +781,125 @@ fun AdminScreen(
             },
             onDismiss = { pendingDeleteThing = null },
         )
+    }
+
+    pendingDeleteTopic?.let { target ->
+        SaigonConfirmDialog(
+            title = Copy.text(lang, "deleteTopicAsk"),
+            hint = Copy.text(lang, "deleteTopicHint"),
+            confirmLabel = Copy.text(lang, "delete"),
+            cancelLabel = Copy.text(lang, "cancel"),
+            loading = state.isMutating,
+            onConfirm = {
+                scope.launch {
+                    if (shared.admin.deleteTopic(target.id)) {
+                        pendingDeleteTopic = null
+                    }
+                }
+            },
+            onDismiss = { pendingDeleteTopic = null },
+        )
+    }
+
+    editingThing?.let { target ->
+        AdminEditThingDialog(
+            thing = target,
+            topics = state.topics,
+            language = lang,
+            loading = state.isMutating,
+            error = state.error,
+            onSave = { text, topicId ->
+                if (text == null && topicId == null) {
+                    editingThing = null
+                } else {
+                    scope.launch {
+                        if (shared.admin.updateThing(target.id, text, topicId)) {
+                            editingThing = null
+                        }
+                    }
+                }
+            },
+            onDismiss = { editingThing = null },
+        )
+    }
+}
+
+@Composable
+private fun AdminEditThingDialog(
+    thing: ThingDto,
+    topics: List<TopicDto>,
+    language: Language,
+    loading: Boolean,
+    error: String?,
+    onSave: (text: String?, topicId: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalSaigonTokens.current
+    var text by remember(thing.id) { mutableStateOf(thing.text) }
+    var selectedTopicId by remember(thing.id) { mutableStateOf(thing.topicId) }
+
+    SaigonDialog(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = Copy.text(language, "editThing"),
+                color = tokens.text,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(end = 36.dp),
+            )
+            SaigonTextField(
+                value = text,
+                onValueChange = { if (it.length <= Limits.THING_TEXT_MAX) text = it },
+                singleLine = false,
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(Copy.text(language, "pickTopic"), color = tokens.muted, fontSize = 13.sp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                SaigonPillChip(
+                    selected = selectedTopicId == null,
+                    onClick = { selectedTopicId = null },
+                    label = Copy.text(language, "other"),
+                )
+                topics.forEach { topic ->
+                    SaigonPillChip(
+                        selected = selectedTopicId == topic.id,
+                        onClick = { selectedTopicId = topic.id },
+                        label = topic.name,
+                    )
+                }
+            }
+            if (!error.isNullOrBlank()) {
+                Text(error, color = tokens.danger, fontSize = 13.sp)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SaigonTextButton(
+                    text = Copy.text(language, "cancel"),
+                    onClick = onDismiss,
+                    enabled = !loading,
+                    modifier = Modifier.weight(1f),
+                )
+                SaigonPrimaryButton(
+                    text = Copy.text(language, "save"),
+                    enabled = text.isNotBlank() && !loading,
+                    loading = loading,
+                    onClick = {
+                        val trimmed = text.trim()
+                        val newText = trimmed.takeIf { it != thing.text }
+                        val newTopicId = if (selectedTopicId != thing.topicId) selectedTopicId ?: "" else null
+                        onSave(newText, newTopicId)
+                    },
+                    modifier = Modifier.weight(1.4f),
+                )
+            }
+        }
     }
 }

@@ -1509,7 +1509,8 @@ fun NotificationsSheet(
                                             item.type == "room_message" && item.actorId.isNotBlank() ->
                                                 onOpenDirectMessage(item.actorId, item.actorName)
                                             item.type == "doing_now" -> onOpenDoingNowGroup(item.postId)
-                                            (effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled") &&
+                                            (effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled" ||
+                                                item.type == "thing_interest_joined") &&
                                                 item.thingId.isNotBlank() && onOpenThing != null ->
                                                 onOpenThing.invoke(item.thingId)
                                             else -> onNavigatePath(NotificationCopy.path(effectiveType, item.postId, item.chatId, item.actorId))

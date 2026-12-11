@@ -111,6 +111,56 @@ class ThingBehaviorTest {
     }
 
     @Test
+    fun interestJoinNotifiesExistingInterestedUsersOnly() = testApplication {
+        var now = 1_700_000_000_000L
+        val services = services({ now })
+        application { module(databaseHealth = { HealthStatus(true, "saigonquest", "3") }, services) }
+        val linh = createClient { install(HttpCookies) }
+        val minh = createClient { install(HttpCookies) }
+        val an = createClient { install(HttpCookies) }
+        register(linh, "Linh", "0905550309")
+        register(minh, "Minh", "0905550310")
+        register(an, "An", "0905550311")
+        val minhId = mapper.readTree(minh.get("/api/me").bodyAsText()).path("id").asText()
+        val anId = mapper.readTree(an.get("/api/me").bodyAsText()).path("id").asText()
+
+        val created = linh.post("/api/things") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Coffee at The Workshop?","topicName":"Cà phê"}""")
+        }
+        assertEquals(HttpStatusCode.Created, created.status)
+        val thingId = mapper.readTree(created.bodyAsText()).path("id").asText()
+        assertEquals(0, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+
+        assertEquals(HttpStatusCode.OK, minh.post("/api/things/$thingId/interest").status)
+        val notifications = mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(1, notifications.size())
+        assertEquals("thing_interest_joined", notifications.path(0).path("type").asText())
+        assertEquals(minhId, notifications.path(0).path("actorId").asText())
+        assertEquals("Minh", notifications.path(0).path("actorName").asText())
+        assertEquals(thingId, notifications.path(0).path("thingId").asText())
+        assertEquals("", notifications.path(0).path("postId").asText())
+        assertEquals("Coffee at The Workshop?", notifications.path(0).path("preview").asText())
+        assertEquals("Coffee at The Workshop?", notifications.path(0).path("contextName").asText())
+        assertEquals("Cà phê", notifications.path(0).path("topicName").asText())
+        assertEquals(0, mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications").size())
+
+        minh.post("/api/things/$thingId/interest")
+        assertEquals(1, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+
+        an.post("/api/things/$thingId/interest")
+        assertEquals(2, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+        val minhNotifications = mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications")
+        assertEquals(1, minhNotifications.size())
+        assertEquals(anId, minhNotifications.path(0).path("actorId").asText())
+        assertEquals(0, mapper.readTree(an.get("/api/notifications").bodyAsText()).path("notifications").size())
+
+        an.delete("/api/things/$thingId/interest")
+        assertEquals(2, mapper.readTree(linh.get("/api/notifications").bodyAsText()).path("notifications").size())
+        assertEquals(1, mapper.readTree(minh.get("/api/notifications").bodyAsText()).path("notifications").size())
+    }
+
+    @Test
     fun popularOrderingTopicFilterAndPagination() = testApplication {
         var now = 1_700_000_000_000L
         val services = services({ now })

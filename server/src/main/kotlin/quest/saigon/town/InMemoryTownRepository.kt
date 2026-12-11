@@ -1880,6 +1880,18 @@ class InMemoryTownRepository : TownRepository {
 
     override fun topiclessThingCount(): Long = things.values.count { it.topicId == null }.toLong()
 
+    override fun adjustTopicThingCount(topicId: String, delta: Int) {
+        topics[topicId]?.let { topics[topicId] = it.copy(thingCount = maxOf(0, it.thingCount + delta)) }
+    }
+
+    override fun deleteTopic(id: String): TopicRecord? {
+        val removed = topics.remove(id) ?: return null
+        things.entries.toList().forEach { (key, thing) ->
+            if (thing.topicId == id) things[key] = thing.copy(topicId = null)
+        }
+        return removed
+    }
+
     override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
         val stored = proposal.copy(id = proposal.id.ifBlank { newId() })
         proposals[stored.id] = stored

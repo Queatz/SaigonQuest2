@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -21,6 +22,7 @@ import quest.saigon.town.InMemoryTownRepository
 import quest.saigon.town.MusicService
 import quest.saigon.town.PostRecord
 import quest.saigon.town.TownServices
+import quest.saigon.town.TranslationBlob
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -373,6 +375,182 @@ class AdminBehaviorTest {
         assertTrue(services.repo.roomMembers(memberRoomId).isEmpty())
         assertNull(services.uploads.publicFile("rooms", photoPath.removePrefix("rooms/")))
         assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/rooms/$memberRoomId").status)
+    }
+
+    @Test
+    fun adminEditsThingTextAndTopic() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+
+        val admin = createClient { install(HttpCookies) }
+        admin.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Linh","phone":"0901112233","password":"secretpass"}""")
+        }
+        assertEquals(HttpStatusCode.OK, admin.get("/api/admin/me").status)
+
+        val member = createClient { install(HttpCookies) }
+        member.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"An","phone":"0903334455","password":"secretpass"}""")
+        }
+
+        val coffee = mapper.readTree(
+            member.post("/api/things") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"Morning coffee","topicName":"Coffee"}""")
+            }.bodyAsText(),
+        )
+        val thingId = coffee.path("id").asText()
+        val coffeeTopicId = coffee.path("topicId").asText()
+        val climbTopicId = mapper.readTree(
+            member.post("/api/things") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"Bouldering session","topicName":"Climbing"}""")
+            }.bodyAsText(),
+        ).path("topicId").asText()
+
+        val photoPath = services.uploads.writePhoto(byteArrayOf(1, 2, 3))
+        val seeded = services.repo.findThing(thingId)!!
+        services.repo.updateThing(
+            seeded.copy(
+                photoPath = photoPath,
+                translations = TranslationBlob(sourceHash = "old", status = "ready", locales = mapOf("en" to mapOf("text" to "Old"))),
+            ),
+        )
+
+        suspend fun patch(client: io.ktor.client.HttpClient, body: String) =
+            client.patch("/api/admin/things/$thingId") {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+
+        assertEquals(HttpStatusCode.Unauthorized, patch(createClient { }, """{"text":"Hacked text"}""").status)
+        assertEquals(HttpStatusCode.Forbidden, patch(member, """{"text":"Hacked text"}""").status)
+
+        val noop = patch(admin, "{}")
+        assertEquals(HttpStatusCode.OK, noop.status)
+        val noopBody = mapper.readTree(noop.bodyAsText())
+        assertEquals("Morning coffee", noopBody.path("text").asText())
+        assertEquals(coffeeTopicId, noopBody.path("topicId").asText())
+        assertTrue(noopBody.path("photoUrl").asText().startsWith("/media/"))
+        assertTrue(noopBody.has("translations"))
+
+        val shortText = patch(admin, """{"text":"ab"}""")
+        assertEquals(HttpStatusCode.BadRequest, shortText.status)
+        assertEquals("invalid_thing_text", mapper.readTree(shortText.bodyAsText()).path("error").asText())
+        val badTopic = patch(admin, """{"topicId":"missing"}""")
+        assertEquals(HttpStatusCode.BadRequest, badTopic.status)
+        assertEquals("invalid_topic", mapper.readTree(badTopic.bodyAsText()).path("error").asText())
+
+        val edited = patch(admin, """{"text":"Morning espresso"}""")
+        assertEquals(HttpStatusCode.OK, edited.status)
+        val editedBody = mapper.readTree(edited.bodyAsText())
+        assertEquals("Morning espresso", editedBody.path("text").asText())
+        assertEquals(coffeeTopicId, editedBody.path("topicId").asText())
+        assertTrue(editedBody.path("photoUrl").isNull)
+        assertFalse(editedBody.has("translations"))
+        assertNull(services.uploads.publicFile("photos", photoPath.removePrefix("photos/")))
+
+        val freshPhoto = services.uploads.writePhoto(byteArrayOf(4, 5, 6))
+        services.repo.updateThing(services.repo.findThing(thingId)!!.copy(photoPath = freshPhoto))
+        val sameText = patch(admin, """{"text":"Morning espresso"}""")
+        assertEquals(HttpStatusCode.OK, sameText.status)
+        assertTrue(mapper.readTree(sameText.bodyAsText()).path("photoUrl").asText().startsWith("/media/"))
+
+        val moved = patch(admin, """{"topicId":"$climbTopicId"}""")
+        assertEquals(HttpStatusCode.OK, moved.status)
+        val movedBody = mapper.readTree(moved.bodyAsText())
+        assertEquals(climbTopicId, movedBody.path("topicId").asText())
+        assertEquals("Climbing", movedBody.path("topicName").asText())
+        assertEquals("Morning espresso", movedBody.path("text").asText())
+        assertTrue(movedBody.path("photoUrl").asText().startsWith("/media/"))
+        val topicsAfterMove = mapper.readTree(admin.get("/api/topics").bodyAsText()).path("topics")
+        val countsAfterMove = (0 until topicsAfterMove.size()).associate {
+            topicsAfterMove.path(it).path("name").asText() to topicsAfterMove.path(it).path("thingCount").asInt()
+        }
+        assertEquals(0, countsAfterMove["Coffee"])
+        assertEquals(2, countsAfterMove["Climbing"])
+
+        val toOther = patch(admin, """{"topicId":""}""")
+        assertEquals(HttpStatusCode.OK, toOther.status)
+        val otherBody = mapper.readTree(toOther.bodyAsText())
+        assertTrue(otherBody.path("topicId").isNull)
+        assertTrue(otherBody.path("topicName").isNull)
+        val topicsAfterOther = mapper.readTree(admin.get("/api/topics").bodyAsText()).path("topics")
+        val otherRow = topicsAfterOther.path(topicsAfterOther.size() - 1)
+        assertEquals("__other__", otherRow.path("id").asText())
+        assertEquals(1, otherRow.path("thingCount").asInt())
+
+        val explicitOther = patch(admin, """{"topicId":"__other__"}""")
+        assertEquals(HttpStatusCode.OK, explicitOther.status)
+        assertTrue(mapper.readTree(explicitOther.bodyAsText()).path("topicId").isNull)
+
+        assertEquals(HttpStatusCode.NotFound, admin.patch("/api/admin/things/missing") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Whatever text"}""")
+        }.status)
+    }
+
+    @Test
+    fun adminListsAndDeletesTopicsMovingThingsToOther() = testApplication {
+        val services = services()
+        application { module(databaseHealth = DatabaseHealth { HealthStatus(true, "saigonquest", "3") }, services) }
+
+        val admin = createClient { install(HttpCookies) }
+        admin.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Linh","phone":"0901112233","password":"secretpass"}""")
+        }
+        assertEquals(HttpStatusCode.OK, admin.get("/api/admin/me").status)
+
+        val member = createClient { install(HttpCookies) }
+        member.post("/api/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"An","phone":"0903334455","password":"secretpass"}""")
+        }
+
+        val coffee = mapper.readTree(
+            member.post("/api/things") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"Morning coffee","topicName":"Coffee"}""")
+            }.bodyAsText(),
+        )
+        val thingId = coffee.path("id").asText()
+        val coffeeTopicId = coffee.path("topicId").asText()
+        member.post("/api/things") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"text":"Walk around town"}""")
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, createClient { }.get("/api/admin/topics").status)
+        assertEquals(HttpStatusCode.Forbidden, member.get("/api/admin/topics").status)
+        val listed = mapper.readTree(admin.get("/api/admin/topics").bodyAsText()).path("topics")
+        assertEquals(1, listed.size())
+        assertEquals(coffeeTopicId, listed.path(0).path("id").asText())
+        assertEquals("Coffee", listed.path(0).path("name").asText())
+        assertEquals(1, listed.path(0).path("thingCount").asInt())
+
+        val otherDelete = admin.delete("/api/admin/topics/__other__")
+        assertEquals(HttpStatusCode.BadRequest, otherDelete.status)
+        assertEquals("invalid_topic", mapper.readTree(otherDelete.bodyAsText()).path("error").asText())
+        assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/topics/missing").status)
+        assertEquals(HttpStatusCode.Forbidden, member.delete("/api/admin/topics/$coffeeTopicId").status)
+
+        val deleted = admin.delete("/api/admin/topics/$coffeeTopicId")
+        assertEquals(HttpStatusCode.OK, deleted.status)
+        assertTrue(mapper.readTree(deleted.bodyAsText()).path("ok").asBoolean())
+        assertNull(services.repo.findTopic(coffeeTopicId))
+
+        val orphan = mapper.readTree(member.get("/api/things/$thingId").bodyAsText())
+        assertTrue(orphan.path("topicId").isNull)
+        assertTrue(orphan.path("topicName").isNull)
+        assertEquals(0, mapper.readTree(admin.get("/api/admin/topics").bodyAsText()).path("topics").size())
+        val publicTopics = mapper.readTree(member.get("/api/topics").bodyAsText()).path("topics")
+        val otherRow = publicTopics.path(publicTopics.size() - 1)
+        assertEquals("__other__", otherRow.path("id").asText())
+        assertEquals(2, otherRow.path("thingCount").asInt())
+        assertEquals(HttpStatusCode.NotFound, admin.delete("/api/admin/topics/$coffeeTopicId").status)
     }
 
     private fun services(): TownServices {

@@ -2887,14 +2887,16 @@ button.busy .avatar-spinner {
 
 .admin-wants,
 .admin-rooms,
-.admin-things {
+.admin-things,
+.admin-topics {
     display: grid;
     gap: 10px;
 }
 
 .admin-want,
 .admin-room,
-.admin-thing {
+.admin-thing,
+.admin-topic {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 12px;
@@ -2927,6 +2929,13 @@ button.busy .avatar-spinner {
     border-radius: 999px;
     background: var(--bg);
     border: 1px solid var(--line);
+}
+
+.admin-thing-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
 }
 
 .admin-want-thumb,
@@ -7061,9 +7070,29 @@ span.event-face {
     font-size: 13px;
     font-weight: 800;
     box-shadow: none;
+    position: relative;
+    overflow: hidden;
 }
 
 .home-stories-row .home-see-all::after { content: none; }
+
+.home-see-all .see-all-grid {
+    position: absolute;
+    inset: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 4px;
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.home-see-all .see-all-cell {
+    border-radius: 6px;
+    background: var(--line) center / cover no-repeat;
+}
+
+.home-see-all .see-all-label { position: relative; }
 
 .home-stories-row .home-add-story {
     display: grid;
@@ -7281,6 +7310,7 @@ span.event-face {
 }
 
 .interested-thing { font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.4; }
+.interested-topic { font-size: 13px; color: var(--muted); margin-top: -8px; }
 .interested-out { flex: 0 0 auto; margin-left: auto; padding: 8px 14px; font-size: 13px; }
 .face-link { cursor: pointer; }
 .interested-faces { padding: 2px 0 4px; }

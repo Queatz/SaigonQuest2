@@ -20,6 +20,7 @@ object NotificationCopy {
                 "doing" to Copy.withoutLeadingCopula(preview),
                 "room" to contextName.ifBlank { actorName },
                 "action" to preview,
+                "interest" to contextName.ifBlank { preview },
             ),
         )
     }
@@ -66,7 +67,7 @@ object NotificationCopy {
         "friend_status_shared" -> actorId.takeIf { it.isNotBlank() }?.let { "/u/$it" } ?: "/profile"
         "chat_removed", "chat_deleted" -> "/messages"
         "chat_message", "chat_added" -> if (chatId.isBlank()) "/messages" else "/messages/$chatId"
-        "proposal_received", "proposal_declined", "proposal_cancelled" -> "/"
+        "proposal_received", "proposal_declined", "proposal_cancelled", "thing_interest_joined" -> "/"
         "proposal_accepted" -> if (chatId.isBlank()) "/messages" else "/messages/$chatId"
         else -> path(postId)
     }
@@ -90,7 +91,7 @@ object NotificationCopy {
         "doing_now" -> "notificationActionOpenDoingNow"
         "proposal_received" -> "notificationActionAccept"
         "proposal_accepted" -> "notificationActionOpenChat"
-        "proposal_declined", "proposal_cancelled" -> "notificationActionViewInterest"
+        "proposal_declined", "proposal_cancelled", "thing_interest_joined" -> "notificationActionViewInterest"
         else -> "notificationActionViewPost"
     }
 
@@ -131,6 +132,7 @@ object NotificationCopy {
         "friend_post_comment" -> "notificationFriendPostComment"
         "friend_poll_voted" -> "notificationFriendPollVoted"
         "friend_question_answered" -> "notificationFriendQuestionAnswered"
+        "thing_interest_joined" -> "notificationThingInterestJoined"
         "proposal_received" -> "notificationProposalReceived"
         "proposal_accepted" -> "notificationProposalAccepted"
         "proposal_declined" -> "notificationProposalDeclined"

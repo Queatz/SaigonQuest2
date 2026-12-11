@@ -4846,6 +4846,28 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         "total",
     )
 
+    override fun adjustTopicThingCount(topicId: String, delta: Int) {
+        exec(
+            """
+            FOR t IN $TOPICS FILTER t._key == @topicId
+              LET count = (t.thingCount == null ? 0 : t.thingCount) + @delta
+              UPDATE t WITH { thingCount: count < 0 ? 0 : count } IN $TOPICS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("topicId" to topicId, "delta" to delta),
+        )
+    }
+
+    override fun deleteTopic(id: String): TopicRecord? {
+        val topic = findTopic(id) ?: return null
+        exec(
+            "FOR t IN $THINGS FILTER t.topicId == @id UPDATE t WITH { topicId: null } IN $THINGS RETURN NEW",
+            mapOf("id" to id),
+        )
+        db.collection(TOPICS).deleteDocument(id)
+        return topic
+    }
+
     override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
         val key = db.collection(PROPOSALS).insertDocument(proposalDocument(proposal)).key
         return proposal.copy(id = key)

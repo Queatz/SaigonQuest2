@@ -127,8 +127,14 @@ fun InterestedUsersSheet(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
+            Text(
+                text = thing.topicName.orEmpty().ifBlank { Copy.text(language, "other") },
+                color = tokens.muted,
+                fontSize = 13.sp,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             if (noteStep) {
                 Text(
                     text = planLabel,
@@ -254,13 +260,27 @@ fun InterestedUsersSheet(
                                         onOpenProfile(me.id)
                                     },
                                 )
-                                Text(
-                                    text = Copy.text(language, "youLabel"),
-                                    color = tokens.text,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = Copy.text(language, "youLabel"),
+                                        color = tokens.text,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                    )
+                                    val youSecondary = listOfNotNull(
+                                        me.location.takeIf { it.isNotBlank() },
+                                        me.intro.takeIf { it.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    if (youSecondary.isNotBlank()) {
+                                        Text(
+                                            text = youSecondary,
+                                            color = tokens.muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                                 SaigonOutlinedPillButton(
                                     text = Copy.text(language, "countMeOut"),
                                     onClick = {

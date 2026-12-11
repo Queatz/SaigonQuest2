@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,7 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Handshake
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -442,7 +443,7 @@ private fun HomeHeader(
                 Box(modifier = Modifier.size(44.dp)) {
                     SaigonIconButton(onClick = onPlans, overlay = false) {
                         Icon(
-                            Icons.Outlined.Event,
+                            Icons.Outlined.Handshake,
                             contentDescription = Copy.text(lang, "activePlans"),
                             modifier = Modifier.size(20.dp),
                         )
@@ -527,6 +528,7 @@ private fun StoriesRow(
             }
             item(key = "see-all") {
                 val shape = RoundedCornerShape(16.dp)
+                val gridPosts = posts.takeLast(4)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -536,6 +538,45 @@ private fun StoriesRow(
                         .border(2.dp, tokens.line, shape)
                         .clickable(onClick = onSeeAll),
                 ) {
+                    if (gridPosts.isNotEmpty()) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                                .graphicsLayer { alpha = 0.3f },
+                        ) {
+                            gridPosts.chunked(2).forEach { pair ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                ) {
+                                    pair.forEach { post ->
+                                        val thumb = post.allPhotoUrls().firstOrNull()
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(tokens.line),
+                                        ) {
+                                            if (thumb != null) {
+                                                AsyncImage(
+                                                    model = thumb,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                     Text(
                         text = Copy.text(lang, "seeAll"),
                         color = tokens.accent,
@@ -824,6 +865,12 @@ private fun StartThingInput(
                                 if (created != null) {
                                     if (pendingPhoto != null) {
                                         shared.things.uploadPhoto(created.id, pendingPhoto)
+                                    }
+                                    val createdTopicId = created.topicId
+                                    if (topicName != null && createdTopicId != null &&
+                                        createdTopicId !in shared.things.state.value.selectedTopicIds
+                                    ) {
+                                        shared.things.toggleTopic(createdTopicId)
                                     }
                                     UiSounds.success()
                                     text = ""

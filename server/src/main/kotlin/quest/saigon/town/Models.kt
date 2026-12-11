@@ -446,6 +446,7 @@ object NotificationType {
     const val FRIEND_POST_COMMENT = "friend_post_comment"
     const val FRIEND_POLL_VOTED = "friend_poll_voted"
     const val FRIEND_QUESTION_ANSWERED = "friend_question_answered"
+    const val THING_INTEREST_JOINED = "thing_interest_joined"
     const val PROPOSAL_RECEIVED = "proposal_received"
     const val PROPOSAL_ACCEPTED = "proposal_accepted"
     const val PROPOSAL_DECLINED = "proposal_declined"

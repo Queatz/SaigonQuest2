@@ -12,6 +12,8 @@ import quest.saigon.shared.model.CommentCardDto
 import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.ThingDto
+import quest.saigon.shared.model.TopicDto
+import quest.saigon.shared.model.UpdateAdminThingRequest
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
@@ -33,6 +35,7 @@ data class AdminUiState(
     val roomsNextCursor: String? = null,
     val things: List<ThingDto> = emptyList(),
     val thingsNextCursor: String? = null,
+    val topics: List<TopicDto> = emptyList(),
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
     val error: String? = null,
@@ -306,6 +309,57 @@ class AdminStore(
             is ApiResult.Success -> {
                 _state.update { prev ->
                     prev.copy(things = prev.things.filterNot { it.id == thingId }, isMutating = false)
+                }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isMutating = false, error = res.message) }
+                false
+            }
+        }
+    }
+
+    suspend fun updateThing(thingId: String, text: String?, topicId: String?): Boolean {
+        _state.update { it.copy(isMutating = true, error = null) }
+        return when (val res = api.updateAdminThing(thingId, UpdateAdminThingRequest(text = text, topicId = topicId))) {
+            is ApiResult.Success -> {
+                _state.update { prev ->
+                    prev.copy(
+                        things = prev.things.map { if (it.id == thingId) res.value else it },
+                        isMutating = false,
+                    )
+                }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isMutating = false, error = res.message) }
+                false
+            }
+        }
+    }
+
+    fun loadTopics() {
+        scope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            when (val res = api.getAdminTopics()) {
+                is ApiResult.Success -> _state.update { it.copy(topics = res.value.topics, isLoading = false) }
+                is ApiResult.Failure -> _state.update { it.copy(isLoading = false, error = res.message) }
+            }
+        }
+    }
+
+    suspend fun deleteTopic(topicId: String): Boolean {
+        _state.update { it.copy(isMutating = true, error = null) }
+        return when (val res = api.deleteAdminTopic(topicId)) {
+            is ApiResult.Success -> {
+                _state.update { prev ->
+                    prev.copy(
+                        topics = prev.topics.filterNot { it.id == topicId },
+                        things = prev.things.map {
+                            if (it.topicId == topicId) it.copy(topicId = null, topicName = null) else it
+                        },
+                        isMutating = false,
+                    )
                 }
                 true
             }

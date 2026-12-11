@@ -58,6 +58,8 @@ internal fun openInterestedUsersSheet(
         body.clear()
         val thingText = (thing.text as? String).orEmpty()
         if (thingText.isNotBlank()) body.appendChild(el("div", "interested-thing", text = thingText))
+        val topicName = (thing.topicName as? String).orEmpty().ifBlank { Town.t("other") }
+        body.appendChild(el("div", "interested-topic", text = topicName))
         if (noteStep) {
             body.appendChild(el("div", "interested-plan-label", text = planLabel()))
             val invitees = if (selected.isEmpty()) people.take(maxOthers) else selectedPeople()
@@ -139,6 +141,8 @@ internal fun openInterestedUsersSheet(
             youRow.appendChild(face)
             val info = el("div", "interested-info")
             info.appendChild(el("div", "interested-name", text = Town.t("youLabel")))
+            val youSecondary = listOf(me.location, me.intro).filter { it.isNotBlank() }.joinToString(" · ")
+            if (youSecondary.isNotBlank()) info.appendChild(el("div", "interested-location", text = youSecondary))
             youRow.appendChild(info)
             val out = el("button", "home-pill secondary interested-out", text = Town.t("countMeOut"))
             out.setAttribute("type", "button")

@@ -123,3 +123,9 @@ data class AdminThingsPageDto(
     val things: List<ThingDto> = emptyList(),
     val nextCursor: String? = null,
 )
+
+@Serializable
+data class UpdateAdminThingRequest(
+    val text: String? = null,
+    val topicId: String? = null,
+)

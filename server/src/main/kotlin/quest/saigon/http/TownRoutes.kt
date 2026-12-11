@@ -2680,6 +2680,38 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("ok" to true))
     }
 
+    patch("/admin/things/{id}") {
+        val admin = call.requireAdmin(services) ?: return@patch
+        val body = Jsons.parse(call.receiveText())
+        val view = try {
+            services.things.adminEdit(
+                actor = admin,
+                id = call.parameters["id"].orEmpty(),
+                text = if (body.has("text")) Jsons.text(body, "text") else null,
+                topicId = if (body.has("topicId")) Jsons.text(body, "topicId") else null,
+            )
+        } catch (error: TownException) {
+            return@patch call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view))
+    }
+
+    get("/admin/topics") {
+        call.requireAdmin(services) ?: return@get
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 50
+        call.respondJson(mapOf("topics" to services.things.adminTopics(limit).map(::topicPayload)))
+    }
+
+    delete("/admin/topics/{id}") {
+        call.requireAdmin(services) ?: return@delete
+        try {
+            services.things.adminDeleteTopic(call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
     get("/statuses") {
         call.respondJson(mapOf("statuses" to services.currentStatuses.list().map(::currentStatusPayload)))
     }

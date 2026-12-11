@@ -40,15 +40,16 @@ internal fun homeScreen(router: HistoryRouter): HTMLElement {
     addStory.appendChild(el("span", "add-story-label", text = Town.t("addStory")))
     addStory.onClick { soundTap(); go(router, "/new") }
     storiesRow.appendChild(addStory)
-    val seeAll = el("button", "location-post home-see-all", text = Town.t("seeAll"))
+    val seeAll = el("button", "location-post home-see-all")
     seeAll.setAttribute("type", "button")
+    seeAll.appendChild(el("span", "see-all-label", text = Town.t("seeAll")))
     seeAll.onClick { soundTap(); go(router, "/feed") }
     storiesRow.appendChild(seeAll)
 
     val chipsRow = el("div", "home-chips")
     val thingsList = el("div", "home-things")
     val feed = HomeFeed(shell, router, chipsRow, thingsList)
-    val startCard = startThingInput(shell, { feed.topics }, feed::reloadTopics, feed::reloadThings)
+    val startCard = startThingInput(shell, { feed.topics }, feed::reloadTopics, feed::reloadThings, feed::selectTopic)
     body.appendChild(el("h2", "home-section-title", text = Town.t("interestsHeader")))
     body.appendChild(startCard)
     body.appendChild(chipsRow)
@@ -64,6 +65,18 @@ internal fun homeScreen(router: HistoryRouter): HTMLElement {
         if (status != 200 || !shell.asDynamic().isConnected) return@http
         val posts = readLocationPosts(parseJson(text).posts)
         posts.forEach { post -> storiesRow.insertBefore(locationPostTile(post, router, showMessage = true), seeAll) }
+        val gridPosts = posts.takeLast(4)
+        if (gridPosts.isNotEmpty()) {
+            val grid = el("div", "see-all-grid")
+            grid.setAttribute("aria-hidden", "true")
+            gridPosts.forEach { post ->
+                val cell = el("div", "see-all-cell")
+                val photo = post.photoUrl
+                if (!photo.isNullOrBlank()) cell.asDynamic().style.backgroundImage = "url(\"$photo\")"
+                grid.appendChild(cell)
+            }
+            seeAll.insertBefore(grid, seeAll.firstChild)
+        }
     }
 
     return shell
@@ -82,7 +95,7 @@ private fun plansButton(host: HTMLElement, router: HistoryRouter): HTMLElement {
     val button = el("button", "notify-btn plans-btn")
     button.setAttribute("type", "button")
     button.setAttribute("aria-label", Town.t("activePlans"))
-    button.asDynamic().innerHTML = "<svg viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z\"/></svg>"
+    button.asDynamic().innerHTML = "<svg viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M16.48,10.41c-0.39,0.39-1.04,0.39-1.43,0l-4.47-4.46l-7.05,7.04l-0.66-0.63c-1.17-1.17-1.17-3.07,0-4.24l4.24-4.24c1.17-1.17,3.07-1.17,4.24,0L16.48,9C16.87,9.39,16.87,10.02,16.48,10.41z M17.18,8.29c0.78,0.78,0.78,2.05,0,2.83c-1.27,1.27-2.61,0.22-2.83,0l-3.76-3.76l-5.57,5.57c-0.39,0.39-0.39,1.02,0,1.41c0.39,0.39,1.02,0.39,1.42,0l4.62-4.62l0.71,0.71l-4.62,4.62c-0.39,0.39-0.39,1.02,0,1.41c0.39,0.39,1.02,0.39,1.42,0l4.62-4.62l0.71,0.71l-4.62,4.62c-0.39,0.39-0.39,1.02,0,1.41c0.39,0.39,1.02,0.39,1.41,0l4.62-4.62l0.71,0.71l-4.62,4.62c-0.39,0.39-0.39,1.02,0,1.41c0.39,0.39,1.02,0.39,1.41,0l8.32-8.34c1.17-1.17,1.17-3.07,0-4.24l-4.24-4.24c-1.15-1.15-3.01-1.17-4.18-0.06L17.18,8.29z\"/></svg>"
     val dot = el("span", "plans-dot")
     dot.setAttribute("aria-hidden", "true")
     dot.asDynamic().hidden = PlansBadge.pending <= 0
@@ -208,6 +221,14 @@ private class HomeFeed(
         }
     }
 
+    fun selectTopic(id: String) {
+        if (selectedTopics.add(id)) {
+            renderChips()
+            reloadThings()
+            saveTopics()
+        }
+    }
+
     private fun saveTopics() {
         val me = Town.me ?: return
         Town.me = me.copy(selectedTopics = selectedTopics.toList())
@@ -235,6 +256,7 @@ private fun startThingInput(
     topics: () -> List<dynamic>,
     reloadTopics: () -> Unit,
     reloadThings: () -> Unit,
+    selectTopic: (String) -> Unit,
 ): HTMLElement {
     val card = el("div", "home-card start-card")
     val inputRow = el("div", "start-row")
@@ -358,11 +380,15 @@ private fun startThingInput(
         val payload = js("({})")
         payload.text = trimmed
         val topicId = selectedTopicId
+        var usedNewTopicName = false
         if (topicId != null) {
             payload.topicId = topicId
         } else {
             val name = (newTopicInput.asDynamic().value as String).trim()
-            if (name.isNotBlank()) payload.topicName = name
+            if (name.isNotBlank()) {
+                payload.topicName = name
+                usedNewTopicName = true
+            }
         }
         addBtn.asDynamic().disabled = true
         http("POST", "/api/things", json = jsonStringify(payload)) { status, text ->
@@ -388,8 +414,9 @@ private fun startThingInput(
             pendingPhoto = null
             options.asDynamic().hidden = true
             renderPhoto()
+            val newTopicId = if (usedNewTopicName) (created.topicId as? String)?.takeIf { it.isNotBlank() } else null
             reloadTopics()
-            reloadThings()
+            if (newTopicId != null) selectTopic(newTopicId) else reloadThings()
         }
     }
     addBtn.onClick { submit() }

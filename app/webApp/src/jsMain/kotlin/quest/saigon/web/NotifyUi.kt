@@ -233,7 +233,7 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
                         openDirectChat(host, router, actorId, actor)
                     } else if (type == "doing_now") {
                         openDoingNowGroupChat(host, router, postId)
-                    } else if ((effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled") && thingId.isNotBlank()) {
+                    } else if ((effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled" || type == "thing_interest_joined") && thingId.isNotBlank()) {
                         http("GET", "/api/things/${encodeQuery(thingId)}") { thingStatus, thingBody ->
                             if (thingStatus == 200) {
                                 openInterestedUsersSheet(host, router, parseJson(thingBody)) {}

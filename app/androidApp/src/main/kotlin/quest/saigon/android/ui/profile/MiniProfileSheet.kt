@@ -10,18 +10,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
 import quest.saigon.AppRoute
 import quest.saigon.Copy
 import quest.saigon.Language
 import quest.saigon.android.media.UiSounds
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.ui.components.SaigonBottomSheet
+import quest.saigon.android.ui.components.SaigonOutlinedPillButton
 import quest.saigon.android.ui.components.SaigonPrimaryButton
 import quest.saigon.android.ui.components.SaigonSpinner
 import quest.saigon.android.ui.components.SaigonTextButton
@@ -39,10 +43,12 @@ fun MiniProfileSheet(
     onDismiss: () -> Unit,
 ) {
     val tokens = LocalSaigonTokens.current
+    val scope = rememberCoroutineScope()
     val profileState by shared.profile.state.collectAsState()
+    val sessionState by shared.session.state.collectAsState()
     val openDirectMessage = rememberDirectMessageOpener(shared, onNavigate, onRequireAuth)
 
-    LaunchedEffect(userId) {
+    LaunchedEffect(userId, sessionState.me?.id) {
         shared.profile.loadUserProfile(userId)
     }
 
@@ -99,6 +105,36 @@ fun MiniProfileSheet(
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (sessionState.me?.id != user.id) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SaigonOutlinedPillButton(
+                        text = Copy.text(language, if (user.isFriend) "removeFriend" else "addFriend"),
+                        enabled = !profileState.isFriendActionLoading,
+                        onClick = {
+                            UiSounds.tap()
+                            if (sessionState.me == null) {
+                                onRequireAuth()
+                            } else {
+                                scope.launch { shared.profile.setFriend(user.id, !user.isFriend) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (user.addedYou) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = Copy.text(
+                                language,
+                                if (user.isFriend) "bothAddedEachOtherAsFriends" else "addedYouAsFriend",
+                                mapOf("name" to user.name),
+                            ),
+                            color = tokens.muted,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 SaigonTextButton(
                     text = Copy.text(language, "viewFullProfile"),

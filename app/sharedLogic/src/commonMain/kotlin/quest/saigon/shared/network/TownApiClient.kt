@@ -1240,6 +1240,16 @@ class TownApiClient(
     suspend fun deleteAdminThing(thingId: String): ApiResult<OkResponse> =
         delete("/api/admin/things/$thingId", OkResponse.serializer())
 
+    suspend fun updateAdminThing(thingId: String, request: UpdateAdminThingRequest): ApiResult<ThingDto> =
+        patchJson("/api/admin/things/$thingId", ThingDto.serializer(), request, UpdateAdminThingRequest.serializer())
+            .map(::normalizeThingUrls)
+
+    suspend fun getAdminTopics(): ApiResult<TopicsResponse> =
+        get("/api/admin/topics", TopicsResponse.serializer())
+
+    suspend fun deleteAdminTopic(topicId: String): ApiResult<OkResponse> =
+        delete("/api/admin/topics/$topicId", OkResponse.serializer())
+
     // --- URL normalization helpers ---
 
     private fun normalizePlaceUrls(place: PlaceSuggestionDto): PlaceSuggestionDto = place.copy(
