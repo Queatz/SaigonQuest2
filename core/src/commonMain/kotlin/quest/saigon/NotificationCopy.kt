@@ -26,12 +26,25 @@ object NotificationCopy {
 
     fun body(preview: String): String = preview
 
+    fun effectiveType(type: String, proposalStatus: String): String =
+        if (type == "proposal_received") {
+            when (proposalStatus) {
+                "accepted" -> "proposal_accepted"
+                "declined" -> "proposal_declined"
+                "cancelled" -> "proposal_cancelled"
+                else -> type
+            }
+        } else {
+            type
+        }
+
     fun actionLabel(language: Language, type: String, actorName: String): String =
         Copy.text(language, actionKey(type), mapOf("name" to actorName))
 
     fun secondaryActionLabel(language: Language, type: String, actorName: String = ""): String? = when (type) {
         "room_message" -> Copy.text(language, "notificationActionOpenRoom")
         "doing_now" -> Copy.text(language, "notificationActionChatWith", mapOf("name" to actorName))
+        "proposal_received" -> Copy.text(language, "notificationActionDecline")
         else -> null
     }
 
@@ -53,6 +66,8 @@ object NotificationCopy {
         "friend_status_shared" -> actorId.takeIf { it.isNotBlank() }?.let { "/u/$it" } ?: "/profile"
         "chat_removed", "chat_deleted" -> "/messages"
         "chat_message", "chat_added" -> if (chatId.isBlank()) "/messages" else "/messages/$chatId"
+        "proposal_received", "proposal_declined", "proposal_cancelled" -> "/"
+        "proposal_accepted" -> if (chatId.isBlank()) "/messages" else "/messages/$chatId"
         else -> path(postId)
     }
 
@@ -73,6 +88,9 @@ object NotificationCopy {
         "chat_message", "chat_added" -> "notificationActionOpenChat"
         "chat_removed", "chat_deleted" -> "notificationActionOpenMessages"
         "doing_now" -> "notificationActionOpenDoingNow"
+        "proposal_received" -> "notificationActionAccept"
+        "proposal_accepted" -> "notificationActionOpenChat"
+        "proposal_declined", "proposal_cancelled" -> "notificationActionViewInterest"
         else -> "notificationActionViewPost"
     }
 
@@ -113,6 +131,10 @@ object NotificationCopy {
         "friend_post_comment" -> "notificationFriendPostComment"
         "friend_poll_voted" -> "notificationFriendPollVoted"
         "friend_question_answered" -> "notificationFriendQuestionAnswered"
+        "proposal_received" -> "notificationProposalReceived"
+        "proposal_accepted" -> "notificationProposalAccepted"
+        "proposal_declined" -> "notificationProposalDeclined"
+        "proposal_cancelled" -> "notificationProposalCancelled"
         else -> "notificationPostComment"
     }
 }

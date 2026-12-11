@@ -34,12 +34,15 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
     doingNowsChip.setAttribute("type", "button")
     val roomsChip = el("button", "chip", text = Town.t("adminRooms"))
     roomsChip.setAttribute("type", "button")
+    val thingsChip = el("button", "chip", text = Town.t("adminThings"))
+    thingsChip.setAttribute("type", "button")
     chips.appendChild(usersChip)
     chips.appendChild(postsChip)
     chips.appendChild(commentsChip)
     chips.appendChild(wantsChip)
     chips.appendChild(doingNowsChip)
     chips.appendChild(roomsChip)
+    chips.appendChild(thingsChip)
     val pane = el("div", "admin-pane")
     body.appendChild(chips)
     body.appendChild(pane)
@@ -51,6 +54,7 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
         wantsChip.asDynamic().classList.toggle("selected", tab == "wants")
         doingNowsChip.asDynamic().classList.toggle("selected", tab == "doing-nows")
         roomsChip.asDynamic().classList.toggle("selected", tab == "rooms")
+        thingsChip.asDynamic().classList.toggle("selected", tab == "things")
         pane.clear()
         when (tab) {
             "users" -> {
@@ -78,6 +82,11 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
                 pane.appendChild(list)
                 loadAdminRooms(list, shell, null)
             }
+            "things" -> {
+                val list = el("div", "admin-things")
+                pane.appendChild(list)
+                loadAdminThings(list, shell, null)
+            }
             else -> {
                 val list = el("div", "admin-comments")
                 pane.appendChild(list)
@@ -92,6 +101,7 @@ private fun paintAdmin(body: HTMLElement, shell: HTMLElement, router: HistoryRou
     wantsChip.onClick { select("wants") }
     doingNowsChip.onClick { select("doing-nows") }
     roomsChip.onClick { select("rooms") }
+    thingsChip.onClick { select("things") }
     select("users")
 }
 
@@ -492,6 +502,81 @@ private fun adminRoomRow(roomNode: dynamic, shell: HTMLElement): HTMLElement {
         button.onClick {
             confirmDialog(shell, Town.t("deleteRoomAsk"), Town.t("deleteRoomHint")) {
                 http("DELETE", "/api/admin/rooms/${encodeQuery(id)}") { code, body ->
+                    if (code == 200) row.asDynamic().remove()
+                    else toast(shell, errorText(body, code))
+                }
+            }
+        }
+    })
+    return row
+}
+
+private fun loadAdminThings(list: HTMLElement, shell: HTMLElement, cursor: String?) {
+    val query = if (cursor.isNullOrBlank()) {
+        "/api/admin/things?limit=20"
+    } else {
+        "/api/admin/things?limit=20&cursor=${encodeQuery(cursor)}"
+    }
+    http("GET", query) { status, text ->
+        if (status != 200) {
+            if (list.childNodes.length == 0) list.appendChild(el("p", "hint", text = Town.t("unavailable")))
+            return@http
+        }
+        val parsed = parseJson(text)
+        val things = parsed.things
+        val length = nodeCount(things)
+        if (length == 0 && list.childNodes.length == 0) {
+            list.appendChild(el("p", "hint", text = Town.t("thingsEmpty")))
+            return@http
+        }
+        for (i in 0 until length) list.appendChild(adminThingRow(things[i], shell))
+        val next = parsed.nextCursor as? String
+        if (!next.isNullOrBlank()) {
+            list.appendChild(el("button", "text-button", text = Town.t("loadMore")) { button ->
+                button.setAttribute("type", "button")
+                button.onClick {
+                    button.asDynamic().remove()
+                    loadAdminThings(list, shell, next)
+                }
+            })
+        }
+    }
+}
+
+private fun adminThingRow(thing: dynamic, shell: HTMLElement): HTMLElement {
+    val id = (thing.id as? String).orEmpty()
+    val row = el("article", "admin-thing")
+    val main = el("div", "admin-thing-main")
+    val photoUrl = thing.photoUrl as? String
+    if (!photoUrl.isNullOrBlank()) {
+        main.appendChild(el("img", "admin-thing-thumb") { img ->
+            img.setAttribute("src", prefixServerOrigin(photoUrl))
+            img.setAttribute("alt", "")
+        })
+    }
+    val copy = el("div", "admin-user-copy")
+    val title = el("div", "admin-user-title")
+    title.appendChild(el("strong", text = thing.text as? String ?: ""))
+    copy.appendChild(title)
+    val authorName = (thing.authorName as? String).orEmpty()
+    val meta = el("div", "admin-thing-meta")
+    val face = publicFace(authorName, thing.authorPhotoUrl as? String)
+    face.asDynamic().classList.add("tiny")
+    meta.appendChild(face)
+    meta.appendChild(el("span", text = authorName))
+    val topicName = thing.topicName as? String
+    if (!topicName.isNullOrBlank()) meta.appendChild(el("span", "admin-thing-topic", text = topicName))
+    copy.appendChild(meta)
+    copy.appendChild(
+        el("p", "admin-user-count", text = Town.t("interestedCount", mapOf("count" to num(thing.interestedCount).toLong().toString()))),
+    )
+    main.appendChild(copy)
+    row.appendChild(main)
+    row.appendChild(el("button", "tiny danger", text = Town.t("delete")) { button ->
+        button.setAttribute("type", "button")
+        button.onClick {
+            confirmDialog(shell, Town.t("deleteThingAsk"), Town.t("deleteThingHint")) {
+                http("DELETE", "/api/admin/things/${encodeQuery(id)}") { code, body ->
                     if (code == 200) row.asDynamic().remove()
                     else toast(shell, errorText(body, code))
                 }

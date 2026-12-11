@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -147,6 +148,7 @@ import quest.saigon.shared.platform.currentTimeMillis
 import quest.saigon.shared.store.WantsStore
 import quest.saigon.shared.store.DirectChatCheckResult
 import quest.saigon.shared.store.NotificationStore
+import quest.saigon.shared.store.ProposalStore
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -252,6 +254,22 @@ fun Modifier.dashedBorder(
         ),
         cornerRadius = CornerRadius(radiusPx, radiusPx),
     )
+}
+
+@Composable
+fun Modifier.saigonBorder(width: Dp, color: Color, shape: Shape): Modifier {
+    val tokens = LocalSaigonTokens.current
+    return if (!tokens.isDark && !tokens.legacyFeed && color == tokens.line) this else border(width, color, shape)
+}
+
+@Composable
+fun Modifier.saigonSoftShadow(shape: Shape, elevation: Dp = 6.dp): Modifier {
+    val tokens = LocalSaigonTokens.current
+    return if (tokens.isDark || tokens.legacyFeed) {
+        this
+    } else {
+        shadow(elevation, shape, ambientColor = SaigonColors.SoftShadowAmbient, spotColor = SaigonColors.SoftShadow)
+    }
 }
 
 @Composable
@@ -367,9 +385,10 @@ fun SaigonIconButton(
         modifier = modifier
             .size(size)
             .alpha(if (enabled) 1f else 0.45f)
+            .then(if (overlay) Modifier else Modifier.saigonSoftShadow(CircleShape, 4.dp))
             .clip(CircleShape)
             .background(bg)
-            .border(2.dp, border, CircleShape)
+            .saigonBorder(2.dp, border, CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         CompositionLocalProvider(LocalContentColor provides fg) {
@@ -398,6 +417,7 @@ fun SaigonPrimaryButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer { alpha = visualAlpha }
+            .saigonSoftShadow(shape)
             .clip(shape)
             .drawBehind {
                 if (danger) {
@@ -412,10 +432,16 @@ fun SaigonPrimaryButton(
                     )
                 }
             }
-            .border(
-                width = 2.dp,
-                color = if (danger) Color.Transparent else Color.White.copy(alpha = 0.42f),
-                shape = shape,
+            .then(
+                if (tokens.isDark || tokens.legacyFeed) {
+                    Modifier.border(
+                        width = 2.dp,
+                        color = if (danger) Color.Transparent else Color.White.copy(alpha = 0.42f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
             )
             .clickable(enabled = enabled && !loading, onClick = onClick)
             .padding(contentPadding),
@@ -448,6 +474,7 @@ fun SaigonSecondaryButton(
     dimWhenDisabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
 ) {
+    val tokens = LocalSaigonTokens.current
     val shape = RoundedCornerShape(999.dp)
     val visualAlpha = if (enabled || !dimWhenDisabled) 1f else 0.45f
     Box(
@@ -455,23 +482,28 @@ fun SaigonSecondaryButton(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer { alpha = visualAlpha }
+            .saigonSoftShadow(shape)
             .clip(shape)
             .drawBehind {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(SaigonColors.SecondaryStart, SaigonColors.SecondaryEnd),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
-                    ),
-                )
+                if (tokens.isDark) {
+                    drawRect(color = tokens.card)
+                } else {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(SaigonColors.SecondaryStart, SaigonColors.SecondaryEnd),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
+                        ),
+                    )
+                }
             }
-            .border(2.dp, Color.White.copy(alpha = 0.55f), shape)
+            .then(if (tokens.isDark || tokens.legacyFeed) Modifier.border(2.dp, Color.White.copy(alpha = 0.55f), shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(contentPadding),
     ) {
         Text(
             text = text,
-            color = Color(0xFF1C1916),
+            color = if (tokens.isDark) tokens.text else Color(0xFF1C1916),
             fontWeight = FontWeight.ExtraBold,
             fontSize = 15.sp,
             maxLines = 1,
@@ -495,9 +527,10 @@ fun SaigonOutlinedPillButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
+            .saigonSoftShadow(shape, 4.dp)
             .clip(shape)
             .background(tokens.surface, shape)
-            .border(2.dp, tokens.line, shape)
+            .saigonBorder(2.dp, tokens.line, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(contentPadding),
     ) {
@@ -561,6 +594,7 @@ fun SaigonPillChip(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .saigonSoftShadow(shape, 2.dp)
             .clip(shape)
             .drawBehind {
                 if (selected) {
@@ -575,7 +609,7 @@ fun SaigonPillChip(
                     drawRect(color = tokens.surface)
                 }
             }
-            .border(2.dp, borderColor, shape)
+            .then(if (tokens.isDark || tokens.legacyFeed) Modifier.border(2.dp, borderColor, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
@@ -833,7 +867,13 @@ fun SaigonTextField(
                 .fillMaxWidth()
                 .clip(shape)
                 .background(bg, shape)
-                .border(borderWidth, resolvedBorderColor, shape)
+                .then(
+                    if (!tokens.isDark && !tokens.legacyFeed && !focused && borderColor == null) {
+                        Modifier
+                    } else {
+                        Modifier.border(borderWidth, resolvedBorderColor, shape)
+                    },
+                )
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             if (leading != null) {
@@ -895,7 +935,7 @@ fun SaigonCard(
     borderColor: Color? = null,
     borderWidth: Dp = 2.dp,
     containerColor: Color? = null,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = if (LocalSaigonTokens.current.legacyFeed) 16.dp else 24.dp,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -904,8 +944,13 @@ fun SaigonCard(
     Surface(
         shape = shape,
         color = containerColor ?: tokens.surface,
-        border = BorderStroke(borderWidth, borderColor ?: tokens.line),
+        border = when {
+            borderColor != null -> BorderStroke(borderWidth, borderColor)
+            tokens.isDark || tokens.legacyFeed -> BorderStroke(borderWidth, tokens.line)
+            else -> null
+        },
         modifier = modifier
+            .saigonSoftShadow(shape)
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
@@ -1070,7 +1115,7 @@ fun SaigonDialog(
                                 .size(36.dp)
                                 .clip(CircleShape)
                                 .background(tokens.surface)
-                                .border(2.dp, tokens.line, CircleShape)
+                                .saigonBorder(2.dp, tokens.line, CircleShape)
                                 .clickable(onClick = onDismiss),
                         ) {
                             Icon(
@@ -1097,6 +1142,7 @@ fun SaigonBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = LocalSaigonTokens.current
+    val sheetRadius = if (tokens.legacyFeed) 22.dp else 24.dp
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     val scope = rememberCoroutineScope()
     var dismissing by remember { mutableStateOf(false) }
@@ -1117,7 +1163,7 @@ fun SaigonBottomSheet(
         sheetState = sheetState,
         containerColor = tokens.surface,
         contentColor = tokens.text,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -1159,9 +1205,10 @@ fun SaigonBottomSheet(
                         .align(Alignment.CenterEnd)
                         .offset(x = 38.dp)
                         .size(36.dp)
+                        .saigonSoftShadow(CircleShape, 3.dp)
                         .clip(CircleShape)
                         .background(tokens.surface)
-                        .border(2.dp, tokens.line, CircleShape)
+                        .saigonBorder(2.dp, tokens.line, CircleShape)
                         .clickable(onClick = animatedDismiss),
                 ) {
                     Icon(
@@ -1196,7 +1243,7 @@ fun UserAvatar(
             modifier = modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(SaigonColors.FaceBg)
+                .background(tokens.faceBg)
                 .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, resolvedBorder, CircleShape) else Modifier),
         )
     } else {
@@ -1205,7 +1252,7 @@ fun UserAvatar(
             modifier = modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(SaigonColors.FaceBg)
+                .background(tokens.faceBg)
                 .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, resolvedBorder, CircleShape) else Modifier),
         ) {
             val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString()
@@ -1215,13 +1262,13 @@ fun UserAvatar(
                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = (size.value * 0.42f).sp,
-                    color = SaigonColors.Ink,
+                    color = tokens.ink,
                 )
             } else {
                 Icon(
                     Icons.Default.Person,
                     contentDescription = name,
-                    tint = SaigonColors.Ink,
+                    tint = tokens.ink,
                     modifier = Modifier.size(size * 0.55f),
                 )
             }
@@ -1329,13 +1376,40 @@ fun NotificationsSheet(
     onNavigatePath: (String) -> Unit,
     onOpenDirectMessage: (String, String) -> Unit,
     onOpenDoingNowGroup: (String) -> Unit,
+    proposals: ProposalStore? = null,
+    onOpenThing: ((String) -> Unit)? = null,
 ) {
     val state by store.state.collectAsState()
     val tokens = LocalSaigonTokens.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         store.loadInitial()
+    }
+
+    val onAcceptProposal: (String) -> Unit = { proposalId ->
+        scope.launch {
+            store.markRead(state.items.firstOrNull { it.postId == proposalId }?.id ?: proposalId)
+            val updated = proposals?.accept(proposalId)
+            val code = proposals?.state?.value?.errorCode
+            if (updated != null && updated.chatId.isNotBlank()) {
+                onDismiss()
+                onNavigatePath("/messages/${updated.chatId}")
+            } else if (code == "proposal_expired" || code == "proposal_cancelled") {
+                android.widget.Toast.makeText(context, Copy.text(language, "proposalExpired"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val onDeclineProposal: (String) -> Unit = { proposalId ->
+        scope.launch {
+            store.markRead(state.items.firstOrNull { it.postId == proposalId }?.id ?: proposalId)
+            proposals?.decline(proposalId)
+            val code = proposals?.state?.value?.errorCode
+            if (code == "proposal_expired" || code == "proposal_cancelled") {
+                android.widget.Toast.makeText(context, Copy.text(language, "proposalExpired"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     SaigonBottomSheet(
@@ -1379,10 +1453,17 @@ fun NotificationsSheet(
                         modifier = Modifier.heightIn(max = 420.dp),
                     ) {
                         items(state.items, key = { it.id }) { item ->
+                            val effectiveType = NotificationCopy.effectiveType(item.type, item.proposalStatus)
                             NotificationRow(
                                 item = item,
                                 language = language,
-                                onSecondaryAction = NotificationCopy.secondaryActionLabel(language, item.type, item.actorName)?.let {
+                                onAcceptProposal = if (proposals != null) onAcceptProposal else null,
+                                onDeclineProposal = if (proposals != null) onDeclineProposal else null,
+                                onOpenProfile = { id ->
+                                    onDismiss()
+                                    onNavigatePath("/u/$id")
+                                },
+                                onSecondaryAction = NotificationCopy.secondaryActionLabel(language, effectiveType, item.actorName)?.let {
                                     {
                                         scope.launch { store.markRead(item.id) }
                                         onDismiss()
@@ -1395,13 +1476,17 @@ fun NotificationsSheet(
                                 },
                                 onClick = {
                                     scope.launch { store.markRead(item.id) }
-                                    onDismiss()
-                                    if (item.type == "room_message" && item.actorId.isNotBlank()) {
-                                        onOpenDirectMessage(item.actorId, item.actorName)
-                                    } else if (item.type == "doing_now") {
-                                        onOpenDoingNowGroup(item.postId)
-                                    } else {
-                                        onNavigatePath(NotificationCopy.path(item.type, item.postId, item.chatId, item.actorId))
+                                    if (item.type != "proposal_received" || item.proposalStatus != "pending") {
+                                        onDismiss()
+                                        when {
+                                            item.type == "room_message" && item.actorId.isNotBlank() ->
+                                                onOpenDirectMessage(item.actorId, item.actorName)
+                                            item.type == "doing_now" -> onOpenDoingNowGroup(item.postId)
+                                            (effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled") &&
+                                                item.thingId.isNotBlank() && onOpenThing != null ->
+                                                onOpenThing.invoke(item.thingId)
+                                            else -> onNavigatePath(NotificationCopy.path(effectiveType, item.postId, item.chatId, item.actorId))
+                                        }
                                     }
                                 },
                             )
@@ -1428,6 +1513,9 @@ private fun NotificationRow(
     language: Language,
     onClick: () -> Unit,
     onSecondaryAction: (() -> Unit)?,
+    onAcceptProposal: ((String) -> Unit)? = null,
+    onDeclineProposal: ((String) -> Unit)? = null,
+    onOpenProfile: ((String) -> Unit)? = null,
 ) {
     val tokens = LocalSaigonTokens.current
     val bg = if (item.read) tokens.surface else tokens.accent.copy(alpha = 0.12f)
@@ -1436,38 +1524,103 @@ private fun NotificationRow(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .saigonSoftShadow(RoundedCornerShape(14.dp), 3.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .saigonBorder(1.dp, border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
     ) {
-        Text(
-            NotificationCopy.title(language, item.type, item.actorName, item.preview, item.contextName),
-            color = tokens.text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                NotificationCopy.title(language, item.type, item.actorName, item.preview, item.contextName),
+                color = tokens.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            val age = PostAge.relative(item.createdAt, currentTimeMillis(), language)
+            if (!age.isNullOrBlank()) {
+                Text(
+                    age,
+                    fontSize = 12.sp,
+                    color = tokens.muted,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+        if (item.type.startsWith("proposal_")) {
+            val contextLine = listOf(item.contextName, item.topicName)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" · ")
+            if (contextLine.isNotBlank()) {
+                Text(contextLine, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.text)
+            }
+            if (item.people.isNotEmpty() && onOpenProfile != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    item.people.take(6).forEach { person ->
+                        UserAvatar(
+                            photoUrl = person.photoUrl,
+                            name = person.name,
+                            size = 28.dp,
+                            borderColor = tokens.card,
+                            borderWidth = 2.dp,
+                            modifier = Modifier.clickable { onOpenProfile(person.userId) },
+                        )
+                    }
+                }
+            } else if (item.peopleNames.isNotEmpty()) {
+                val names = item.peopleNames
+                val peopleLine = if (names.size <= 2) {
+                    names.joinToString(", ")
+                } else {
+                    Copy.text(
+                        language,
+                        "peopleNamesAndMore",
+                        mapOf("first" to names[0], "second" to names[1], "count" to (names.size - 2).toString()),
+                    )
+                }
+                Text(peopleLine, fontSize = 13.sp, color = tokens.muted)
+            }
+        }
         val body = NotificationCopy.body(item.preview)
         if (body.isNotBlank()) {
             Text(body, fontSize = 13.sp, color = tokens.muted)
         }
-        val age = PostAge.relative(item.createdAt, currentTimeMillis(), language)
-        if (!age.isNullOrBlank()) {
-            Text(age, fontSize = 12.sp, color = tokens.muted)
-        }
-        SaigonPrimaryButton(
-            text = NotificationCopy.actionLabel(language, item.type, item.actorName),
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-        )
-        NotificationCopy.secondaryActionLabel(language, item.type)?.let { label ->
-            onSecondaryAction?.let { action ->
+        val pendingProposal = item.type == "proposal_received" && item.proposalStatus == "pending"
+        val effectiveType = NotificationCopy.effectiveType(item.type, item.proposalStatus)
+        when {
+            pendingProposal && onAcceptProposal != null -> {
+                SaigonPrimaryButton(
+                    text = Copy.text(language, "accept"),
+                    onClick = { onAcceptProposal(item.postId) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
                 SaigonOutlinedPillButton(
-                    text = label,
-                    onClick = action,
+                    text = Copy.text(language, "decline"),
+                    onClick = { onDeclineProposal?.invoke(item.postId) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            else -> {
+                SaigonPrimaryButton(
+                    text = NotificationCopy.actionLabel(language, effectiveType, item.actorName),
+                    onClick = onClick,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
+                NotificationCopy.secondaryActionLabel(language, effectiveType)?.let { label ->
+                    onSecondaryAction?.let { action ->
+                        SaigonOutlinedPillButton(
+                            text = label,
+                            onClick = action,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1521,7 +1674,7 @@ fun WantNotebookCard(
                 val marginX = 25.dp.toPx()
                 drawLine(margin, Offset(marginX, 0f), Offset(marginX, size.height), 1.5.dp.toPx())
             }
-            .border(1.dp, tokens.line, shape),
+            .saigonBorder(1.dp, tokens.line, shape),
     ) {
         if (!photoUrl.isNullOrBlank()) {
             AsyncImage(
@@ -1906,7 +2059,7 @@ fun SaigonPhotoPicker(
                             .dashedBorder(tokens.line, strokeWidth = 2.dp, cornerRadius = 18.dp)
                             .clickable(enabled = !isBusy) { onAddPhotosClick() }
                     } else {
-                        Modifier.border(2.dp, tokens.line, RoundedCornerShape(18.dp))
+                        Modifier.saigonBorder(2.dp, tokens.line, RoundedCornerShape(18.dp))
                     },
                 ),
         ) {
@@ -2804,7 +2957,7 @@ fun CheckInDetailDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(tokens.surface)
-                        .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                         .clickable {
                             onDismiss()
                             onNavigate(AppRoute.Post(currentCheckIn.postId))
@@ -2855,7 +3008,7 @@ fun CheckInDetailDialog(
                             .size(136.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(tokens.surface)
-                            .border(1.dp, tokens.line, RoundedCornerShape(14.dp)),
+                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp)),
                     ) {
                         SaigonMapView(
                             places = listOf(

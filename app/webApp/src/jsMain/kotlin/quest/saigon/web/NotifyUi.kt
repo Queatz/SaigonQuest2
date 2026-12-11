@@ -29,6 +29,7 @@ internal object NotifyInbox {
                     lastSoundId = latest.id
                     playNotifySound()
                 }
+                if (latest != null && latest.type.startsWith("proposal_")) PlansBadge.refresh()
             }
         }
         notifications.connect()
@@ -103,7 +104,7 @@ internal fun notificationButton(router: HistoryRouter, host: HTMLElement): HTMLE
 }
 
 internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
-    if (host.asDynamic().querySelector(".notify-sheet") != null) return
+    if (host.asDynamic().querySelector(".notify-sheet:not(.closing)") != null) return
     val backdrop = el("div", "dialog-backdrop notify-sheet")
     val card = el("div", "dialog notify-dialog")
     val head = el("div", "notify-head")
@@ -164,22 +165,82 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
             val type = (note.type as? String).orEmpty()
             val contextName = (note.contextName as? String).orEmpty()
             val title = NotificationCopy.title(Town.language, type, actor, preview, contextName)
-            item.appendChild(el("strong", text = title))
-            item.appendChild(el("span", text = NotificationCopy.body(preview)))
-            item.appendChild(el("em", text = relativeTime(num(note.createdAt).toLong())))
+            val headRow = el("div", "notify-head-row")
+            headRow.appendChild(el("strong", text = title))
+            headRow.appendChild(el("em", text = relativeTime(num(note.createdAt).toLong())))
+            item.appendChild(headRow)
+            val proposalStatus = (note.proposalStatus as? String).orEmpty()
+            if (type.startsWith("proposal_")) {
+                val topicName = (note.topicName as? String).orEmpty()
+                val contextLine = listOf(contextName, topicName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                if (contextLine.isNotBlank()) item.appendChild(el("span", "notify-thing", text = contextLine))
+                val peopleArr = note.people
+                val peopleCount = num(peopleArr.length).toInt()
+                if (peopleCount > 0) {
+                    val faces = el("div", "notify-faces")
+                    for (p in 0 until peopleCount) {
+                        val person = peopleArr[p]
+                        val userId = (person.userId as? String).orEmpty()
+                        val name = (person.name as? String).orEmpty()
+                        val photo = (person.photoUrl as? String)?.takeIf { it.isNotBlank() }?.let(::prefixServerOrigin)
+                        val button = el("button", "face-btn") {
+                            it.setAttribute("type", "button")
+                            it.setAttribute("aria-label", name)
+                        }
+                        button.appendChild(personFace(photo, name))
+                        button.asDynamic().addEventListener("click", { event: dynamic ->
+                            event.stopPropagation()
+                            if (userId.isNotBlank()) router.navigate("/u/${encodeQuery(userId)}")
+                        })
+                        faces.appendChild(button)
+                    }
+                    item.appendChild(faces)
+                } else {
+                    val namesArr = note.peopleNames
+                    val namesCount = num(namesArr.length).toInt()
+                    if (namesCount > 0) {
+                        val names = mutableListOf<String>()
+                        for (n in 0 until namesCount) {
+                            val nm = namesArr[n] as? String
+                            if (!nm.isNullOrBlank()) names.add(nm)
+                        }
+                        val line = if (names.size <= 2) {
+                            names.joinToString(", ")
+                        } else {
+                            Town.t("peopleNamesAndMore", mapOf("first" to names[0], "second" to names[1], "count" to (names.size - 2).toString()))
+                        }
+                        if (line.isNotBlank()) item.appendChild(el("span", "notify-people", text = line))
+                    }
+                }
+            }
+            if (preview.isNotBlank()) item.appendChild(el("span", "notify-body", text = NotificationCopy.body(preview)))
             val id = note.id as String
             val postId = note.postId as String
             val chatId = (note.chatId as? String).orEmpty()
             val actorId = (note.actorId as? String).orEmpty()
+            val effectiveType = NotificationCopy.effectiveType(type, proposalStatus)
+            val thingId = (note.thingId as? String).orEmpty()
             fun primaryAction() {
+                if (type == "proposal_received" && proposalStatus == "pending") {
+                    NotifyInbox.markRead(id) { item.asDynamic().classList.remove("unread") }
+                    return
+                }
                 NotifyInbox.markRead(id) {
                     backdrop.asDynamic().remove()
                     if (type == "room_message" && actorId.isNotBlank()) {
                         openDirectChat(host, router, actorId, actor)
                     } else if (type == "doing_now") {
                         openDoingNowGroupChat(host, router, postId)
+                    } else if ((effectiveType == "proposal_declined" || effectiveType == "proposal_cancelled") && thingId.isNotBlank()) {
+                        http("GET", "/api/things/${encodeQuery(thingId)}") { thingStatus, thingBody ->
+                            if (thingStatus == 200) {
+                                openInterestedUsersSheet(host, router, parseJson(thingBody)) {}
+                            } else {
+                                toast(host, Town.t("thingUnavailable"))
+                            }
+                        }
                     } else {
-                        router.navigate(NotificationCopy.path(type, postId, chatId, actorId))
+                        router.navigate(NotificationCopy.path(effectiveType, postId, chatId, actorId))
                     }
                 }
             }
@@ -194,28 +255,45 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
                 }
             })
             val actions = el("div", "notify-actions")
-            val primary = el("button", "primary notify-action", text = NotificationCopy.actionLabel(Town.language, type, actor))
-            primary.setAttribute("type", "button")
-            primary.asDynamic().addEventListener("click", { event: dynamic ->
-                event.stopPropagation()
-                primaryAction()
-            })
-            actions.appendChild(primary)
-            NotificationCopy.secondaryActionLabel(Town.language, type, actor)?.let { label ->
-                val secondary = el("button", "secondary notify-action", text = label)
-                secondary.setAttribute("type", "button")
-                secondary.asDynamic().addEventListener("click", { event: dynamic ->
+            if (type == "proposal_received" && proposalStatus == "pending") {
+                val accept = el("button", "primary notify-action", text = Town.t("accept"))
+                accept.setAttribute("type", "button")
+                accept.asDynamic().addEventListener("click", { event: dynamic ->
                     event.stopPropagation()
-                    NotifyInbox.markRead(id) {
-                        backdrop.asDynamic().remove()
-                        if (type == "doing_now" && actorId.isNotBlank()) {
-                            openDirectChat(host, router, actorId, actor)
-                        } else {
-                            NotificationCopy.secondaryPath(type, postId)?.let(router::navigate)
-                        }
-                    }
+                    proposalNotificationAction(host, router, backdrop, id, postId, accept = true)
                 })
-                actions.appendChild(secondary)
+                actions.appendChild(accept)
+                val decline = el("button", "secondary notify-action", text = Town.t("decline"))
+                decline.setAttribute("type", "button")
+                decline.asDynamic().addEventListener("click", { event: dynamic ->
+                    event.stopPropagation()
+                    proposalNotificationAction(host, router, backdrop, id, postId, accept = false)
+                })
+                actions.appendChild(decline)
+            } else {
+                val primary = el("button", "primary notify-action", text = NotificationCopy.actionLabel(Town.language, effectiveType, actor))
+                primary.setAttribute("type", "button")
+                primary.asDynamic().addEventListener("click", { event: dynamic ->
+                    event.stopPropagation()
+                    primaryAction()
+                })
+                actions.appendChild(primary)
+                NotificationCopy.secondaryActionLabel(Town.language, effectiveType, actor)?.let { label ->
+                    val secondary = el("button", "secondary notify-action", text = label)
+                    secondary.setAttribute("type", "button")
+                    secondary.asDynamic().addEventListener("click", { event: dynamic ->
+                        event.stopPropagation()
+                        NotifyInbox.markRead(id) {
+                            backdrop.asDynamic().remove()
+                            if (type == "doing_now" && actorId.isNotBlank()) {
+                                openDirectChat(host, router, actorId, actor)
+                            } else {
+                                NotificationCopy.secondaryPath(type, postId)?.let(router::navigate)
+                            }
+                        }
+                    })
+                    actions.appendChild(secondary)
+                }
             }
             item.appendChild(actions)
             list.appendChild(item)
@@ -231,6 +309,40 @@ private fun openDoingNowGroupChat(host: HTMLElement, router: HistoryRouter, shar
         }
         val chatId = parseJson(body).id as? String ?: return@http
         router.navigate("/messages/${encodeQuery(chatId)}")
+    }
+}
+
+private fun proposalNotificationAction(
+    host: HTMLElement,
+    router: HistoryRouter,
+    backdrop: HTMLElement,
+    notificationId: String,
+    proposalId: String,
+    accept: Boolean,
+) {
+    val path = if (accept) "/api/proposals/$proposalId/accept" else "/api/proposals/$proposalId/decline"
+    http("POST", path) { status, text ->
+        if (status == 200) {
+            NotifyInbox.markRead(notificationId)
+            PlansBadge.refresh()
+            backdrop.asDynamic().remove()
+            if (accept) {
+                soundSuccess()
+                val chatId = (parseJson(text).chatId as? String).orEmpty()
+                if (chatId.isNotBlank()) router.navigate("/messages/${encodeQuery(chatId)}") else router.navigate("/")
+            } else {
+                openNotifications(router, host)
+            }
+        } else {
+            val code = (parseJson(text).error as? String).orEmpty()
+            if (code == "proposal_expired" || code == "proposal_cancelled" || code == "proposal_not_pending") {
+                toast(host, Town.t("proposalExpired"))
+                backdrop.asDynamic().remove()
+                openNotifications(router, host)
+            } else {
+                toast(host, errorText(text, status))
+            }
+        }
     }
 }
 

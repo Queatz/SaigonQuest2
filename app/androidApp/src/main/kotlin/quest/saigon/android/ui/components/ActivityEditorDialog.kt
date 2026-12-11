@@ -2,6 +2,7 @@ package quest.saigon.android.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -200,7 +201,7 @@ fun ActivityEditorDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(tokens.surface)
-                                .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                 .padding(10.dp),
                         ) {
                             if (translationStatus == "failed") {
@@ -264,7 +265,7 @@ fun ActivityEditorDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                         .padding(10.dp),
                 ) {
                     Row(
@@ -517,7 +518,7 @@ private fun ScheduleTimeChip(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(tokens.surface)
-            .border(1.dp, tokens.line, RoundedCornerShape(10.dp))
+            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
@@ -581,7 +582,7 @@ private fun HostPickerDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(tokens.bg)
-                                .border(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                                .saigonBorder(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                                 .clickable { onSelect(me.id, Copy.text(language, "me")) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
@@ -614,7 +615,7 @@ private fun HostPickerDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(tokens.bg)
-                                    .border(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                                    .saigonBorder(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                                     .clickable { onSelect(person.id, person.name) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {

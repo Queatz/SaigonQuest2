@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -461,7 +462,7 @@ private fun RoomHowToBubble(language: Language, onDismiss: () -> Unit) {
             .padding(horizontal = 24.dp)
             .clip(shape)
             .background(tokens.surface)
-            .border(2.dp, tokens.line, shape)
+            .saigonBorder(2.dp, tokens.line, shape)
             .padding(18.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {

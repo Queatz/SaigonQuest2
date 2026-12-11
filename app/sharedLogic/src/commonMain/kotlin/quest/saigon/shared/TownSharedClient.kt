@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import quest.saigon.shared.model.UpdateMeRequest
 import quest.saigon.shared.network.TownApiClient
 import quest.saigon.shared.platform.TokenStorage
 import quest.saigon.shared.platform.createHttpClientEngine
@@ -21,9 +22,11 @@ import quest.saigon.shared.store.MessagesStore
 import quest.saigon.shared.store.NotificationStore
 import quest.saigon.shared.store.PostDetailStore
 import quest.saigon.shared.store.ProfileStore
+import quest.saigon.shared.store.ProposalStore
 import quest.saigon.shared.store.RoomsStore
 import quest.saigon.shared.store.ShopStore
 import quest.saigon.shared.store.StatsStore
+import quest.saigon.shared.store.ThingStore
 import quest.saigon.shared.store.TownSessionStore
 import quest.saigon.shared.store.WantsStore
 
@@ -53,6 +56,16 @@ class TownSharedClient(
     val feed: FeedStore = FeedStore(api, scope)
     val postDetail: PostDetailStore = PostDetailStore(api, feed, scope)
     val notifications: NotificationStore = NotificationStore(api, scope)
+    val things: ThingStore = ThingStore(
+        api, scope,
+        meProvider = { session.state.value.me },
+        saveTopics = { topics -> session.updateProfile(UpdateMeRequest(selectedTopics = topics)) },
+    )
+    val proposals: ProposalStore = ProposalStore(
+        api, scope, notifications,
+        meProvider = { session.state.value.me },
+        saveDismissed = { ids -> session.updateProfile(UpdateMeRequest(dismissedPlans = ids)) },
+    )
     val discover: DiscoverStore = DiscoverStore(api, scope)
     val shop: ShopStore = ShopStore(api, scope)
     val activity: ActivityStore = ActivityStore(api, scope)

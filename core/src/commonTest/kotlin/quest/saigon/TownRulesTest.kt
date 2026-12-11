@@ -34,6 +34,55 @@ class TownRulesTest {
     }
 
     @Test
+    fun thingHubContractsAreStable() {
+        assertEquals(3, Limits.THING_MIN_CHARS)
+        assertEquals(6, Limits.PROPOSAL_PARTICIPANTS_MAX)
+        assertEquals(3, Limits.PROPOSAL_PENDING_MAX)
+        assertEquals(7 * 24 * 60 * 60 * 1000L, Limits.PROPOSAL_TTL_MILLIS)
+        assertEquals(AppRoute.Feed, matchAppRoute("/feed"))
+        assertEquals(AppRoute.Home, matchAppRoute("/"))
+        assertEquals("Count me in", Copy.text(Language.EN, "countMeIn"))
+        assertEquals("Tính tui vào", Copy.text(Language.VI, "countMeIn"))
+        assertEquals("Xem những ai quan tâm", Copy.text(Language.VI, "seeInterested"))
+        assertEquals("Max 6 people per plan", Copy.text(Language.EN, "maxPeopleToast"))
+        assertEquals("Tối đa 6 người mỗi kèo", Copy.text(Language.VI, "maxPeopleToast"))
+        assertEquals("Plan with everyone (5)", Copy.text(Language.EN, "planWithEveryone", mapOf("count" to "5")))
+        assertEquals("Expires in 1 day", Copy.text(Language.EN, "expiresInDays", mapOf("count" to "1")))
+        assertEquals("Expires in 3 days", Copy.text(Language.EN, "expiresInDays", mapOf("count" to "3")))
+    }
+
+    @Test
+    fun proposalNotificationsHaveAcceptDeclineActionsAndHubPaths() {
+        assertEquals("Minh proposed a plan", NotificationCopy.title(Language.EN, "proposal_received", "Minh", "Coffee?"))
+        assertEquals("Accept", NotificationCopy.actionLabel(Language.EN, "proposal_received", "Minh"))
+        assertEquals("Decline", NotificationCopy.secondaryActionLabel(Language.EN, "proposal_received"))
+        assertEquals("Nhận lời", NotificationCopy.actionLabel(Language.VI, "proposal_received", "Minh"))
+        assertEquals("/", NotificationCopy.path("proposal_received", "pr1"))
+        assertEquals("/messages/c1", NotificationCopy.path("proposal_accepted", "pr1", "c1"))
+        assertEquals("Open chat", NotificationCopy.actionLabel(Language.EN, "proposal_accepted", "Minh"))
+    }
+
+    @Test
+    fun resolvedProposalNotificationsUseStatusActionsAndCopy() {
+        assertEquals("proposal_accepted", NotificationCopy.effectiveType("proposal_received", "accepted"))
+        assertEquals("proposal_declined", NotificationCopy.effectiveType("proposal_received", "declined"))
+        assertEquals("proposal_cancelled", NotificationCopy.effectiveType("proposal_received", "cancelled"))
+        assertEquals("proposal_received", NotificationCopy.effectiveType("proposal_received", "pending"))
+        assertEquals("proposal_received", NotificationCopy.effectiveType("proposal_received", ""))
+        assertEquals("chat_message", NotificationCopy.effectiveType("chat_message", "accepted"))
+        assertEquals("View interest", NotificationCopy.actionLabel(Language.EN, "proposal_declined", "Minh"))
+        assertEquals("Xem quan tâm", NotificationCopy.actionLabel(Language.VI, "proposal_cancelled", "Minh"))
+        assertEquals("Open chat", NotificationCopy.actionLabel(Language.EN, NotificationCopy.effectiveType("proposal_received", "accepted"), "Minh"))
+        assertNull(NotificationCopy.secondaryActionLabel(Language.EN, NotificationCopy.effectiveType("proposal_received", "declined")))
+        assertEquals("Add a story", Copy.text(Language.EN, "addStory"))
+        assertEquals("Thêm tin", Copy.text(Language.VI, "addStory"))
+        assertEquals("Unlock. Live true.", Copy.text(Language.EN, "homeSubtitle"))
+        assertEquals("Khai phá. Sống thật.", Copy.text(Language.VI, "homeSubtitle"))
+        assertEquals("Interests", Copy.text(Language.EN, "adminThings"))
+        assertEquals("Delete this interest?", Copy.text(Language.EN, "deleteThingAsk"))
+    }
+
+    @Test
     fun locationTokensRoundTripNamesAndRejectInvalidTokens() {
         listOf("Cafe", "  Quán cà phê  ").forEach { name ->
             assertEquals(name.trim(), decodeLocationToken(encodeLocationToken(name)))

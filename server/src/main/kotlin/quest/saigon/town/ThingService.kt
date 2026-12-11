@@ -1,0 +1,183 @@
+package quest.saigon.town
+
+import quest.saigon.Limits
+import quest.saigon.media.ImageOps
+import quest.saigon.media.UploadStore
+
+class ThingService(
+    private val repo: TownRepository,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val translations: TranslationService = TranslationService(),
+    private val uploads: UploadStore,
+    private val images: ImageOps = ImageOps(),
+) {
+    fun create(
+        actor: UserRecord,
+        text: String,
+        topicId: String?,
+        topicName: String?,
+        photo: ByteArray? = null,
+    ): ThingView {
+        ensureAvailable(actor)
+        val cleanText = cleanText(text)
+        val topic = resolveTopic(actor, topicId, topicName)
+        val stored = repo.insertThing(
+            ThingRecord(
+                id = "",
+                createdBy = actor.id,
+                text = cleanText,
+                topicId = topic?.id,
+                createdAt = clock(),
+            ),
+        )
+        repo.addThingInterest(stored.id, actor.id, clock())
+        if (photo != null) attachPhoto(stored.id, photo)
+        return view(ensureTranslations(repo.findThing(stored.id) ?: stored), actor.id, includePeople = true)
+    }
+
+    fun delete(actor: UserRecord, id: String) {
+        ensureAvailable(actor)
+        owned(actor, id)
+        cascadeDelete(id)
+    }
+
+    fun adminDelete(id: String) {
+        cascadeDelete(id)
+    }
+
+    private fun cascadeDelete(id: String) {
+        val removed = repo.deleteThing(id, clock()) ?: throw TownException("not_found")
+        removed.photoPath?.let { uploads.delete(it) }
+    }
+
+    fun get(id: String, viewerId: String?): ThingView {
+        val thing = repo.findThing(id) ?: throw TownException("not_found")
+        return view(ensureTranslations(thing), viewerId, includePeople = true)
+    }
+
+    fun list(
+        viewerId: String?,
+        topicIds: List<String>,
+        popularFirst: Boolean,
+        cursor: String?,
+        limit: Int,
+    ): Pair<List<ThingView>, String?> {
+        val page = repo.thingsPage(cursor, limit.coerceIn(1, 50), topicIds, popularFirst)
+        return page.items.map { view(ensureTranslations(it), viewerId, includePeople = false) } to page.nextCursor
+    }
+
+    fun mine(actor: UserRecord, cursor: String?, limit: Int): Pair<List<ThingView>, String?> {
+        val page = repo.thingsByUser(actor.id, cursor, limit.coerceIn(1, 50))
+        return page.items.map { view(ensureTranslations(it), actor.id, includePeople = false) } to page.nextCursor
+    }
+
+    fun interestedByUser(userId: String, viewerId: String?, cursor: String?, limit: Int): Pair<List<ThingView>, String?> {
+        val page = repo.thingsInterestedByUser(userId, cursor, limit.coerceIn(1, 50))
+        return page.items.map { view(ensureTranslations(it), viewerId, includePeople = false) } to page.nextCursor
+    }
+
+    fun interest(actor: UserRecord, id: String): ThingView {
+        ensureAvailable(actor)
+        val thing = repo.findThing(id) ?: throw TownException("not_found")
+        repo.addThingInterest(thing.id, actor.id, clock())
+        return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
+    }
+
+    fun uninterest(actor: UserRecord, id: String): ThingView {
+        ensureAvailable(actor)
+        val thing = repo.findThing(id) ?: throw TownException("not_found")
+        repo.removeThingInterest(thing.id, actor.id)
+        return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
+    }
+
+    fun interested(id: String, cursor: String?, limit: Int): EventAttendeePage {
+        if (repo.findThing(id) == null) throw TownException("not_found")
+        return repo.thingInterested(id, cursor, limit.coerceIn(1, Limits.THING_SHEET_INTERESTED_LIMIT))
+    }
+
+    fun setPhoto(actor: UserRecord, id: String, photo: ByteArray): ThingView {
+        ensureAvailable(actor)
+        val thing = owned(actor, id)
+        attachPhoto(thing.id, photo, previous = thing.photoPath)
+        return view(ensureTranslations(repo.findThing(thing.id) ?: thing), actor.id, includePeople = true)
+    }
+
+    fun topics(limit: Int): List<TopicRecord> = repo.topics(limit.coerceIn(1, 50))
+
+    private fun view(thing: ThingRecord, viewerId: String?, includePeople: Boolean): ThingView {
+        val author = repo.findUser(thing.createdBy)
+        val cap = if (includePeople) Limits.THING_SHEET_INTERESTED_LIMIT else Limits.THING_CARD_INTERESTED_LIMIT
+        return ThingView(
+            thing = thing,
+            authorName = author?.name.orEmpty(),
+            authorPhotoPath = author?.profilePhotoPath,
+            topicName = thing.topicId?.let { repo.findTopic(it)?.name },
+            interested = viewerId != null && repo.isThingInterested(thing.id, viewerId),
+            interestedPeople = repo.thingInterested(thing.id, null, cap).items,
+        )
+    }
+
+    private fun ensureTranslations(thing: ThingRecord): ThingRecord {
+        val blob = translations.ensure(
+            id = "thing:${thing.id}",
+            fields = mapOf("text" to thing.text),
+            current = thing.translations,
+            persist = { next ->
+                val live = repo.findThing(thing.id) ?: return@ensure
+                if (TranslationService.sourceHash(mapOf("text" to live.text)) != next.sourceHash) return@ensure
+                if (live.translations?.let { it.sourceHash == next.sourceHash && it.status == TranslationService.STATUS_READY } == true) {
+                    return@ensure
+                }
+                repo.updateThing(live.copy(translations = next))
+            },
+            maxLengths = mapOf("text" to Limits.THING_TEXT_MAX),
+        )
+        return if (blob == null || blob == thing.translations) thing else thing.copy(translations = blob)
+    }
+
+    private fun resolveTopic(actor: UserRecord, topicId: String?, topicName: String?): TopicRecord? {
+        val id = topicId?.trim()?.takeIf { it.isNotBlank() }
+        if (id != null) return repo.findTopic(id) ?: throw TownException("invalid_topic")
+        val raw = topicName?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val name = raw.replace(Regex("\\s+"), " ")
+        if (name.length > Limits.TOPIC_NAME_MAX || name.any(Char::isISOControl)) throw TownException("invalid_topic_name")
+        val slug = CommunityNames.slug(name)
+        repo.findTopicBySlug(slug)?.let { return it }
+        return try {
+            repo.insertTopic(TopicRecord(id = "", name = name, slug = slug, createdBy = actor.id, createdAt = clock()))
+        } catch (error: TownException) {
+            if (error.code != "topic_taken") throw error
+            repo.findTopicBySlug(slug) ?: throw error
+        }
+    }
+
+    private fun attachPhoto(thingId: String, photo: ByteArray, previous: String? = null) {
+        val jpeg = try {
+            images.prepareChatPhoto(photo)
+        } catch (_: Exception) {
+            throw TownException("invalid_photo")
+        }
+        val path = uploads.writePhoto(jpeg)
+        repo.updateThingPhoto(thingId, path)
+        previous?.let { uploads.delete(it) }
+    }
+
+    private fun cleanText(text: String): String {
+        val cleaned = text.replace("\r\n", "\n").trim()
+        if (cleaned.length < Limits.THING_MIN_CHARS || cleaned.length > Limits.THING_TEXT_MAX) {
+            throw TownException("invalid_thing_text")
+        }
+        if (cleaned.any { it.isISOControl() && it != '\n' }) throw TownException("invalid_thing_text")
+        return cleaned
+    }
+
+    private fun owned(actor: UserRecord, id: String): ThingRecord {
+        val thing = repo.findThing(id) ?: throw TownException("not_found")
+        if (thing.createdBy != actor.id) throw TownException("not_found")
+        return thing
+    }
+
+    private fun ensureAvailable(actor: UserRecord) {
+        if (actor.paused) throw TownException("account_paused")
+    }
+}

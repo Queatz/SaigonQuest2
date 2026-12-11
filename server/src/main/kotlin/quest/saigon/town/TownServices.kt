@@ -52,6 +52,8 @@ class TownServices(
     val doingNows: DoingNowService = DoingNowService(repo, hub, clock, pusher, chats),
     val products: ProductService = ProductService(repo, uploads, hub, clock, pusher, chats),
     val activities: ActivityService = ActivityService(repo, chats, clock, translations, uploads, hub, pusher),
+    val things: ThingService = ThingService(repo, clock, translations, uploads, images),
+    val proposals: ProposalService = ProposalService(repo, chats, clock, hub, pusher),
     val rooms: RoomService = RoomService(repo, chats, uploads, translations = translations, clock = clock, hub = hub, pusher = pusher),
     val postPhotos: PostPhotoService = PostPhotoService(repo, uploads),
 ) {

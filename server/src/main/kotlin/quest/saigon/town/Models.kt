@@ -17,6 +17,8 @@ data class UserRecord(
     val lng: Double? = null,
     val locationId: String? = null,
     val androidLaunchedAt: Long = 0,
+    val selectedTopics: List<String> = emptyList(),
+    val dismissedPlans: List<String> = emptyList(),
 )
 
 data class AdminRecord(
@@ -378,6 +380,7 @@ data class NotificationRecord(
     val userId: String,
     val type: String,
     val postId: String,
+    val thingId: String = "",
     val commentId: String,
     val actorId: String,
     val actorName: String,
@@ -386,6 +389,16 @@ data class NotificationRecord(
     val readAt: Long? = null,
     val chatId: String = "",
     val contextName: String = "",
+    val proposalStatus: String = "",
+    val peopleNames: List<String> = emptyList(),
+    val topicName: String = "",
+    val people: List<NotificationPerson> = emptyList(),
+)
+
+data class NotificationPerson(
+    val userId: String,
+    val name: String,
+    val photoUrl: String,
 )
 
 data class NotificationPage(
@@ -433,6 +446,10 @@ object NotificationType {
     const val FRIEND_POST_COMMENT = "friend_post_comment"
     const val FRIEND_POLL_VOTED = "friend_poll_voted"
     const val FRIEND_QUESTION_ANSWERED = "friend_question_answered"
+    const val PROPOSAL_RECEIVED = "proposal_received"
+    const val PROPOSAL_ACCEPTED = "proposal_accepted"
+    const val PROPOSAL_DECLINED = "proposal_declined"
+    const val PROPOSAL_CANCELLED = "proposal_cancelled"
 
     fun isChat(type: String): Boolean = type == CHAT_MESSAGE || type == CHAT_ADDED ||
         type == CHAT_REMOVED || type == CHAT_DELETED
@@ -512,8 +529,11 @@ data class ChatAttachment(
     val roomName: String = "",
     val statusId: String = "",
     val statusText: String = "",
+    val thingId: String = "",
+    val thingText: String = "",
 ) {
     fun preview(): String = when (type) {
+        "thing" -> thingText.ifBlank { "🎯" }
         "activity" -> listOf(activityEmoji, activityName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "🎯" }
         "want" -> wantName.ifBlank { "💭" }
         "room" -> roomName.ifBlank { "🏠" }
@@ -1038,4 +1058,81 @@ data class FeatureSuggestionView(
     val voted: Boolean,
     val resolved: Boolean,
     val createdAt: Long,
+)
+
+data class ThingRecord(
+    val id: String,
+    val createdBy: String,
+    val text: String,
+    val topicId: String? = null,
+    val photoPath: String? = null,
+    val interestedCount: Long = 0,
+    val createdAt: Long,
+    val translations: TranslationBlob? = null,
+)
+
+data class ThingView(
+    val thing: ThingRecord,
+    val authorName: String,
+    val authorPhotoPath: String?,
+    val topicName: String? = null,
+    val interested: Boolean = false,
+    val interestedPeople: List<EventAttendee> = emptyList(),
+)
+
+data class ThingPage(
+    val items: List<ThingRecord>,
+    val nextCursor: String?,
+)
+
+data class TopicRecord(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val createdBy: String,
+    val thingCount: Long = 0,
+    val createdAt: Long,
+)
+
+object ProposalStatus {
+    const val PENDING = "pending"
+    const val ACCEPTED = "accepted"
+    const val DECLINED = "declined"
+}
+
+data class ProposalRecipient(
+    val userId: String,
+    val status: String = ProposalStatus.PENDING,
+    val respondedAt: Long = 0,
+)
+
+data class ProposalRecord(
+    val id: String,
+    val thingId: String,
+    val senderId: String,
+    val note: String,
+    val createdAt: Long,
+    val expiresAt: Long,
+    val chatId: String = "",
+    val cancelledAt: Long? = null,
+    val recipients: List<ProposalRecipient> = emptyList(),
+    val thingText: String = "",
+)
+
+data class ProposalPerson(
+    val userId: String,
+    val name: String,
+    val photoPath: String?,
+    val location: String,
+    val status: String,
+)
+
+data class ProposalView(
+    val proposal: ProposalRecord,
+    val thingText: String,
+    val senderName: String,
+    val senderPhotoPath: String?,
+    val people: List<ProposalPerson>,
+    val chatSummary: ChatSummary? = null,
+    val topicName: String = "",
 )

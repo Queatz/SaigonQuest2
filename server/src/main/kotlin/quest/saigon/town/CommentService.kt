@@ -111,14 +111,34 @@ class CommentService(
             "id" to item.id,
             "type" to item.type,
             "postId" to item.postId,
+            "thingId" to item.thingId,
             "commentId" to item.commentId,
             "chatId" to item.chatId,
             "actorId" to item.actorId,
             "actorName" to item.actorName,
             "preview" to item.preview,
             "contextName" to item.contextName,
+            "proposalStatus" to item.proposalStatus,
+            "peopleNames" to item.peopleNames,
+            "topicName" to item.topicName,
+            "people" to item.people.map { mapOf("userId" to it.userId, "name" to it.name, "photoUrl" to it.photoUrl) },
             "createdAt" to item.createdAt,
             "read" to (item.readAt != null),
         )
+
+        // Pending/blank status is derived at read time: lazy expiry and the thing-delete cascade never rewrite notifications.
+        fun notificationPayload(item: NotificationRecord, repo: TownRepository, now: Long) =
+            notificationPayload(item.copy(proposalStatus = effectiveProposalStatus(item, repo, now)))
+
+        private fun effectiveProposalStatus(item: NotificationRecord, repo: TownRepository, now: Long): String {
+            if (item.type != NotificationType.PROPOSAL_RECEIVED) return item.proposalStatus
+            if (item.proposalStatus.isNotBlank() && item.proposalStatus != ProposalStatus.PENDING) return item.proposalStatus
+            val proposal = repo.findProposal(item.postId) ?: return "cancelled"
+            if (proposal.cancelledAt != null) return "cancelled"
+            val recipient = proposal.recipients.firstOrNull { it.userId == item.userId }
+            if (recipient != null && recipient.status != ProposalStatus.PENDING) return recipient.status
+            if (proposal.expiresAt <= now) return "cancelled"
+            return ProposalStatus.PENDING
+        }
     }
 }

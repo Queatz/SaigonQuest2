@@ -7,6 +7,7 @@ data class NotificationDto(
     val id: String,
     val type: String = "",
     val postId: String = "",
+    val thingId: String = "",
     val commentId: String = "",
     val chatId: String = "",
     val actorId: String = "",
@@ -15,6 +16,17 @@ data class NotificationDto(
     val createdAt: Long = 0L,
     val read: Boolean = false,
     val contextName: String = "",
+    val proposalStatus: String = "",
+    val peopleNames: List<String> = emptyList(),
+    val topicName: String = "",
+    val people: List<NotificationPersonDto> = emptyList(),
+)
+
+@Serializable
+data class NotificationPersonDto(
+    val userId: String = "",
+    val name: String = "",
+    val photoUrl: String = "",
 )
 
 @Serializable

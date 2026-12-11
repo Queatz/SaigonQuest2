@@ -34,19 +34,22 @@ val LivvicFontFamily = FontFamily(
 )
 
 object SaigonColors {
-    val LightBg = Color(0xFFF6F1EA)
-    val LightSurface = Color(0xFFFFFDF8)
-    val LightCard = Color(0xFFF6F1E8)
-    val LightText = Color(0xFF241F1A)
-    val LightMuted = Color(0xFF746B62)
-    val LightLine = Color(0xFFE6DDD2)
+    val LightBg = Color(0xFFF5F4F1)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightCard = Color(0xFFF6F5F2)
+    val LightText = Color(0xFF24211E)
+    val LightMuted = Color(0xFF716D68)
+    val LightLine = Color(0xFFE7E4E0)
     val LightDanger = Color(0xFFB42318)
+    val SoftShadow = Color(0x24000000)
+    val SoftShadowAmbient = Color(0x12000000)
 
     val DarkBg = Color(0xFF161311)
     val DarkSurface = Color(0xFF241F1B)
     val DarkText = Color(0xFFF6F1EA)
     val DarkMuted = Color(0xFFB7AEA4)
     val DarkLine = Color(0xFF3C342E)
+    val DarkCard = Color(0xFF2E2823)
     val DarkDanger = Color(0xFFFFB4AB)
 
     val Accent = Color(0xFFE9897C)
@@ -98,9 +101,11 @@ data class SaigonTokens(
     val tertiary: Color,
     val ink: Color,
     val card: Color,
+    val faceBg: Color,
     val danger: Color,
     val fabBg: Color,
     val fabContent: Color,
+    val legacyFeed: Boolean = false,
 )
 
 private val LightTokens = SaigonTokens(
@@ -113,7 +118,8 @@ private val LightTokens = SaigonTokens(
     accent = SaigonColors.Accent,
     tertiary = SaigonColors.Tertiary,
     ink = SaigonColors.Ink,
-    card = SaigonColors.Card,
+    card = SaigonColors.LightCard,
+    faceBg = SaigonColors.FaceBg,
     danger = SaigonColors.LightDanger,
     fabBg = SaigonColors.Ink,
     fabContent = Color.White,
@@ -128,11 +134,22 @@ private val DarkTokens = SaigonTokens(
     line = SaigonColors.DarkLine,
     accent = SaigonColors.Accent,
     tertiary = SaigonColors.Tertiary,
-    ink = SaigonColors.Ink,
-    card = SaigonColors.Card,
+    ink = SaigonColors.DarkText,
+    card = SaigonColors.DarkCard,
+    faceBg = SaigonColors.DarkCard,
     danger = SaigonColors.DarkDanger,
     fabBg = SaigonColors.DarkText,
     fabContent = Color(0xFF1C1916),
+)
+
+val LegacyFeedLightTokens = LightTokens.copy(
+    bg = Color(0xFFF6F1EA),
+    surface = Color(0xFFFFFDF8),
+    text = Color(0xFF241F1A),
+    muted = Color(0xFF746B62),
+    line = Color(0xFFE6DDD2),
+    card = SaigonColors.Card,
+    legacyFeed = true,
 )
 
 val LocalSaigonTokens = staticCompositionLocalOf { LightTokens }

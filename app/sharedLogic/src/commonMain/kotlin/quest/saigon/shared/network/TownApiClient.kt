@@ -338,10 +338,11 @@ class TownApiClient(
         get(
             buildQuery("/api/notifications", mapOf("cursor" to cursor, "limit" to limit.toString())),
             NotificationsPageDto.serializer(),
-        )
+        ).map { page -> page.copy(notifications = page.notifications.map(::normalizeNotificationUrls)) }
 
     suspend fun markNotificationRead(id: String): ApiResult<NotificationDto> =
         postJson("/api/notifications/$id/read", NotificationDto.serializer(), Unit, EmptySerializer)
+            .map(::normalizeNotificationUrls)
 
     suspend fun markAllNotificationsRead(): ApiResult<ReadAllResponse> =
         postJson("/api/notifications/read-all", ReadAllResponse.serializer(), Unit, EmptySerializer)
@@ -918,6 +919,92 @@ class TownApiClient(
     suspend fun deleteActivityPhoto(activityId: String, photoId: String): ApiResult<OkResponse> =
         delete("/api/activities/$activityId/photos/$photoId", OkResponse.serializer())
 
+    // --- Things & Proposals ---
+
+    suspend fun getThings(
+        topicIds: List<String> = emptyList(),
+        popular: Boolean = true,
+        cursor: String? = null,
+        limit: Int = 20,
+    ): ApiResult<ThingsPageDto> = get(
+        buildQuery(
+            "/api/things",
+            mapOf(
+                "topics" to topicIds.joinToString(",").takeIf { it.isNotBlank() },
+                "popular" to if (popular) null else "false",
+                "cursor" to cursor,
+                "limit" to limit.toString(),
+            ),
+        ),
+        ThingsPageDto.serializer(),
+    ).map { page -> page.copy(things = page.things.map(::normalizeThingUrls)) }
+
+    suspend fun createThing(request: CreateThingRequest): ApiResult<ThingDto> =
+        postJson("/api/things", ThingDto.serializer(), request, CreateThingRequest.serializer()).map(::normalizeThingUrls)
+
+    suspend fun getThing(id: String): ApiResult<ThingDto> =
+        get("/api/things/$id", ThingDto.serializer()).map(::normalizeThingUrls)
+
+    suspend fun deleteThing(id: String): ApiResult<OkResponse> =
+        delete("/api/things/$id", OkResponse.serializer())
+
+    suspend fun joinThing(id: String): ApiResult<ThingDto> =
+        postJson("/api/things/$id/interest", ThingDto.serializer(), Unit, EmptySerializer).map(::normalizeThingUrls)
+
+    suspend fun leaveThing(id: String): ApiResult<ThingDto> =
+        delete("/api/things/$id/interest", ThingDto.serializer()).map(::normalizeThingUrls)
+
+    suspend fun getThingInterested(id: String, cursor: String? = null, limit: Int = 50): ApiResult<ThingInterestedResponse> =
+        get(
+            buildQuery("/api/things/$id/interested", mapOf("cursor" to cursor, "limit" to limit.toString())),
+            ThingInterestedResponse.serializer(),
+        ).map { res -> res.copy(people = res.people.map(::normalizePersonUrls)) }
+
+    suspend fun uploadThingPhoto(id: String, photo: ByteArray): ApiResult<ThingDto> =
+        postMultipart(
+            "/api/things/$id/photos",
+            ThingDto.serializer(),
+            parts = listOf(UploadPart("photo", "thing.jpg", "image/jpeg", photo)),
+        ).map(::normalizeThingUrls)
+
+    suspend fun getMyThings(cursor: String? = null, limit: Int = 20): ApiResult<ThingsPageDto> =
+        get(
+            buildQuery("/api/me/things", mapOf("cursor" to cursor, "limit" to limit.toString())),
+            ThingsPageDto.serializer(),
+        ).map { page -> page.copy(things = page.things.map(::normalizeThingUrls)) }
+
+    suspend fun getMyInterests(cursor: String? = null, limit: Int = 20): ApiResult<ThingsPageDto> =
+        get(
+            buildQuery("/api/me/interests", mapOf("cursor" to cursor, "limit" to limit.toString())),
+            ThingsPageDto.serializer(),
+        ).map { page -> page.copy(things = page.things.map(::normalizeThingUrls)) }
+
+    suspend fun getTopics(limit: Int = 30): ApiResult<TopicsResponse> =
+        get(buildQuery("/api/topics", mapOf("limit" to limit.toString())), TopicsResponse.serializer())
+
+    suspend fun createProposal(thingId: String, note: String, userIds: List<String>): ApiResult<ProposalDto> =
+        postJson(
+            "/api/things/$thingId/proposals",
+            ProposalDto.serializer(),
+            CreateProposalRequest(note, userIds),
+            CreateProposalRequest.serializer(),
+        ).map(::normalizeProposalUrls)
+
+    suspend fun getMyProposals(box: String? = null, limit: Int = 20): ApiResult<ProposalsResponse> =
+        get(
+            buildQuery("/api/me/proposals", mapOf("box" to box, "limit" to limit.toString())),
+            ProposalsResponse.serializer(),
+        ).map { res -> res.copy(proposals = res.proposals.map(::normalizeProposalUrls)) }
+
+    suspend fun acceptProposal(id: String): ApiResult<ProposalDto> =
+        postJson("/api/proposals/$id/accept", ProposalDto.serializer(), Unit, EmptySerializer).map(::normalizeProposalUrls)
+
+    suspend fun declineProposal(id: String): ApiResult<ProposalDto> =
+        postJson("/api/proposals/$id/decline", ProposalDto.serializer(), Unit, EmptySerializer).map(::normalizeProposalUrls)
+
+    suspend fun cancelProposal(id: String): ApiResult<ProposalDto> =
+        postJson("/api/proposals/$id/cancel", ProposalDto.serializer(), Unit, EmptySerializer).map(::normalizeProposalUrls)
+
     // --- Chats & People ---
 
     suspend fun getChats(cursor: String? = null, limit: Int = 50, type: String? = null): ApiResult<ChatsPageDto> =
@@ -1146,6 +1233,13 @@ class TownApiClient(
     suspend fun deleteAdminRoom(roomId: String): ApiResult<OkResponse> =
         delete("/api/admin/rooms/$roomId", OkResponse.serializer())
 
+    suspend fun getAdminThings(cursor: String? = null, limit: Int = 50): ApiResult<AdminThingsPageDto> =
+        get(buildQuery("/api/admin/things", mapOf("cursor" to cursor, "limit" to limit.toString())), AdminThingsPageDto.serializer())
+            .map { page -> page.copy(things = page.things.map(::normalizeThingUrls)) }
+
+    suspend fun deleteAdminThing(thingId: String): ApiResult<OkResponse> =
+        delete("/api/admin/things/$thingId", OkResponse.serializer())
+
     // --- URL normalization helpers ---
 
     private fun normalizePlaceUrls(place: PlaceSuggestionDto): PlaceSuggestionDto = place.copy(
@@ -1191,6 +1285,23 @@ class TownApiClient(
         interestedPeople = activity.interestedPeople.map(::normalizePersonUrls),
         photoUrls = activity.photoUrls.map(::resolveUrl),
         locationPhotoUrl = activity.locationPhotoUrl?.let(::resolveUrl),
+    )
+
+    private fun normalizeThingUrls(thing: ThingDto): ThingDto = thing.copy(
+        authorPhotoUrl = thing.authorPhotoUrl?.let(::resolveUrl),
+        photoUrl = thing.photoUrl?.let(::resolveUrl),
+        interestedPeople = thing.interestedPeople.map(::normalizePersonUrls),
+    )
+
+    private fun normalizeProposalUrls(proposal: ProposalDto): ProposalDto = proposal.copy(
+        senderPhotoUrl = proposal.senderPhotoUrl?.let(::resolveUrl),
+        people = proposal.people.map { person -> person.copy(photoUrl = person.photoUrl?.let(::resolveUrl)) },
+    )
+
+    private fun normalizeNotificationUrls(notification: NotificationDto): NotificationDto = notification.copy(
+        people = notification.people.map { person ->
+            person.copy(photoUrl = person.photoUrl.takeIf { it.isNotBlank() }?.let(::resolveUrl).orEmpty())
+        },
     )
 
     private fun normalizeChatUrls(chat: ChatDto): ChatDto = chat.copy(

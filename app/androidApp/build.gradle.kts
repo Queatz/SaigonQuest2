@@ -50,6 +50,23 @@ extensions.configure<ApplicationExtension> {
         buildConfig = true
     }
 
+    signingConfigs {
+        localProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { storeFilePath ->
+            create("release") {
+                storeFile = file(storeFilePath)
+                storePassword = localProps.getProperty("storePassword")
+                keyAlias = localProps.getProperty("keyAlias")
+                keyPassword = localProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

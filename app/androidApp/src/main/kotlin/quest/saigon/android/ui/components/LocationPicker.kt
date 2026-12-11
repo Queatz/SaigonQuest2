@@ -2,6 +2,7 @@ package quest.saigon.android.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,7 +76,7 @@ fun LocationInputRow(
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (hasCoordinates) tokens.accent else tokens.surface)
-                    .border(2.dp, if (hasCoordinates) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                    .saigonBorder(2.dp, if (hasCoordinates) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                     .clickable(onClick = onOpenMapPicker),
             ) {
                 Icon(
@@ -277,7 +278,7 @@ fun LocationPickerDialog(
                     .fillMaxWidth()
                     .height(190.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, tokens.line, RoundedCornerShape(16.dp)),
+                    .saigonBorder(1.dp, tokens.line, RoundedCornerShape(16.dp)),
             )
 
             hintText?.let {
@@ -337,7 +338,7 @@ private fun PlacePickerRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(tokens.bg)
-            .border(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+            .saigonBorder(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {

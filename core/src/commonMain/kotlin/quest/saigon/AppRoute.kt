@@ -2,6 +2,7 @@ package quest.saigon
 
 sealed class AppRoute {
     data object Home : AppRoute()
+    data object Feed : AppRoute()
     data object Privacy : AppRoute()
     data object Csae : AppRoute()
     data object NewPost : AppRoute()
@@ -48,6 +49,7 @@ fun matchAppRoute(path: String): AppRoute {
     val location = LOCATION_PATH.matchEntire(normalized)
     return when {
         normalized == "/" || normalized.isEmpty() -> AppRoute.Home
+        normalized == "/feed" -> AppRoute.Feed
         normalized == "/privacy" -> AppRoute.Privacy
         normalized == "/CSAE" || normalized == "/csae" -> AppRoute.Csae
         normalized == "/new" -> AppRoute.NewPost

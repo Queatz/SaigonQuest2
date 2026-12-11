@@ -28,6 +28,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -428,7 +429,7 @@ private fun SaigonMapControlButton(
             .shadow(6.dp, RoundedCornerShape(15.dp))
             .clip(RoundedCornerShape(15.dp))
             .background(tokens.surface)
-            .border(1.dp, tokens.line, RoundedCornerShape(15.dp))
+            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(15.dp))
             .clickable(onClick = onClick),
     ) {
         Icon(icon, contentDescription = description, tint = tokens.text, modifier = Modifier.size(22.dp))

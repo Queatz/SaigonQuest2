@@ -42,6 +42,10 @@ class InMemoryTownRepository : TownRepository {
     private val productOrders = ConcurrentHashMap<String, ProductOrderRecord>()
     private val activities = ConcurrentHashMap<String, ActivityRecord>()
     private val activityInterests = ConcurrentHashMap<String, ActivityInterest>()
+    private val things = ConcurrentHashMap<String, ThingRecord>()
+    private val thingInterests = ConcurrentHashMap<String, ThingInterest>()
+    private val topics = ConcurrentHashMap<String, TopicRecord>()
+    private val proposals = ConcurrentHashMap<String, ProposalRecord>()
     private val userPhotos = ConcurrentHashMap<String, UserPhotoRecord>()
     private val locationDescriptions = ConcurrentHashMap<String, LocationDescriptionRecord>()
     private val chats = ConcurrentHashMap<String, ChatRecord>()
@@ -1702,6 +1706,226 @@ class InMemoryTownRepository : TownRepository {
         )
     }
 
+    override fun insertThing(thing: ThingRecord): ThingRecord {
+        val stored = thing.copy(id = thing.id.ifBlank { newId() })
+        things[stored.id] = stored
+        stored.topicId?.let { topicId ->
+            topics[topicId]?.let { topics[topicId] = it.copy(thingCount = it.thingCount + 1) }
+        }
+        return stored
+    }
+
+    override fun findThing(id: String): ThingRecord? = things[id]
+
+    override fun updateThing(thing: ThingRecord): ThingRecord? {
+        if (!things.containsKey(thing.id)) return null
+        things[thing.id] = thing
+        return thing
+    }
+
+    override fun deleteThing(id: String, now: Long): ThingRecord? {
+        val removed = things.remove(id) ?: return null
+        thingInterests.keys.filter { it.startsWith("${id}_") }.forEach { thingInterests.remove(it) }
+        proposals.entries.toList().forEach { (key, proposal) ->
+            if (proposal.thingId == id) {
+                val cancelled = if (proposal.chatId.isBlank()) proposal.cancelledAt ?: now else proposal.cancelledAt
+                proposals[key] = proposal.copy(thingText = removed.text, cancelledAt = cancelled)
+            }
+        }
+        removed.topicId?.let { topicId ->
+            topics[topicId]?.let { topics[topicId] = it.copy(thingCount = maxOf(0, it.thingCount - 1)) }
+        }
+        return removed
+    }
+
+    override fun thingsPage(cursor: String?, limit: Int, topicIds: List<String>, popularFirst: Boolean): ThingPage {
+        val matching = things.values.filter { topicIds.isEmpty() || it.topicId in topicIds }
+        return if (popularFirst) {
+            val sorted = matching.sortedWith(
+                compareByDescending<ThingRecord> { it.interestedCount }
+                    .thenByDescending { it.createdAt }
+                    .thenByDescending { it.id },
+            )
+            val parsed = Cursors.parseActivity(cursor)
+            val filtered = if (parsed == null) sorted else sorted.filter { afterThingCursor(it, parsed) }
+            pageThings(filtered, limit) { Cursors.encodeActivity(it.interestedCount, it.createdAt, it.id) }
+        } else {
+            val sorted = matching.sortedWith(compareByDescending<ThingRecord> { it.createdAt }.thenByDescending { it.id })
+            val parsed = Cursors.parse(cursor)
+            val filtered = if (parsed == null) sorted else sorted.filter {
+                it.createdAt < parsed.first || (it.createdAt == parsed.first && it.id < parsed.second)
+            }
+            pageThings(filtered, limit) { Cursors.encode(it.createdAt, it.id) }
+        }
+    }
+
+    override fun thingsByUser(userId: String, cursor: String?, limit: Int): ThingPage {
+        val sorted = things.values.filter { it.createdBy == userId }
+            .sortedWith(compareByDescending<ThingRecord> { it.createdAt }.thenByDescending { it.id })
+        val parsed = Cursors.parse(cursor)
+        val filtered = if (parsed == null) sorted else sorted.filter {
+            it.createdAt < parsed.first || (it.createdAt == parsed.first && it.id < parsed.second)
+        }
+        return pageThings(filtered, limit) { Cursors.encode(it.createdAt, it.id) }
+    }
+
+    override fun thingsInterestedByUser(userId: String, cursor: String?, limit: Int): ThingPage {
+        val parsed = Cursors.parse(cursor)
+        val sorted = thingInterests.values
+            .filter { it.userId == userId && things.containsKey(it.thingId) }
+            .sortedWith(compareByDescending<ThingInterest> { it.createdAt }.thenByDescending { it.thingId })
+        val filtered = if (parsed == null) {
+            sorted
+        } else {
+            val (createdAt, thingId) = parsed
+            sorted.filter { it.createdAt < createdAt || (it.createdAt == createdAt && it.thingId < thingId) }
+        }
+        val page = filtered.take(limit + 1)
+        val items = page.take(limit).mapNotNull { things[it.thingId] }
+        val next = if (page.size > limit) {
+            page.getOrNull(limit - 1)?.let { Cursors.encode(it.createdAt, it.thingId) }
+        } else {
+            null
+        }
+        return ThingPage(items, next)
+    }
+
+    override fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord? {
+        val current = things[thingId] ?: return null
+        val updated = current.copy(photoPath = photoPath)
+        things[thingId] = updated
+        return updated
+    }
+
+    override fun addThingInterest(thingId: String, userId: String, createdAt: Long): Boolean {
+        val thing = things[thingId] ?: return false
+        val key = membershipKey(thingId, userId)
+        if (thingInterests.containsKey(key)) return false
+        thingInterests[key] = ThingInterest(thingId, userId, createdAt)
+        things[thingId] = thing.copy(interestedCount = thing.interestedCount + 1)
+        return true
+    }
+
+    override fun removeThingInterest(thingId: String, userId: String): Boolean {
+        val thing = things[thingId] ?: return false
+        if (thingInterests.remove(membershipKey(thingId, userId)) == null) return false
+        things[thingId] = thing.copy(interestedCount = (thing.interestedCount - 1).coerceAtLeast(0))
+        return true
+    }
+
+    override fun isThingInterested(thingId: String, userId: String): Boolean =
+        thingInterests.containsKey(membershipKey(thingId, userId))
+
+    override fun thingInterested(thingId: String, cursor: String?, limit: Int): EventAttendeePage {
+        val parsed = Cursors.parse(cursor)
+        val sorted = thingInterests.values
+            .filter { it.thingId == thingId }
+            .sortedWith(compareByDescending<ThingInterest> { it.createdAt }.thenByDescending { membershipKey(it.thingId, it.userId) })
+        val filtered = if (parsed == null) {
+            sorted
+        } else {
+            val (createdAt, key) = parsed
+            sorted.filter { it.createdAt < createdAt || (it.createdAt == createdAt && membershipKey(it.thingId, it.userId) < key) }
+        }
+        val page = filtered.take(limit + 1)
+        val items = page.take(limit).mapNotNull { interest ->
+            val user = users[interest.userId] ?: return@mapNotNull null
+            EventAttendee(
+                id = user.id,
+                name = user.name,
+                profilePhotoPath = user.profilePhotoPath,
+                location = user.location,
+                intro = user.intro,
+                phone = user.phone,
+                joinedAt = interest.createdAt,
+            )
+        }
+        val next = if (page.size > limit) {
+            page.getOrNull(limit - 1)?.let { Cursors.encode(it.createdAt, membershipKey(it.thingId, it.userId)) }
+        } else {
+            null
+        }
+        return EventAttendeePage(items, next)
+    }
+
+    override fun thingInterestedIds(thingId: String): List<String> =
+        thingInterests.values.filter { it.thingId == thingId }.map { it.userId }
+
+    override fun insertTopic(topic: TopicRecord): TopicRecord {
+        if (topics.values.any { it.slug == topic.slug }) throw TownException("topic_taken")
+        val stored = topic.copy(id = topic.id.ifBlank { newId() })
+        topics[stored.id] = stored
+        return stored
+    }
+
+    override fun findTopic(id: String): TopicRecord? = topics[id]
+
+    override fun findTopicBySlug(slug: String): TopicRecord? = topics.values.firstOrNull { it.slug == slug }
+
+    override fun topics(limit: Int): List<TopicRecord> = topics.values
+        .sortedWith(
+            compareByDescending<TopicRecord> { it.thingCount }
+                .thenByDescending { it.createdAt }
+                .thenByDescending { it.id },
+        )
+        .take(limit)
+
+    override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
+        val stored = proposal.copy(id = proposal.id.ifBlank { newId() })
+        proposals[stored.id] = stored
+        return stored
+    }
+
+    override fun findProposal(id: String): ProposalRecord? = proposals[id]
+
+    override fun updateProposal(proposal: ProposalRecord): ProposalRecord? {
+        if (!proposals.containsKey(proposal.id)) return null
+        proposals[proposal.id] = proposal
+        return proposal
+    }
+
+    override fun pendingProposalCount(senderId: String, now: Long): Long = proposals.values.count {
+        it.senderId == senderId && it.cancelledAt == null && it.expiresAt > now &&
+            it.recipients.any { recipient -> recipient.status == ProposalStatus.PENDING }
+    }.toLong()
+
+    override fun proposalsIncoming(userId: String, now: Long, limit: Int): List<ProposalRecord> = proposals.values
+        .filter {
+            it.cancelledAt == null && it.expiresAt > now &&
+                it.recipients.any { recipient -> recipient.userId == userId && recipient.status == ProposalStatus.PENDING }
+        }
+        .sortedWith(compareByDescending<ProposalRecord> { it.createdAt }.thenByDescending { it.id })
+        .take(limit)
+
+    override fun proposalsOutgoing(userId: String, limit: Int): List<ProposalRecord> = proposals.values
+        .filter { it.senderId == userId }
+        .sortedWith(compareByDescending<ProposalRecord> { it.createdAt }.thenByDescending { it.id })
+        .take(limit)
+
+    override fun proposalPlans(userId: String, limit: Int, dismissed: Set<String>): List<ProposalRecord> = proposals.values
+        .filter {
+            it.chatId.isNotBlank() && it.cancelledAt == null && it.id !in dismissed &&
+                findChatMember(it.chatId, userId) != null && (
+                it.senderId == userId ||
+                    it.recipients.any { recipient -> recipient.userId == userId && recipient.status == ProposalStatus.ACCEPTED }
+                )
+        }
+        .sortedWith(compareByDescending<ProposalRecord> { it.createdAt }.thenByDescending { it.id })
+        .take(limit)
+
+    override fun updateNotificationProposalState(proposalId: String, status: String, userId: String?, chatId: String) {
+        notifications.entries.forEach { (id, item) ->
+            if (item.postId == proposalId && item.type == NotificationType.PROPOSAL_RECEIVED &&
+                (userId == null || item.userId == userId)
+            ) {
+                notifications[id] = item.copy(
+                    proposalStatus = status,
+                    chatId = if (chatId.isNotBlank()) chatId else item.chatId,
+                )
+            }
+        }
+    }
+
     override fun insertUserPhoto(photo: UserPhotoRecord): UserPhotoRecord {
         val stored = photo.copy(id = photo.id.ifBlank { newId() })
         userPhotos[stored.id] = stored
@@ -1755,6 +1979,18 @@ class InMemoryTownRepository : TownRepository {
         val items = page.take(limit)
         val next = if (page.size > limit) items.lastOrNull()?.let(encode) else null
         return ActivityPage(items, next)
+    }
+
+    private fun afterThingCursor(thing: ThingRecord, cursor: ActivityCursor): Boolean =
+        thing.interestedCount < cursor.interestedCount ||
+            (thing.interestedCount == cursor.interestedCount && thing.createdAt < cursor.createdAt) ||
+            (thing.interestedCount == cursor.interestedCount && thing.createdAt == cursor.createdAt && thing.id < cursor.id)
+
+    private fun pageThings(filtered: List<ThingRecord>, limit: Int, encode: (ThingRecord) -> String): ThingPage {
+        val page = filtered.take(limit + 1)
+        val items = page.take(limit)
+        val next = if (page.size > limit) items.lastOrNull()?.let(encode) else null
+        return ThingPage(items, next)
     }
 
     private fun placePosts(location: String, placeId: String?, locationId: String?, viewerId: String?): List<PostRecord> {
@@ -2346,6 +2582,8 @@ class InMemoryTownRepository : TownRepository {
     private class Attendance(val postId: String, val userId: String, val joinedAt: Long)
 
     private class ActivityInterest(val activityId: String, val userId: String, val createdAt: Long)
+
+    private class ThingInterest(val thingId: String, val userId: String, val createdAt: Long)
 
     private class DailyBucket {
         var visitorVisits = 0L

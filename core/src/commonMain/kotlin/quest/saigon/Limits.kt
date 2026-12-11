@@ -80,6 +80,18 @@ object Limits {
     const val PHOTO_PEEK_MILLIS = 750
     const val PHOTO_PEEK_TAP_MILLIS = 2000
     const val PUSH_ENDPOINT_MAX = 2048
+    const val THING_MIN_CHARS = 3
+    const val THING_TEXT_MAX = 500
+    const val THING_PAGE_SIZE = 20
+    const val THING_CARD_INTERESTED_LIMIT = 5
+    const val THING_SHEET_INTERESTED_LIMIT = 50
+    const val TOPIC_NAME_MAX = 40
+    const val STORIES_LIMIT = 10
+    const val PROPOSAL_NOTE_MAX = 280
+    const val PROPOSAL_PARTICIPANTS_MAX = 6
+    const val PROPOSAL_PENDING_MAX = 3
+    const val PROPOSAL_TTL_MILLIS = 7 * 24 * 60 * 60 * 1000L
+    const val USER_PREFS_MAX = 50
 }
 
 object ProductContactMethod {

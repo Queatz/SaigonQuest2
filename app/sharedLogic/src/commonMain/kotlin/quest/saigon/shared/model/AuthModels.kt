@@ -20,6 +20,8 @@ data class MeDto(
     val admin: Boolean = false,
     val hasAndroidApp: Boolean = false,
     val token: String? = null,
+    val selectedTopics: List<String> = emptyList(),
+    val dismissedPlans: List<String> = emptyList(),
 )
 
 @Serializable
@@ -57,6 +59,8 @@ data class UpdateMeRequest(
     val intro: String? = null,
     val language: String? = null,
     val phone: String? = null,
+    val selectedTopics: List<String>? = null,
+    val dismissedPlans: List<String>? = null,
 )
 
 @Serializable

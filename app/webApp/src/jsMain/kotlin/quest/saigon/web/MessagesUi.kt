@@ -1153,6 +1153,21 @@ private fun messageBubble(
                 event.stopPropagation()
                 attachment.roomId.takeIf { it.isNotBlank() }?.let { roomId -> router.navigate("/rooms/${encodeQuery(roomId)}") }
             })
+        } else if (attachment.type == "thing") {
+            card.setAttribute("aria-label", Town.t("thingAttachment"))
+            card.appendChild(el("span", "activity-emoji", text = "🎯"))
+            val copy = el("span", "chat-product-attachment-copy")
+            copy.appendChild(el("small", text = Town.t("thingAttachment")))
+            copy.appendChild(el("strong", text = attachment.thingText))
+            card.appendChild(copy)
+            card.asDynamic().classList.add("chat-thing-attachment")
+            card.asDynamic().addEventListener("click", { event: dynamic ->
+                event.stopPropagation()
+                http("GET", "/api/things/${encodeQuery(attachment.thingId)}") { status, body ->
+                    if (status == 200) openInterestedUsersSheet(host, router, parseJson(body)) {}
+                    else toast(host, Town.t("thingUnavailable"))
+                }
+            })
         } else {
             card.setAttribute("aria-label", Town.t("viewProduct"))
             if (!attachment.photoUrl.isNullOrBlank()) {
@@ -1450,6 +1465,8 @@ private data class ChatAttachmentCard(
     val roomId: String = "",
     val roomName: String = "",
     val statusText: String = "",
+    val thingId: String = "",
+    val thingText: String = "",
 )
 
 private data class ReactionChip(val emoji: String, val count: Int, val mine: Boolean)
@@ -1534,6 +1551,11 @@ private fun chatAttachmentFrom(node: dynamic): ChatAttachmentCard? {
         "status" -> ChatAttachmentCard(
             type = type,
             statusText = (node.statusText as? String).orEmpty(),
+        )
+        "thing" -> ChatAttachmentCard(
+            type = type,
+            thingId = (node.thingId as? String).orEmpty(),
+            thingText = (node.thingText as? String).orEmpty(),
         )
         else -> null
     }

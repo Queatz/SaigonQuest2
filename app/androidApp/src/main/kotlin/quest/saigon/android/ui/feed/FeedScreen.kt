@@ -1,5 +1,6 @@
 package quest.saigon.android.ui.feed
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -123,6 +124,7 @@ import quest.saigon.Limits
 import quest.saigon.PostAge
 import quest.saigon.android.media.AudioPreviewPlayer
 import quest.saigon.android.theme.LivvicFontFamily
+import quest.saigon.android.theme.LegacyFeedLightTokens
 import quest.saigon.android.theme.LocalSaigonTokens
 import quest.saigon.android.theme.SaigonBrushes
 import quest.saigon.android.theme.SaigonColors
@@ -149,6 +151,8 @@ import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.WantSheet
 import quest.saigon.android.ui.components.embossedChrome
 import quest.saigon.android.ui.components.pillBtnChrome
+import quest.saigon.android.ui.home.InterestedUsersSheet
+import quest.saigon.android.ui.home.PeekSheet
 import quest.saigon.android.ui.wants.WantsOverlayScreen
 import quest.saigon.android.ui.components.ViewerButton
 import quest.saigon.android.ui.components.formatVnd
@@ -161,6 +165,7 @@ import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.CheckInDto
 import quest.saigon.shared.model.CurrentStatusDto
 import quest.saigon.shared.model.PostCardDto
+import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.platform.currentTimeMillis
 import quest.saigon.shared.store.FeedFilter
@@ -197,6 +202,7 @@ fun FeedScreen(
     onNavigatePath: (String) -> Unit,
     onRequireAuth: () -> Unit,
     onBack: (() -> Unit)? = null,
+    showBackButton: Boolean = false,
 ) {
     val sessionState by shared.session.state.collectAsState()
     val feedState by shared.feed.state.collectAsState()
@@ -206,7 +212,7 @@ fun FeedScreen(
     val statusState by shared.currentStatuses.state.collectAsState()
     val audioState by audioPlayer.state.collectAsState()
     val lang = sessionState.language
-    val tokens = LocalSaigonTokens.current
+    val tokens = LocalSaigonTokens.current.let { if (it.isDark) it else LegacyFeedLightTokens }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -226,6 +232,8 @@ fun FeedScreen(
     var showAddStatus by remember { mutableStateOf(false) }
     var wantSheetId by remember { mutableStateOf<String?>(null) }
     var wantSheetSeed by remember { mutableStateOf<WantDto?>(null) }
+    var thingSheet by remember { mutableStateOf<ThingDto?>(null) }
+    var showPlansPeek by remember { mutableStateOf(false) }
     val canOpenWants = communityId == null && onBack == null
     var showWantsScreen by rememberSaveable(startInWants) { mutableStateOf(startInWants) }
     var pullDownOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -270,6 +278,8 @@ fun FeedScreen(
     }
 
     val noModalOpen = wantSheetId == null &&
+        thingSheet == null &&
+        !showPlansPeek &&
         !showNotifications &&
         commentsRequest == null &&
         attendeesPostId == null &&
@@ -330,6 +340,7 @@ fun FeedScreen(
         label = "wantsOverlayFade",
     )
 
+    CompositionLocalProvider(LocalSaigonTokens provides tokens) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -793,7 +804,7 @@ fun FeedScreen(
                                     .fillMaxWidth()
                                     .padding(end = rightReserve),
                             ) {
-                                if (onBack != null || communityId != null) {
+                                if (onBack != null || communityId != null || showBackButton) {
                                     SaigonIconButton(
                                         onClick = { onBack?.invoke() ?: onNavigate(AppRoute.Home) },
                                         overlay = true,
@@ -1051,6 +1062,17 @@ fun FeedScreen(
                             showNotifications = false
                             onNavigate(AppRoute.Chat(chat.id))
                         }
+                    }
+                }
+            },
+            proposals = shared.proposals,
+            onOpenThing = { thingId ->
+                scope.launch {
+                    val thing = shared.things.get(thingId)
+                    if (thing != null) {
+                        thingSheet = thing
+                    } else {
+                        Toast.makeText(context, Copy.text(lang, "thingUnavailable"), Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -1320,6 +1342,31 @@ fun FeedScreen(
         PhotoViewerDialog(photoUrl = url, onDismiss = { zoomPhotoUrl = null })
     }
 
+    thingSheet?.let { thing ->
+        InterestedUsersSheet(
+            shared = shared,
+            thing = thing,
+            language = lang,
+            onDismiss = { thingSheet = null },
+            onLeft = { thingSheet = null },
+            onOpenPlans = {
+                thingSheet = null
+                showPlansPeek = true
+            },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+        )
+    }
+
+    if (showPlansPeek) {
+        PeekSheet(
+            shared = shared,
+            language = lang,
+            onDismiss = { showPlansPeek = false },
+            onOpenChat = { onNavigate(AppRoute.Chat(it)) },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+        )
+    }
+
     wantSheetId?.let { wantId ->
         val seedWant = wantSheetSeed
             ?: shared.wants.state.value.wants.firstOrNull { it.id == wantId }
@@ -1336,6 +1383,7 @@ fun FeedScreen(
                 if (!initialWantId.isNullOrBlank()) onBack?.invoke()
             },
         )
+    }
     }
 }
 

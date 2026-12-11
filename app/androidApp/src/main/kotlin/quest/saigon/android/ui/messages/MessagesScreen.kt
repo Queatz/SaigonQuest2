@@ -1,12 +1,14 @@
 package quest.saigon.android.ui.messages
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -67,9 +69,12 @@ import quest.saigon.android.ui.components.SaigonTinyPill
 import quest.saigon.android.ui.components.UserAvatar
 import quest.saigon.android.ui.components.WantSheet
 import quest.saigon.android.ui.components.formatVnd
+import quest.saigon.android.ui.home.InterestedUsersSheet
+import quest.saigon.android.ui.home.PeekSheet
 import quest.saigon.shared.TownSharedClient
 import quest.saigon.shared.model.ChatDto
 import quest.saigon.shared.model.ChatMessageDto
+import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.platform.currentTimeMillis
 
 @Composable
@@ -307,6 +312,8 @@ fun ChatScreen(
     var reactTargetMessage by remember { mutableStateOf<ChatMessageDto?>(null) }
     var zoomUrl by remember { mutableStateOf<String?>(null) }
     var wantSheetId by remember { mutableStateOf<String?>(null) }
+    var thingSheet by remember { mutableStateOf<ThingDto?>(null) }
+    var showPlansPeek by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(Limits.PHOTOS_MAX),
@@ -546,6 +553,16 @@ fun ChatScreen(
                     onOpenProduct = { id -> onNavigate(AppRoute.Product(id)) },
                     onOpenActivity = { id -> onNavigate(AppRoute.Activity(id)) },
                     onOpenWant = { id -> wantSheetId = id },
+                    onOpenThing = { id ->
+                        scope.launch {
+                            val thing = shared.things.get(id)
+                            if (thing != null) {
+                                thingSheet = thing
+                            } else {
+                                Toast.makeText(context, Copy.text(lang, "thingUnavailable"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                     onOpenRoom = { id -> onNavigate(AppRoute.Room(id)) },
                     onZoomPhoto = { zoomUrl = it },
                     onToggleReaction = { emoji, mine ->
@@ -677,7 +694,7 @@ fun ChatScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(tokens.bg)
-                                .border(1.dp, if (mine) tokens.accent else tokens.line, RoundedCornerShape(999.dp))
+                                .saigonBorder(1.dp, if (mine) tokens.accent else tokens.line, RoundedCornerShape(999.dp))
                                 .clickable {
                                     scope.launch { shared.messages.toggleReaction(chatId, msg.id, emoji, mine) }
                                     reactTargetMessage = null
@@ -732,6 +749,29 @@ fun ChatScreen(
             onDismiss = { wantSheetId = null },
         )
     }
+    thingSheet?.let { thing ->
+        InterestedUsersSheet(
+            shared = shared,
+            thing = thing,
+            language = lang,
+            onDismiss = { thingSheet = null },
+            onLeft = { thingSheet = null },
+            onOpenPlans = {
+                thingSheet = null
+                showPlansPeek = true
+            },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+        )
+    }
+    if (showPlansPeek) {
+        PeekSheet(
+            shared = shared,
+            language = lang,
+            onDismiss = { showPlansPeek = false },
+            onOpenChat = { onNavigate(AppRoute.Chat(it)) },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+        )
+    }
 }
 
 @Composable
@@ -743,6 +783,7 @@ private fun ChatMessageBubble(
     onOpenProduct: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     onOpenWant: (String) -> Unit,
+    onOpenThing: (String) -> Unit,
     onOpenRoom: (String) -> Unit,
     onZoomPhoto: (String) -> Unit,
     onToggleReaction: (String, Boolean) -> Unit,
@@ -754,8 +795,8 @@ private fun ChatMessageBubble(
     } else {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp)
     }
-    val bubbleBg = if (isMine) SaigonColors.Card else tokens.surface
-    val bubbleFg = if (isMine) SaigonColors.Ink else tokens.text
+    val bubbleBg = if (isMine) tokens.card else tokens.surface
+    val bubbleFg = if (isMine) tokens.ink else tokens.text
 
     Column(
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
@@ -788,7 +829,7 @@ private fun ChatMessageBubble(
         Surface(
             color = bubbleBg,
             shape = bubbleShape,
-            border = if (isMine) null else BorderStroke(1.dp, tokens.line),
+            border = if (isMine || !tokens.isDark) null else BorderStroke(1.dp, tokens.line),
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(bubbleShape)
@@ -800,7 +841,7 @@ private fun ChatMessageBubble(
                         Surface(
                             color = tokens.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, tokens.line),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenProduct(att.productId!!) },
@@ -814,7 +855,7 @@ private fun ChatMessageBubble(
                         Surface(
                             color = tokens.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, tokens.line),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenActivity(att.activityId!!) },
@@ -827,7 +868,7 @@ private fun ChatMessageBubble(
                         Surface(
                             color = tokens.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, tokens.line),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenWant(att.wantId!!) },
@@ -848,7 +889,7 @@ private fun ChatMessageBubble(
                         Surface(
                             color = tokens.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, tokens.line),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable { onOpenRoom(att.roomId!!) },
@@ -869,7 +910,7 @@ private fun ChatMessageBubble(
                         Surface(
                             color = tokens.surface,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, tokens.line),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -880,6 +921,27 @@ private fun ChatMessageBubble(
                                 Column {
                                     Text(Copy.text(language, "statusAttachment"), color = tokens.muted, fontSize = 12.sp)
                                     Text(att.statusText.orEmpty(), color = tokens.text, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    } else if (att.type == "thing" && !att.thingId.isNullOrBlank()) {
+                        Surface(
+                            color = tokens.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenThing(att.thingId!!) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(10.dp),
+                            ) {
+                                Text("🎯", fontSize = 18.sp)
+                                Column {
+                                    Text(Copy.text(language, "thingAttachment"), color = tokens.muted, fontSize = 12.sp)
+                                    Text(att.thingText.orEmpty(), color = tokens.text, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
@@ -909,7 +971,7 @@ private fun ChatMessageBubble(
                             Surface(
                                 color = tokens.bg,
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, if (r.mine) tokens.accent else tokens.line),
+                                border = if (r.mine) BorderStroke(1.dp, tokens.accent) else if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable { onToggleReaction(r.emoji, r.mine) },

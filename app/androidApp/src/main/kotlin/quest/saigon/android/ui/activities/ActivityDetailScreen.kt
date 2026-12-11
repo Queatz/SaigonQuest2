@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -250,7 +251,7 @@ fun ActivityDetailScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                             .clickable { viewerInitialIndex = idx },
                                     )
                                     if (photo.canDelete) {
@@ -315,7 +316,7 @@ fun ActivityDetailScreen(
                                         .size(160.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(tokens.surface)
-                                        .border(1.dp, tokens.line, RoundedCornerShape(14.dp)),
+                                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp)),
                                 ) {
                                     SaigonMapView(
                                         places = listOf(

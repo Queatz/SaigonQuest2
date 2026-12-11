@@ -39,10 +39,11 @@ import quest.saigon.shared.model.AdminPostDto
 import quest.saigon.shared.model.CommentCardDto
 import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
+import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.platform.currentTimeMillis
 
-private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, DOING_NOWS, ROOMS }
+private enum class AdminTab { USERS, POSTS, COMMENTS, WANTS, DOING_NOWS, ROOMS, THINGS }
 
 @Composable
 fun AdminScreen(
@@ -59,6 +60,7 @@ fun AdminScreen(
     var pendingDeleteWant by remember { mutableStateOf<WantDto?>(null) }
     var pendingDeleteDoingNow by remember { mutableStateOf<DoingNowDto?>(null) }
     var pendingDeleteRoom by remember { mutableStateOf<RoomDto?>(null) }
+    var pendingDeleteThing by remember { mutableStateOf<ThingDto?>(null) }
 
     LaunchedEffect(Unit) {
         if (shared.admin.verifyAdmin()) {
@@ -68,6 +70,7 @@ fun AdminScreen(
             shared.admin.loadWants()
             shared.admin.loadDoingNows()
             shared.admin.loadRooms()
+            shared.admin.loadThings()
         }
     }
 
@@ -98,6 +101,7 @@ fun AdminScreen(
                     SaigonPillChip(selected = tab == AdminTab.WANTS, onClick = { tab = AdminTab.WANTS }, label = Copy.text(lang, "adminWants"))
                     SaigonPillChip(selected = tab == AdminTab.DOING_NOWS, onClick = { tab = AdminTab.DOING_NOWS }, label = Copy.text(lang, "adminDoingNows"))
                     SaigonPillChip(selected = tab == AdminTab.ROOMS, onClick = { tab = AdminTab.ROOMS }, label = Copy.text(lang, "adminRooms"))
+                    SaigonPillChip(selected = tab == AdminTab.THINGS, onClick = { tab = AdminTab.THINGS }, label = Copy.text(lang, "adminThings"))
                 }
 
                 when (tab) {
@@ -526,6 +530,79 @@ fun AdminScreen(
                             }
                         }
                     }
+
+                    AdminTab.THINGS -> if (state.isLoading && state.things.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaigonSpinner() }
+                    } else if (state.things.isEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Text(Copy.text(lang, "thingsEmpty"), color = tokens.muted)
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.navigationBarsPadding(),
+                        ) {
+                            items(state.things, key = { it.id }) { thing ->
+                                SaigonCard(
+                                    borderWidth = 1.dp,
+                                    cornerRadius = 16.dp,
+                                    contentPadding = PaddingValues(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        if (!thing.photoUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = thing.photoUrl,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(width = 64.dp, height = 44.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(tokens.line),
+                                            )
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                            Text(thing.text, color = tokens.text, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                UserAvatar(photoUrl = thing.authorPhotoUrl, name = thing.authorName, size = 20.dp, borderWidth = 0.dp)
+                                                Text(thing.authorName, fontSize = 13.sp, color = tokens.muted)
+                                                val topicName = thing.topicName.orEmpty()
+                                                if (topicName.isNotBlank()) {
+                                                    Text(topicName, fontSize = 13.sp, color = tokens.muted)
+                                                }
+                                            }
+                                            Text(
+                                                Copy.text(lang, "interestedCount", mapOf("count" to thing.interestedCount.toString())),
+                                                fontSize = 13.sp,
+                                                color = tokens.muted,
+                                            )
+                                        }
+                                        SaigonTinyPill(
+                                            label = Copy.text(lang, "delete"),
+                                            danger = true,
+                                            onClick = { pendingDeleteThing = thing },
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.thingsNextCursor != null) {
+                                item {
+                                    SaigonTextButton(
+                                        text = Copy.text(lang, "loadMore"),
+                                        onClick = { shared.admin.loadThings(loadMore = true) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -618,6 +695,24 @@ fun AdminScreen(
                 }
             },
             onDismiss = { pendingDeleteRoom = null },
+        )
+    }
+
+    pendingDeleteThing?.let { target ->
+        SaigonConfirmDialog(
+            title = Copy.text(lang, "deleteThingAsk"),
+            hint = Copy.text(lang, "deleteThingHint"),
+            confirmLabel = Copy.text(lang, "delete"),
+            cancelLabel = Copy.text(lang, "cancel"),
+            loading = state.isMutating,
+            onConfirm = {
+                scope.launch {
+                    if (shared.admin.deleteThing(target.id)) {
+                        pendingDeleteThing = null
+                    }
+                }
+            },
+            onDismiss = { pendingDeleteThing = null },
         )
     }
 }

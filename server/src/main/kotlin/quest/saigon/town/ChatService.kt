@@ -543,6 +543,8 @@ class ChatService(
                     "roomName" to attachment.roomName.takeIf { it.isNotBlank() },
                     "statusId" to attachment.statusId.takeIf { it.isNotBlank() },
                     "statusText" to attachment.statusText.takeIf { it.isNotBlank() },
+                    "thingId" to attachment.thingId.takeIf { it.isNotBlank() },
+                    "thingText" to attachment.thingText.takeIf { it.isNotBlank() },
                 )
             },
             "createdAt" to item.createdAt,

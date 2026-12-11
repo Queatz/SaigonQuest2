@@ -161,6 +161,7 @@ internal fun profileScreen(router: HistoryRouter): HTMLElement {
     body.appendChild(wantsPanel(shell, router))
     body.appendChild(productsPreview(shell, router))
     body.appendChild(activitiesPreview(shell, router))
+    body.appendChild(interestsPanel(shell, router))
     body.appendChild(el("h3", text = Town.t("createAvatar")))
     body.appendChild(avatarStudio(shell, router, me))
     body.appendChild(musicStudio(shell, router))
@@ -624,6 +625,52 @@ internal fun myPostsScreen(router: HistoryRouter): HTMLElement {
     shell.appendChild(body)
     loadOwnPosts(list, shell, router, null)
     return shell
+}
+
+private fun interestsPanel(host: HTMLElement, router: HistoryRouter): HTMLElement {
+    val section = el("section", "community-panel interests-panel")
+    section.appendChild(el("h3", text = Town.t("yourInterests")))
+    val list = el("div", "interests-list")
+    section.appendChild(list)
+    fun load() {
+        list.clear()
+        http("GET", "/api/me/interests?limit=20") { status, text ->
+            if (!section.asDynamic().isConnected) return@http
+            if (status != 200) {
+                list.appendChild(el("p", "hint", text = Town.t("unavailable")))
+                return@http
+            }
+            val things = parseJson(text).things
+            val count = num(things.length).toInt()
+            if (count == 0) {
+                list.appendChild(el("p", "hint", text = Town.t("noInterests")))
+                return@http
+            }
+            for (i in 0 until count) list.appendChild(interestRow(host, router, things[i]) { load() })
+        }
+    }
+    load()
+    return section
+}
+
+private fun interestRow(host: HTMLElement, router: HistoryRouter, thing: dynamic, onChanged: () -> Unit): HTMLElement {
+    val card = el("div", "home-card interest-card")
+    val topicName = (thing.topicName as? String).orEmpty()
+    if (topicName.isNotBlank()) card.appendChild(el("div", "thing-topic", text = topicName))
+    card.appendChild(el("div", "thing-text", text = localizedTranslation(thing.translations, "text", (thing.text as? String).orEmpty())))
+    val people = thing.interestedPeople
+    val count = num(people.length).toInt()
+    if (count > 0) {
+        val faces = el("div", "home-faces")
+        val show = minOf(count, Limits.WANT_CARD_MEMBER_LIMIT)
+        for (i in 0 until show) {
+            val person = people[i]
+            faces.appendChild(personFace((person.photoUrl as? String)?.let(::prefixServerOrigin), (person.name as? String).orEmpty()))
+        }
+        card.appendChild(faces)
+    }
+    card.onClick { openInterestedUsersSheet(host, router, thing, onChanged) }
+    return card
 }
 
 private fun postsPreview(shell: HTMLElement, router: HistoryRouter): HTMLElement {

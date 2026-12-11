@@ -28,6 +28,8 @@ internal data class Me(
     val lat: Double? = null,
     val lng: Double? = null,
     val locationId: String? = null,
+    val selectedTopics: List<String> = emptyList(),
+    val dismissedPlans: List<String> = emptyList(),
 )
 
 internal data class LocationCheckInPrefill(
@@ -173,6 +175,8 @@ internal fun MeDto.toLegacyMe(): Me = Me(
     lat = lat,
     lng = lng,
     locationId = locationId,
+    selectedTopics = selectedTopics,
+    dismissedPlans = dismissedPlans,
 )
 
 internal fun CommentCardDto.toLegacyComment(): CommentCard = CommentCard(
@@ -289,6 +293,8 @@ internal fun meFrom(node: dynamic): Me = Me(
     paused = node.paused == true,
     admin = node.admin == true,
     hasAndroidApp = node.hasAndroidApp == true,
+    selectedTopics = readStringList(node.selectedTopics),
+    dismissedPlans = readStringList(node.dismissedPlans),
 )
 
 internal fun postFrom(node: dynamic): PostCard = PostCard(

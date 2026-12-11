@@ -134,7 +134,7 @@ fun ActivityCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (activity.interested) tokens.accent else tokens.bg)
-                        .border(
+                        .saigonBorder(
                             1.dp,
                             if (activity.interested) tokens.accent else tokens.line,
                             RoundedCornerShape(999.dp),

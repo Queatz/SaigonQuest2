@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -107,6 +108,11 @@ import quest.saigon.shared.model.RoomDto
 import quest.saigon.shared.model.RoomActionDto
 import quest.saigon.shared.model.UpdateMeRequest
 import quest.saigon.shared.model.WantDto
+import quest.saigon.shared.model.ThingDto
+import quest.saigon.shared.store.ThingStore
+import quest.saigon.android.ui.home.InterestedUsersSheet
+import quest.saigon.android.ui.home.InterestedFaceStack
+import quest.saigon.android.ui.home.PeekSheet
 import quest.saigon.shared.store.WantsStore
 import quest.saigon.shared.store.RoomsStore
 
@@ -152,6 +158,9 @@ fun ProfileScreen(
     var savedMessage by remember { mutableStateOf<String?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var statusToDelete by remember { mutableStateOf<quest.saigon.shared.model.CurrentStatusDto?>(null) }
+    var myInterests by remember(me?.id) { mutableStateOf<List<ThingDto>>(emptyList()) }
+    var interestedThing by remember { mutableStateOf<ThingDto?>(null) }
+    var showPlansPeek by remember { mutableStateOf(false) }
 
     LaunchedEffect(me?.id) {
         shared.composer.searchPlaces("")
@@ -159,6 +168,7 @@ fun ProfileScreen(
             shared.profile.loadMyOrders()
             shared.profile.loadMyWants()
             shared.currentStatuses.loadMine()
+            myInterests = shared.things.myInterests()?.things.orEmpty()
         }
     }
 
@@ -343,6 +353,37 @@ fun ProfileScreen(
                 }
             }
 
+            if (me != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(Copy.text(lang, "yourInterests"), color = tokens.text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                    if (myInterests.isEmpty()) {
+                        Text(Copy.text(lang, "noInterests"), color = tokens.muted, fontSize = 13.sp)
+                    } else {
+                        myInterests.forEach { thing ->
+                            SaigonCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { interestedThing = thing },
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        thing.topicName?.takeIf { it.isNotBlank() }?.let { topic ->
+                                            Text(topic, color = tokens.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Text(
+                                            text = ThingStore.localizedText(thing, lang),
+                                            color = tokens.text,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    InterestedFaceStack(thing.interestedPeople)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (hasEdits) {
                 SaigonPrimaryButton(
                     text = Copy.text(lang, "save"),
@@ -481,6 +522,34 @@ fun ProfileScreen(
             onNavigate = onNavigate,
             onRequireAuth = {},
             onDismiss = { wantSheetId = null },
+        )
+    }
+
+    interestedThing?.let { thing ->
+        InterestedUsersSheet(
+            shared = shared,
+            thing = thing,
+            language = lang,
+            onDismiss = { interestedThing = null },
+            onLeft = {
+                myInterests = myInterests.filterNot { it.id == thing.id }
+                interestedThing = null
+            },
+            onOpenPlans = {
+                interestedThing = null
+                showPlansPeek = true
+            },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
+        )
+    }
+
+    if (showPlansPeek) {
+        PeekSheet(
+            shared = shared,
+            language = lang,
+            onDismiss = { showPlansPeek = false },
+            onOpenChat = { onNavigate(AppRoute.Chat(it)) },
+            onOpenProfile = { onNavigate(AppRoute.User(it)) },
         )
     }
 
@@ -678,7 +747,7 @@ fun PublicUserProfileScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(tokens.surface)
-                                            .border(1.dp, tokens.line, RoundedCornerShape(999.dp))
+                                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(999.dp))
                                             .clickable { onNavigate(AppRoute.Community(comm.id)) }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                     ) {
@@ -1791,7 +1860,7 @@ fun MyOrdersScreen(
             ) {
                 items(state.myOrders, key = { it.id }) { order ->
                     SaigonCard(
-                        borderColor = if (!order.resolved) tokens.accent else tokens.line,
+                        borderColor = if (!order.resolved) tokens.accent else if (tokens.isDark) tokens.line else null,
                         borderWidth = 2.dp,
                         cornerRadius = 16.dp,
                         contentPadding = PaddingValues(14.dp),

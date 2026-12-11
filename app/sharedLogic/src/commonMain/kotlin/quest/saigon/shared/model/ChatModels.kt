@@ -50,6 +50,8 @@ data class ChatAttachmentDto(
     val roomName: String? = null,
     val statusId: String? = null,
     val statusText: String? = null,
+    val thingId: String? = null,
+    val thingText: String? = null,
 )
 
 @Serializable

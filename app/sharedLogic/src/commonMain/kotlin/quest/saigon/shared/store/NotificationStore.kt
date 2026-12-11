@@ -42,10 +42,17 @@ class NotificationStore(
                 if (reconnected) refreshUnread()
             },
             onEvent = { event ->
-                val item = try {
+                val decoded = try {
                     api.json.decodeFromString(NotificationDto.serializer(), event.data)
                 } catch (_: Throwable) {
                     null
+                }
+                val item = decoded?.let { notification ->
+                    notification.copy(
+                        people = notification.people.map { person ->
+                            person.copy(photoUrl = person.photoUrl.takeIf { it.isNotBlank() }?.let(api::resolveUrl).orEmpty())
+                        },
+                    )
                 }
                 if (item != null && item.id.isNotBlank()) {
                     _state.update { prev ->
@@ -166,6 +173,23 @@ class NotificationStore(
                 _state.update { it.copy(error = result.message) }
                 false
             }
+        }
+    }
+
+    fun updateProposalStatus(proposalId: String, status: String, chatId: String = "") {
+        _state.update { prev ->
+            prev.copy(
+                items = prev.items.map { item ->
+                    if (item.postId == proposalId && item.type == "proposal_received") {
+                        item.copy(
+                            proposalStatus = status,
+                            chatId = chatId.ifBlank { item.chatId },
+                        )
+                    } else {
+                        item
+                    }
+                },
+            )
         }
     }
 

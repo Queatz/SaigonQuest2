@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
@@ -717,7 +718,7 @@ fun ComposerScreen(
                                         .size(44.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(tokens.surface)
-                                        .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                         .clickable { eventEndAt = null },
                                 ) {
                                     Icon(
@@ -816,7 +817,7 @@ fun ComposerScreen(
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(tokens.surface)
-                                            .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                             .clickable {
                                                 pollOptions = pollOptions.filterIndexed { i, _ -> i != idx }
                                             },
@@ -1244,7 +1245,7 @@ private fun SelectorRowButton(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(tokens.surface)
-            .border(2.dp, tokens.line, RoundedCornerShape(14.dp))
+            .saigonBorder(2.dp, tokens.line, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -1293,7 +1294,7 @@ private fun OpenChatNumberField(
                     .defaultMinSize(minHeight = 44.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(tokens.surface)
-                    .border(2.dp, tokens.line, RoundedCornerShape(12.dp))
+                    .saigonBorder(2.dp, tokens.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
                 if (text.isEmpty() && placeholder.isNotEmpty()) {
@@ -1363,7 +1364,7 @@ private fun StepperButton(
             .size(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(tokens.surface)
-            .border(2.dp, tokens.line, RoundedCornerShape(12.dp))
+            .saigonBorder(2.dp, tokens.line, RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Text(
@@ -1387,7 +1388,7 @@ private fun DateTimeChipButton(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(tokens.surface)
-            .border(2.dp, tokens.line, RoundedCornerShape(14.dp))
+            .saigonBorder(2.dp, tokens.line, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
@@ -1496,7 +1497,7 @@ private fun ProductChooserDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(tokens.bg)
-                                    .border(2.dp, if (isSel) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                                    .saigonBorder(2.dp, if (isSel) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                                     .clickable { onSelect(product) }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
@@ -1588,7 +1589,7 @@ private fun GroupChatChooserDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(tokens.bg)
-                                    .border(2.dp, if (isSel) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                                    .saigonBorder(2.dp, if (isSel) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                                     .clickable { onSelect(group) }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                             ) {
@@ -1747,7 +1748,7 @@ private fun CommunityPickerSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(tokens.bg)
-                            .border(2.dp, if (isSelected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
+                            .saigonBorder(2.dp, if (isSelected) tokens.accent else tokens.line, RoundedCornerShape(14.dp))
                             .clickable { onSelect(comm) }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
@@ -1841,7 +1842,7 @@ private fun AvatarStudioSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(tokens.surface)
-                            .border(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(16.dp))
+                            .saigonBorder(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(16.dp))
                             .clickable(enabled = avatar.status == "ready") { onSelect(avatar.id) }
                             .padding(10.dp),
                     ) {
@@ -1991,7 +1992,7 @@ private fun MusicStudioSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(tokens.surface)
-                            .border(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(16.dp))
+                            .saigonBorder(2.dp, if (selected) tokens.accent else tokens.line, RoundedCornerShape(16.dp))
                             .clickable(enabled = track.status == "ready") { onSelect(track) }
                             .padding(12.dp),
                     ) {

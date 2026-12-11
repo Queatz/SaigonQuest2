@@ -11,6 +11,7 @@ import quest.saigon.shared.model.AdminUserDto
 import quest.saigon.shared.model.CommentCardDto
 import quest.saigon.shared.model.DoingNowDto
 import quest.saigon.shared.model.RoomDto
+import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.model.WantDto
 import quest.saigon.shared.network.ApiResult
 import quest.saigon.shared.network.TownApiClient
@@ -30,6 +31,8 @@ data class AdminUiState(
     val doingNowsNextCursor: String? = null,
     val rooms: List<RoomDto> = emptyList(),
     val roomsNextCursor: String? = null,
+    val things: List<ThingDto> = emptyList(),
+    val thingsNextCursor: String? = null,
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
     val error: String? = null,
@@ -267,6 +270,42 @@ class AdminStore(
             is ApiResult.Success -> {
                 _state.update { prev ->
                     prev.copy(rooms = prev.rooms.filterNot { it.id == roomId }, isMutating = false)
+                }
+                true
+            }
+            is ApiResult.Failure -> {
+                _state.update { it.copy(isMutating = false, error = res.message) }
+                false
+            }
+        }
+    }
+
+    fun loadThings(loadMore: Boolean = false) {
+        val current = _state.value
+        val cursor = if (loadMore) current.thingsNextCursor ?: return else null
+        scope.launch {
+            _state.update { it.copy(isLoading = true, error = null) }
+            when (val res = api.getAdminThings(cursor = cursor)) {
+                is ApiResult.Success -> _state.update { prev ->
+                    val items = if (loadMore) {
+                        val seen = prev.things.mapTo(HashSet()) { it.id }
+                        prev.things + res.value.things.filter { seen.add(it.id) }
+                    } else {
+                        res.value.things
+                    }
+                    prev.copy(things = items, thingsNextCursor = res.value.nextCursor, isLoading = false)
+                }
+                is ApiResult.Failure -> _state.update { it.copy(isLoading = false, error = res.message) }
+            }
+        }
+    }
+
+    suspend fun deleteThing(thingId: String): Boolean {
+        _state.update { it.copy(isMutating = true, error = null) }
+        return when (val res = api.deleteAdminThing(thingId)) {
+            is ApiResult.Success -> {
+                _state.update { prev ->
+                    prev.copy(things = prev.things.filterNot { it.id == thingId }, isMutating = false)
                 }
                 true
             }

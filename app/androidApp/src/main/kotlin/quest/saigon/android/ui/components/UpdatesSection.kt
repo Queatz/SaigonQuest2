@@ -84,7 +84,7 @@ fun UpdatesSection(
         Surface(
             color = tokens.bg,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, tokens.line),
+            border = if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
             modifier = Modifier.fillMaxWidth(),
         ) {
             LazyColumn(
@@ -187,7 +187,7 @@ private fun UpdateBubble(update: UpdateDto, isMine: Boolean) {
         Surface(
             color = if (isMine) SaigonColors.Card else tokens.surface,
             shape = shape,
-            border = if (isMine) null else BorderStroke(1.dp, tokens.line),
+            border = if (isMine || !tokens.isDark) null else BorderStroke(1.dp, tokens.line),
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(shape),

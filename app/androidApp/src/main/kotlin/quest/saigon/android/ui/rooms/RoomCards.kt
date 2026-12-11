@@ -2,6 +2,7 @@ package quest.saigon.android.ui.rooms
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +101,7 @@ private fun CreateRoomCard(language: Language, enabled: Boolean = true, onClick:
             .aspectRatio(3f / 4f)
             .clip(shape)
             .background(tokens.surface.copy(alpha = 0.6f), shape)
-            .border(1.5.dp, tokens.line, shape)
+            .saigonBorder(1.5.dp, tokens.line, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(12.dp),
     ) {

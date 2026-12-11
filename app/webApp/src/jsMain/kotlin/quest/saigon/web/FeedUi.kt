@@ -64,6 +64,7 @@ internal fun feedScreen(
     seedCursor: String? = null,
     searchQuery: String? = null,
     startInWants: Boolean = false,
+    showBackButton: Boolean = true,
 ): HTMLElement {
     val shell = el(
         "section",
@@ -78,7 +79,7 @@ internal fun feedScreen(
         when {
             communityId != null -> "topbar community-top"
             onBack != null -> "topbar search-feed-top"
-            else -> "topbar"
+            else -> if (showBackButton) "topbar feed-top" else "topbar"
         },
     )
     val communityTitle = el("div", "community-title")
@@ -87,12 +88,12 @@ internal fun feedScreen(
     members.setAttribute("type", "button")
     join.setAttribute("type", "button")
     if (communityId == null) {
-        if (onBack != null) {
-            val back = el("button", "icon-btn", text = "‹")
-            back.setAttribute("type", "button")
-            back.setAttribute("aria-label", Town.t("back"))
-            back.onClick { onBack() }
-            top.appendChild(back)
+        if (onBack != null || showBackButton) {
+            val backBtn = el("button", "icon-btn", text = "‹")
+            backBtn.setAttribute("type", "button")
+            backBtn.setAttribute("aria-label", Town.t("back"))
+            backBtn.onClick { if (onBack != null) onBack() else back(router) }
+            top.appendChild(backBtn)
         }
         val brand = el("div", "feed-brand")
         brand.appendChild(location)

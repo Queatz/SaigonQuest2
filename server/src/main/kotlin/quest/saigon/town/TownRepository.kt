@@ -269,4 +269,29 @@ interface TownRepository {
     fun currentStatusesForUser(userId: String, now: Long): List<CurrentStatusView>
     fun findCurrentStatus(id: String): CurrentStatusRecord?
     fun deleteCurrentStatus(id: String): CurrentStatusRecord?
+    fun insertThing(thing: ThingRecord): ThingRecord
+    fun findThing(id: String): ThingRecord?
+    fun updateThing(thing: ThingRecord): ThingRecord?
+    fun deleteThing(id: String, now: Long): ThingRecord?
+    fun thingsPage(cursor: String?, limit: Int, topicIds: List<String> = emptyList(), popularFirst: Boolean = true): ThingPage
+    fun thingsByUser(userId: String, cursor: String?, limit: Int): ThingPage
+    fun thingsInterestedByUser(userId: String, cursor: String?, limit: Int): ThingPage
+    fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord?
+    fun addThingInterest(thingId: String, userId: String, createdAt: Long): Boolean
+    fun removeThingInterest(thingId: String, userId: String): Boolean
+    fun isThingInterested(thingId: String, userId: String): Boolean
+    fun thingInterested(thingId: String, cursor: String?, limit: Int): EventAttendeePage
+    fun thingInterestedIds(thingId: String): List<String>
+    fun insertTopic(topic: TopicRecord): TopicRecord
+    fun findTopic(id: String): TopicRecord?
+    fun findTopicBySlug(slug: String): TopicRecord?
+    fun topics(limit: Int): List<TopicRecord>
+    fun insertProposal(proposal: ProposalRecord): ProposalRecord
+    fun findProposal(id: String): ProposalRecord?
+    fun updateProposal(proposal: ProposalRecord): ProposalRecord?
+    fun pendingProposalCount(senderId: String, now: Long): Long
+    fun proposalsIncoming(userId: String, now: Long, limit: Int): List<ProposalRecord>
+    fun proposalsOutgoing(userId: String, limit: Int): List<ProposalRecord>
+    fun proposalPlans(userId: String, limit: Int, dismissed: Set<String> = emptySet()): List<ProposalRecord>
+    fun updateNotificationProposalState(proposalId: String, status: String, userId: String? = null, chatId: String = "")
 }

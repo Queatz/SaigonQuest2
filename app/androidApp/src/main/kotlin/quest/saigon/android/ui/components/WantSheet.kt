@@ -120,7 +120,7 @@ fun WantSheet(
                                 Surface(
                                     color = if (checked) tokens.accent.copy(alpha = 0.14f) else tokens.surface,
                                     shape = RoundedCornerShape(999.dp),
-                                    border = BorderStroke(1.dp, if (checked) tokens.accent.copy(alpha = 0.3f) else tokens.line),
+                                    border = if (checked) BorderStroke(1.dp, tokens.accent.copy(alpha = 0.3f)) else if (tokens.isDark) BorderStroke(1.dp, tokens.line) else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(999.dp))

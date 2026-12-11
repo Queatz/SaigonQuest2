@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -173,7 +174,7 @@ private fun DiscoverTabButton(
             .heightIn(min = 44.dp)
             .clip(shape)
             .then(if (selected) Modifier.background(SaigonBrushes.primaryGradient) else Modifier.background(tokens.surface))
-            .border(2.dp, if (selected) Color.White else tokens.line, shape)
+            .saigonBorder(2.dp, if (selected) Color.White else tokens.line, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp),
     ) {
@@ -415,7 +416,7 @@ fun DiscoverScreen(
                         .height(260.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(tokens.surface)
-                        .border(1.dp, tokens.line, RoundedCornerShape(24.dp)),
+                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(24.dp)),
                 ) {
                     SaigonMapView(
                         events = eventPins,
@@ -468,7 +469,7 @@ fun DiscoverScreen(
                             .shadow(6.dp, RoundedCornerShape(15.dp))
                             .clip(RoundedCornerShape(15.dp))
                             .background(tokens.surface)
-                            .border(1.dp, tokens.line, RoundedCornerShape(15.dp))
+                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(15.dp))
                             .clickable {
                                 shared.discover.searchPlaces("")
                                 showPlaceSearch = true
@@ -965,7 +966,7 @@ fun DiscoverScreen(
                         .fillMaxWidth()
                         .height(180.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, tokens.line, RoundedCornerShape(16.dp)),
+                        .saigonBorder(1.dp, tokens.line, RoundedCornerShape(16.dp)),
                 ) {
                     SaigonMapView(
                         places = listOf(
@@ -1070,7 +1071,7 @@ private fun HowToBubble(language: Language, emoji: String, message: String, onDi
             .fillMaxWidth()
             .clip(shape)
             .background(tokens.surface)
-            .border(2.dp, tokens.line, shape)
+            .saigonBorder(2.dp, tokens.line, shape)
             .padding(14.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
@@ -1145,7 +1146,7 @@ private fun DiscoverPlanCard(
             .padding(horizontal = 18.dp)
             .clip(shape)
             .background(tokens.surface)
-            .border(2.dp, tokens.line, shape)
+            .saigonBorder(2.dp, tokens.line, shape)
             .clickable(onClick = onClick)
             .padding(12.dp),
     ) {
@@ -1488,7 +1489,7 @@ fun LocationDetailScreen(
                                 .height(200.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(tokens.surface)
-                                .border(1.dp, tokens.line, RoundedCornerShape(18.dp)),
+                                .saigonBorder(1.dp, tokens.line, RoundedCornerShape(18.dp)),
                         ) {
                             SaigonMapView(
                                 places = listOf(
@@ -1660,7 +1661,7 @@ fun LocationDetailScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                            .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                             .clickable {
                                                 viewerPhotos = detail.photos
                                                 viewerInitialIndex = idx

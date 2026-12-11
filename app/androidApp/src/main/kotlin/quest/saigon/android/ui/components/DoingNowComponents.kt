@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -238,7 +239,7 @@ fun DoingNowFeedEntry(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(tokens.surface.copy(alpha = 0.92f))
-                                    .border(1.dp, tokens.line, RoundedCornerShape(14.dp))
+                                    .saigonBorder(1.dp, tokens.line, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             )
                         }
@@ -298,7 +299,7 @@ fun DoingNowFeedEntry(
                             .size(36.dp)
                             .clip(CircleShape)
                             .background(tokens.surface.copy(alpha = 0.92f))
-                            .border(1.dp, tokens.line, CircleShape)
+                            .saigonBorder(1.dp, tokens.line, CircleShape)
                             .clickable {
                                 showHowTo = false
                                 focusManager.clearFocus(force = true)

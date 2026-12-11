@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import quest.saigon.android.ui.components.saigonBorder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -118,7 +119,7 @@ fun StatsScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(if (active) tokens.text else tokens.surface)
-                                        .border(1.dp, if (active) tokens.text else tokens.line, RoundedCornerShape(999.dp))
+                                        .saigonBorder(1.dp, if (active) tokens.text else tokens.line, RoundedCornerShape(999.dp))
                                         .clickable { rangeDays = d }
                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                 ) {

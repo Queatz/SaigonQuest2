@@ -21,6 +21,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             POLL_VOTES, QUESTION_ANSWERS, FEATURE_SUGGESTIONS, FEATURE_VOTES, PRODUCTS, PRODUCT_ORDERS,
             ACTIVITIES, ACTIVITY_INTERESTS, USER_PHOTOS, LOCATION_DESCRIPTIONS,
             CHATS, CHAT_MEMBERS, CHAT_MESSAGES, CHAT_REACTIONS, LOCATIONS, CURRENT_STATUSES,
+            THINGS, THING_INTERESTS, TOPICS, PROPOSALS,
         ).forEach { name ->
             val collection = db.collection(name)
             if (!collection.exists()) collection.create()
@@ -106,6 +107,16 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
         db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("createdAt"), PersistentIndexOptions())
         db.collection(CURRENT_STATUSES).ensurePersistentIndex(listOf("expiresAt"), PersistentIndexOptions())
+        db.collection(THINGS).ensurePersistentIndex(listOf("interestedCount", "createdAt"), PersistentIndexOptions())
+        db.collection(THINGS).ensurePersistentIndex(listOf("topicId", "createdAt"), PersistentIndexOptions())
+        db.collection(THINGS).ensurePersistentIndex(listOf("createdBy", "createdAt"), PersistentIndexOptions())
+        db.collection(THING_INTERESTS).ensurePersistentIndex(listOf("thingKey", "userKey"), PersistentIndexOptions().unique(true))
+        db.collection(THING_INTERESTS).ensurePersistentIndex(listOf("thingKey", "createdAt"), PersistentIndexOptions())
+        db.collection(THING_INTERESTS).ensurePersistentIndex(listOf("userKey", "createdAt"), PersistentIndexOptions())
+        db.collection(TOPICS).ensurePersistentIndex(listOf("slug"), PersistentIndexOptions().unique(true))
+        db.collection(TOPICS).ensurePersistentIndex(listOf("thingCount"), PersistentIndexOptions())
+        db.collection(PROPOSALS).ensurePersistentIndex(listOf("senderKey", "createdAt"), PersistentIndexOptions())
+        db.collection(PROPOSALS).ensurePersistentIndex(listOf("expiresAt"), PersistentIndexOptions())
     }
 
     override fun createUser(phone: String, passwordHash: String, name: String, createdAt: Long): UserRecord {
@@ -185,6 +196,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("createdAt", user.createdAt)
         doc.addAttribute("lastActiveAt", user.lastActiveAt)
         doc.addAttribute("androidLaunchedAt", user.androidLaunchedAt)
+        doc.addAttribute("selectedTopics", user.selectedTopics)
+        doc.addAttribute("dismissedPlans", user.dismissedPlans)
         try {
             db.collection(USERS).replaceDocument(user.id, doc)
         } catch (error: ArangoDBException) {
@@ -1087,6 +1100,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("userKey", notification.userId)
         doc.addAttribute("type", notification.type)
         doc.addAttribute("postKey", notification.postId)
+        doc.addAttribute("thingKey", notification.thingId)
         doc.addAttribute("commentKey", notification.commentId)
         doc.addAttribute("actorKey", notification.actorId)
         doc.addAttribute("actorName", notification.actorName)
@@ -1095,6 +1109,19 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("readAt", notification.readAt)
         doc.addAttribute("chatKey", notification.chatId)
         doc.addAttribute("contextName", notification.contextName)
+        doc.addAttribute("proposalStatus", notification.proposalStatus)
+        doc.addAttribute("peopleNames", notification.peopleNames)
+        doc.addAttribute("topicName", notification.topicName)
+        doc.addAttribute(
+            "people",
+            notification.people.map { person ->
+                mapOf(
+                    "userId" to person.userId,
+                    "name" to person.name,
+                    "photoUrl" to person.photoUrl,
+                )
+            },
+        )
         val key = db.collection(NOTIFICATIONS).insertDocument(doc).key
         return notification.copy(id = key)
     }
@@ -1150,6 +1177,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("userKey", updated.userId)
         doc.addAttribute("type", updated.type)
         doc.addAttribute("postKey", updated.postId)
+        doc.addAttribute("thingKey", updated.thingId)
         doc.addAttribute("commentKey", updated.commentId)
         doc.addAttribute("actorKey", updated.actorId)
         doc.addAttribute("actorName", updated.actorName)
@@ -1158,6 +1186,19 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         doc.addAttribute("readAt", updated.readAt)
         doc.addAttribute("chatKey", updated.chatId)
         doc.addAttribute("contextName", updated.contextName)
+        doc.addAttribute("proposalStatus", updated.proposalStatus)
+        doc.addAttribute("peopleNames", updated.peopleNames)
+        doc.addAttribute("topicName", updated.topicName)
+        doc.addAttribute(
+            "people",
+            updated.people.map { person ->
+                mapOf(
+                    "userId" to person.userId,
+                    "name" to person.name,
+                    "photoUrl" to person.photoUrl,
+                )
+            },
+        )
         db.collection(NOTIFICATIONS).replaceDocument(id, doc)
         return updated
     }
@@ -4105,6 +4146,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             doc.addAttribute("attachmentRoomName", attachment.roomName)
             doc.addAttribute("attachmentStatusId", attachment.statusId)
             doc.addAttribute("attachmentStatusText", attachment.statusText)
+            doc.addAttribute("attachmentThingId", attachment.thingId)
+            doc.addAttribute("attachmentThingText", attachment.thingText)
         }
         val key = db.collection(CHAT_MESSAGES).insertDocument(doc).key
         return message.copy(id = key)
@@ -4470,6 +4513,405 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
             if (cursor.hasNext()) cursor.next() else null
         }
 
+    override fun insertThing(thing: ThingRecord): ThingRecord {
+        val key = db.collection(THINGS).insertDocument(thingDocument(thing)).key
+        thing.topicId?.takeIf { it.isNotBlank() }?.let { topicId ->
+            exec(
+                """
+                FOR t IN $TOPICS FILTER t._key == @topicId
+                  UPDATE t WITH { thingCount: (t.thingCount == null ? 0 : t.thingCount) + 1 } IN $TOPICS
+                  RETURN NEW
+                """.trimIndent(),
+                mapOf("topicId" to topicId),
+            )
+        }
+        return thing.copy(id = key)
+    }
+
+    override fun findThing(id: String): ThingRecord? =
+        db.collection(THINGS).getDocument(id, BaseDocument::class.java)?.let(::thingFrom)
+
+    override fun updateThing(thing: ThingRecord): ThingRecord? {
+        if (!db.collection(THINGS).documentExists(thing.id)) return null
+        db.collection(THINGS).replaceDocument(thing.id, thingDocument(thing))
+        return thing
+    }
+
+    override fun deleteThing(id: String, now: Long): ThingRecord? {
+        val thing = findThing(id) ?: return null
+        exec(
+            "FOR i IN $THING_INTERESTS FILTER i.thingKey == @id REMOVE i IN $THING_INTERESTS RETURN OLD",
+            mapOf("id" to id),
+        )
+        exec(
+            """
+            FOR p IN $PROPOSALS FILTER p.thingKey == @id
+              UPDATE p WITH {
+                thingText: @thingText,
+                cancelledAt: (p.chatKey == null || p.chatKey == ""
+                  ? (p.cancelledAt == null ? @now : p.cancelledAt)
+                  : p.cancelledAt)
+              } IN $PROPOSALS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("id" to id, "thingText" to thing.text, "now" to now),
+        )
+        thing.topicId?.takeIf { it.isNotBlank() }?.let { topicId ->
+            exec(
+                """
+                FOR t IN $TOPICS FILTER t._key == @topicId
+                  UPDATE t WITH { thingCount: (t.thingCount == null || t.thingCount < 1 ? 0 : t.thingCount - 1) } IN $TOPICS
+                  RETURN NEW
+                """.trimIndent(),
+                mapOf("topicId" to topicId),
+            )
+        }
+        db.collection(THINGS).deleteDocument(id)
+        return thing
+    }
+
+    override fun thingsPage(cursor: String?, limit: Int, topicIds: List<String>, popularFirst: Boolean): ThingPage {
+        val rows = if (popularFirst) {
+            val parsed = Cursors.parseActivity(cursor)
+            queryList(
+                """
+                FOR t IN $THINGS
+                  FILTER @hasTopics == false OR t.topicId IN @topicIds
+                  FILTER @hasCursor == false
+                    OR t.interestedCount < @cursorCount
+                    OR (t.interestedCount == @cursorCount AND t.createdAt < @cursorAt)
+                    OR (t.interestedCount == @cursorCount AND t.createdAt == @cursorAt AND t._key < @cursorKey)
+                  SORT t.interestedCount DESC, t.createdAt DESC, t._key DESC
+                  LIMIT @limit
+                  RETURN t
+                """.trimIndent(),
+                mapOf(
+                    "hasTopics" to topicIds.isNotEmpty(),
+                    "topicIds" to topicIds,
+                    "limit" to limit + 1,
+                    "hasCursor" to (parsed != null),
+                    "cursorCount" to (parsed?.interestedCount ?: 0L),
+                    "cursorAt" to (parsed?.createdAt ?: 0L),
+                    "cursorKey" to (parsed?.id ?: ""),
+                ),
+            )
+        } else {
+            val parsed = Cursors.parse(cursor)
+            queryList(
+                """
+                FOR t IN $THINGS
+                  FILTER @hasTopics == false OR t.topicId IN @topicIds
+                  FILTER @hasCursor == false OR t.createdAt < @cursorAt OR (t.createdAt == @cursorAt AND t._key < @cursorKey)
+                  SORT t.createdAt DESC, t._key DESC
+                  LIMIT @limit
+                  RETURN t
+                """.trimIndent(),
+                mapOf(
+                    "hasTopics" to topicIds.isNotEmpty(),
+                    "topicIds" to topicIds,
+                    "limit" to limit + 1,
+                    "hasCursor" to (parsed != null),
+                    "cursorAt" to (parsed?.first ?: 0L),
+                    "cursorKey" to (parsed?.second ?: ""),
+                ),
+            )
+        }
+        val page = rows.take(limit)
+        val items = page.map(::thingFrom)
+        val next = if (rows.size > limit) {
+            items.lastOrNull()?.let {
+                if (popularFirst) Cursors.encodeActivity(it.interestedCount, it.createdAt, it.id)
+                else Cursors.encode(it.createdAt, it.id)
+            }
+        } else {
+            null
+        }
+        return ThingPage(items, next)
+    }
+
+    override fun thingsByUser(userId: String, cursor: String?, limit: Int): ThingPage {
+        val parsed = Cursors.parse(cursor)
+        val rows = queryList(
+            """
+            FOR t IN $THINGS
+              FILTER t.createdBy == @userKey
+              FILTER @hasCursor == false OR t.createdAt < @cursorAt OR (t.createdAt == @cursorAt AND t._key < @cursorKey)
+              SORT t.createdAt DESC, t._key DESC
+              LIMIT @limit
+              RETURN t
+            """.trimIndent(),
+            mapOf(
+                "userKey" to userId,
+                "limit" to limit + 1,
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+            ),
+        )
+        val page = rows.take(limit)
+        val items = page.map(::thingFrom)
+        val next = if (rows.size > limit) items.lastOrNull()?.let { Cursors.encode(it.createdAt, it.id) } else null
+        return ThingPage(items, next)
+    }
+
+    override fun thingsInterestedByUser(userId: String, cursor: String?, limit: Int): ThingPage {
+        val parsed = Cursors.parse(cursor)
+        val rows = queryList(
+            """
+            FOR i IN $THING_INTERESTS
+              FILTER i.userKey == @userKey
+              FILTER @hasCursor == false OR i.createdAt < @cursorAt OR (i.createdAt == @cursorAt AND i.thingKey < @cursorKey)
+              LET t = DOCUMENT("$THINGS", i.thingKey)
+              FILTER t != null
+              SORT i.createdAt DESC, i.thingKey DESC
+              LIMIT @limit
+              RETURN MERGE(t, { interestAt: i.createdAt })
+            """.trimIndent(),
+            mapOf(
+                "userKey" to userId,
+                "limit" to limit + 1,
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+            ),
+        )
+        val page = rows.take(limit)
+        val items = page.map(::thingFrom)
+        val next = if (rows.size > limit) {
+            page.lastOrNull()?.let { Cursors.encode(long(it, "interestAt"), it.key) }
+        } else {
+            null
+        }
+        return ThingPage(items, next)
+    }
+
+    override fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord? = first(
+        """
+        FOR t IN $THINGS
+          FILTER t._key == @id
+          UPDATE t WITH { photoPath: @photoPath } IN $THINGS
+          RETURN NEW
+        """.trimIndent(),
+        mapOf("id" to thingId, "photoPath" to photoPath),
+    )?.let(::thingFrom)
+
+    override fun addThingInterest(thingId: String, userId: String, createdAt: Long): Boolean {
+        if (findThing(thingId) == null) return false
+        val key = membershipKey(thingId, userId)
+        if (db.collection(THING_INTERESTS).documentExists(key)) return false
+        val doc = BaseDocument(key)
+        doc.addAttribute("thingKey", thingId)
+        doc.addAttribute("userKey", userId)
+        doc.addAttribute("createdAt", createdAt)
+        try {
+            db.collection(THING_INTERESTS).insertDocument(doc)
+        } catch (_: ArangoDBException) {
+            return false
+        }
+        exec(
+            """
+            FOR t IN $THINGS
+              FILTER t._key == @id
+              UPDATE t WITH { interestedCount: (t.interestedCount == null ? 0 : t.interestedCount) + 1 } IN $THINGS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("id" to thingId),
+        )
+        return true
+    }
+
+    override fun removeThingInterest(thingId: String, userId: String): Boolean {
+        val key = membershipKey(thingId, userId)
+        if (!db.collection(THING_INTERESTS).documentExists(key)) return false
+        db.collection(THING_INTERESTS).deleteDocument(key)
+        exec(
+            """
+            FOR t IN $THINGS
+              FILTER t._key == @id
+              UPDATE t WITH { interestedCount: (t.interestedCount == null || t.interestedCount < 1 ? 0 : t.interestedCount - 1) } IN $THINGS
+              RETURN NEW
+            """.trimIndent(),
+            mapOf("id" to thingId),
+        )
+        return true
+    }
+
+    override fun isThingInterested(thingId: String, userId: String): Boolean =
+        db.collection(THING_INTERESTS).documentExists(membershipKey(thingId, userId))
+
+    override fun thingInterested(thingId: String, cursor: String?, limit: Int): EventAttendeePage {
+        val parsed = Cursors.parse(cursor)
+        val rows = queryList(
+            """
+            FOR i IN $THING_INTERESTS
+              FILTER i.thingKey == @thingKey
+              FILTER @hasCursor == false OR i.createdAt < @cursorAt OR (i.createdAt == @cursorAt AND i._key < @cursorKey)
+              SORT i.createdAt DESC, i._key DESC
+              LIMIT @limit
+              LET u = DOCUMENT("$USERS", i.userKey)
+              FILTER u != null
+              RETURN {
+                id: u._key,
+                name: u.name,
+                profilePhotoPath: u.profilePhotoPath,
+                location: u.location,
+                intro: u.intro,
+                phone: u.phone,
+                joinedAt: i.createdAt,
+                memberKey: i._key
+              }
+            """.trimIndent(),
+            mapOf(
+                "thingKey" to thingId,
+                "limit" to limit + 1,
+                "hasCursor" to (parsed != null),
+                "cursorAt" to (parsed?.first ?: 0L),
+                "cursorKey" to (parsed?.second ?: ""),
+            ),
+        )
+        val page = rows.take(limit)
+        val items = page.map { row ->
+            EventAttendee(
+                id = string(row, "id"),
+                name = string(row, "name"),
+                profilePhotoPath = optional(row, "profilePhotoPath"),
+                location = string(row, "location"),
+                intro = string(row, "intro"),
+                phone = optional(row, "phone"),
+                joinedAt = long(row, "joinedAt"),
+            )
+        }
+        val next = if (rows.size > limit) {
+            page.lastOrNull()?.let { Cursors.encode(long(it, "joinedAt"), string(it, "memberKey")) }
+        } else {
+            null
+        }
+        return EventAttendeePage(items, next)
+    }
+
+    override fun thingInterestedIds(thingId: String): List<String> = queryList(
+        "FOR i IN $THING_INTERESTS FILTER i.thingKey == @thingKey RETURN i",
+        mapOf("thingKey" to thingId),
+    ).map { string(it, "userKey") }
+
+    override fun insertTopic(topic: TopicRecord): TopicRecord {
+        val doc = BaseDocument()
+        doc.addAttribute("name", topic.name)
+        doc.addAttribute("slug", topic.slug)
+        doc.addAttribute("createdBy", topic.createdBy)
+        doc.addAttribute("thingCount", topic.thingCount)
+        doc.addAttribute("createdAt", topic.createdAt)
+        val key = try {
+            db.collection(TOPICS).insertDocument(doc).key
+        } catch (error: ArangoDBException) {
+            if (error.errorNum == 1210) throw TownException("topic_taken")
+            throw error
+        }
+        return topic.copy(id = key)
+    }
+
+    override fun findTopic(id: String): TopicRecord? =
+        db.collection(TOPICS).getDocument(id, BaseDocument::class.java)?.let(::topicFrom)
+
+    override fun findTopicBySlug(slug: String): TopicRecord? = first(
+        "FOR t IN $TOPICS FILTER t.slug == @slug LIMIT 1 RETURN t",
+        mapOf("slug" to slug),
+    )?.let(::topicFrom)
+
+    override fun topics(limit: Int): List<TopicRecord> = queryList(
+        """
+        FOR t IN $TOPICS
+          SORT t.thingCount DESC, t.createdAt DESC, t._key DESC
+          LIMIT @limit
+          RETURN t
+        """.trimIndent(),
+        mapOf("limit" to limit),
+    ).map(::topicFrom)
+
+    override fun insertProposal(proposal: ProposalRecord): ProposalRecord {
+        val key = db.collection(PROPOSALS).insertDocument(proposalDocument(proposal)).key
+        return proposal.copy(id = key)
+    }
+
+    override fun findProposal(id: String): ProposalRecord? =
+        db.collection(PROPOSALS).getDocument(id, BaseDocument::class.java)?.let(::proposalFrom)
+
+    override fun updateProposal(proposal: ProposalRecord): ProposalRecord? {
+        if (!db.collection(PROPOSALS).documentExists(proposal.id)) return null
+        db.collection(PROPOSALS).replaceDocument(proposal.id, proposalDocument(proposal))
+        return proposal
+    }
+
+    override fun pendingProposalCount(senderId: String, now: Long): Long = queryList(
+        """
+        FOR p IN $PROPOSALS
+          FILTER p.senderKey == @senderKey AND p.cancelledAt == null AND p.expiresAt > @now
+          FILTER LENGTH(FOR r IN p.recipients FILTER r.status == "pending" RETURN 1) > 0
+          RETURN p
+        """.trimIndent(),
+        mapOf("senderKey" to senderId, "now" to now),
+    ).size.toLong()
+
+    override fun proposalsIncoming(userId: String, now: Long, limit: Int): List<ProposalRecord> = queryList(
+        """
+        FOR p IN $PROPOSALS
+          FILTER p.cancelledAt == null AND p.expiresAt > @now
+          FILTER LENGTH(FOR r IN p.recipients FILTER r.userId == @userId AND r.status == "pending" RETURN 1) > 0
+          SORT p.createdAt DESC, p._key DESC
+          LIMIT @limit
+          RETURN p
+        """.trimIndent(),
+        mapOf("userId" to userId, "now" to now, "limit" to limit),
+    ).map(::proposalFrom)
+
+    override fun proposalsOutgoing(userId: String, limit: Int): List<ProposalRecord> = queryList(
+        """
+        FOR p IN $PROPOSALS
+          FILTER p.senderKey == @userId
+          SORT p.createdAt DESC, p._key DESC
+          LIMIT @limit
+          RETURN p
+        """.trimIndent(),
+        mapOf("userId" to userId, "limit" to limit),
+    ).map(::proposalFrom)
+
+    override fun proposalPlans(userId: String, limit: Int, dismissed: Set<String>): List<ProposalRecord> = queryList(
+        """
+        FOR p IN $PROPOSALS
+          FILTER p.chatKey != null AND p.chatKey != ""
+          FILTER p.cancelledAt == null
+          FILTER p.senderKey == @userId
+            OR LENGTH(FOR r IN p.recipients FILTER r.userId == @userId AND r.status == "accepted" RETURN 1) > 0
+          FILTER LENGTH(FOR m IN $CHAT_MEMBERS FILTER m.chatKey == p.chatKey AND m.userKey == @userId RETURN 1) > 0
+          FILTER p._key NOT IN @dismissed
+          SORT p.createdAt DESC, p._key DESC
+          LIMIT @limit
+          RETURN p
+        """.trimIndent(),
+        mapOf("userId" to userId, "limit" to limit, "dismissed" to dismissed.toList()),
+    ).map(::proposalFrom)
+
+    override fun updateNotificationProposalState(proposalId: String, status: String, userId: String?, chatId: String) {
+        val chatClause = if (chatId.isNotBlank()) ", chatKey: @chatKey" else ""
+        val bind = mutableMapOf<String, Any?>(
+            "proposalId" to proposalId,
+            "status" to status,
+            "hasUser" to (userId != null),
+            "userId" to (userId ?: ""),
+        )
+        if (chatId.isNotBlank()) bind["chatKey"] = chatId
+        exec(
+            """
+            FOR n IN $NOTIFICATIONS
+              FILTER n.postKey == @proposalId AND n.type == "proposal_received"
+              FILTER @hasUser == false OR n.userKey == @userId
+              UPDATE n WITH { proposalStatus: @status$chatClause } IN $NOTIFICATIONS
+              RETURN NEW
+            """.trimIndent(),
+            bind,
+        )
+    }
+
     private fun queryList(query: String, bind: Map<String, Any?>): List<BaseDocument> {
         val rows = mutableListOf<BaseDocument>()
         db.query(query, BaseDocument::class.java, bind).use { cursor ->
@@ -4495,6 +4937,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         lat = doc.getAttribute("lat")?.toString()?.toDoubleOrNull(),
         lng = doc.getAttribute("lng")?.toString()?.toDoubleOrNull(),
         androidLaunchedAt = long(doc, "androidLaunchedAt"),
+        selectedTopics = stringList(doc, "selectedTopics"),
+        dismissedPlans = stringList(doc, "dismissedPlans"),
     )
 
     private fun musicFrom(doc: BaseDocument) = MusicRecord(
@@ -4606,6 +5050,99 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         createdAt = long(doc, "createdAt"),
         translations = translationBlobFrom(doc),
     )
+
+    private fun thingDocument(thing: ThingRecord): BaseDocument = BaseDocument().apply {
+        addAttribute("createdBy", thing.createdBy)
+        addAttribute("text", thing.text)
+        thing.topicId?.let { addAttribute("topicId", it) }
+        thing.photoPath?.let { addAttribute("photoPath", it) }
+        addAttribute("interestedCount", thing.interestedCount)
+        addAttribute("createdAt", thing.createdAt)
+        thing.translations?.let { translations ->
+            addAttribute(
+                "translations",
+                mapOf(
+                    "sourceHash" to translations.sourceHash,
+                    "status" to translations.status,
+                    "error" to translations.error,
+                    "updatedAt" to translations.updatedAt,
+                    "locales" to translations.locales,
+                ),
+            )
+        }
+    }
+
+    private fun thingFrom(doc: BaseDocument) = ThingRecord(
+        id = doc.key,
+        createdBy = string(doc, "createdBy"),
+        text = string(doc, "text"),
+        topicId = optional(doc, "topicId"),
+        photoPath = optional(doc, "photoPath"),
+        interestedCount = long(doc, "interestedCount"),
+        createdAt = long(doc, "createdAt"),
+        translations = translationBlobFrom(doc),
+    )
+
+    private fun topicFrom(doc: BaseDocument) = TopicRecord(
+        id = doc.key,
+        name = string(doc, "name"),
+        slug = string(doc, "slug"),
+        createdBy = string(doc, "createdBy"),
+        thingCount = long(doc, "thingCount"),
+        createdAt = long(doc, "createdAt"),
+    )
+
+    private fun proposalDocument(proposal: ProposalRecord): BaseDocument = BaseDocument().apply {
+        addAttribute("thingKey", proposal.thingId)
+        addAttribute("senderKey", proposal.senderId)
+        addAttribute("note", proposal.note)
+        addAttribute("createdAt", proposal.createdAt)
+        addAttribute("expiresAt", proposal.expiresAt)
+        addAttribute("chatKey", proposal.chatId)
+        addAttribute("cancelledAt", proposal.cancelledAt)
+        addAttribute("thingText", proposal.thingText)
+        addAttribute(
+            "recipients",
+            proposal.recipients.map { recipient ->
+                mapOf(
+                    "userId" to recipient.userId,
+                    "status" to recipient.status,
+                    "respondedAt" to recipient.respondedAt,
+                )
+            },
+        )
+    }
+
+    private fun proposalFrom(doc: BaseDocument) = ProposalRecord(
+        id = doc.key,
+        thingId = string(doc, "thingKey"),
+        senderId = string(doc, "senderKey"),
+        note = string(doc, "note"),
+        createdAt = long(doc, "createdAt"),
+        expiresAt = long(doc, "expiresAt"),
+        chatId = string(doc, "chatKey"),
+        cancelledAt = longOrNull(doc, "cancelledAt"),
+        recipients = recipientsFrom(doc),
+        thingText = string(doc, "thingText"),
+    )
+
+    private fun recipientsFrom(doc: BaseDocument): List<ProposalRecipient> {
+        val raw = doc.getAttribute("recipients") ?: return emptyList()
+        val rows = when (raw) {
+            is Collection<*> -> raw
+            is Array<*> -> raw.toList()
+            else -> return emptyList()
+        }
+        return rows.mapNotNull { row ->
+            val values = objectProperties(row) ?: return@mapNotNull null
+            val userId = values["userId"] as? String ?: return@mapNotNull null
+            ProposalRecipient(
+                userId = userId,
+                status = (values["status"] as? String).orEmpty().ifBlank { ProposalStatus.PENDING },
+                respondedAt = (values["respondedAt"] as? Number)?.toLong() ?: 0L,
+            )
+        }
+    }
 
     private fun userPhotoDocument(photo: UserPhotoRecord): BaseDocument = BaseDocument().apply {
         addAttribute("userKey", photo.userId)
@@ -5000,6 +5537,7 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         userId = string(doc, "userKey"),
         type = string(doc, "type"),
         postId = string(doc, "postKey"),
+        thingId = string(doc, "thingKey"),
         commentId = string(doc, "commentKey"),
         actorId = string(doc, "actorKey"),
         actorName = string(doc, "actorName"),
@@ -5008,7 +5546,29 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         readAt = doc.getAttribute("readAt")?.let { value -> (value as? Number)?.toLong() },
         chatId = string(doc, "chatKey"),
         contextName = string(doc, "contextName"),
+        proposalStatus = string(doc, "proposalStatus"),
+        peopleNames = stringList(doc, "peopleNames"),
+        topicName = string(doc, "topicName"),
+        people = notificationPeopleFrom(doc),
     )
+
+    private fun notificationPeopleFrom(doc: BaseDocument): List<NotificationPerson> {
+        val raw = doc.getAttribute("people") ?: return emptyList()
+        val rows = when (raw) {
+            is Collection<*> -> raw
+            is Array<*> -> raw.toList()
+            else -> return emptyList()
+        }
+        return rows.mapNotNull { row ->
+            val values = objectProperties(row) ?: return@mapNotNull null
+            val userId = values["userId"] as? String ?: return@mapNotNull null
+            NotificationPerson(
+                userId = userId,
+                name = (values["name"] as? String).orEmpty(),
+                photoUrl = (values["photoUrl"] as? String).orEmpty(),
+            )
+        }
+    }
 
     private fun chatDocument(key: String?, chat: ChatRecord): BaseDocument {
         val doc = if (key == null) BaseDocument() else BaseDocument(key)
@@ -5072,6 +5632,8 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
                 roomName = string(doc, "attachmentRoomName"),
                 statusId = string(doc, "attachmentStatusId"),
                 statusText = string(doc, "attachmentStatusText"),
+                thingId = string(doc, "attachmentThingId"),
+                thingText = string(doc, "attachmentThingText"),
             )
         },
     )
@@ -5260,6 +5822,10 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         private const val PRODUCT_ORDERS = "productOrders"
         private const val ACTIVITIES = "activities"
         private const val ACTIVITY_INTERESTS = "activityInterests"
+        private const val THINGS = "things"
+        private const val THING_INTERESTS = "thingInterests"
+        private const val TOPICS = "topics"
+        private const val PROPOSALS = "proposals"
         private const val USER_PHOTOS = "userPhotos"
         private const val LOCATION_DESCRIPTIONS = "locationDescriptions"
         private const val CHATS = "chats"

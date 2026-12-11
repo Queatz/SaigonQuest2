@@ -23,6 +23,7 @@ import quest.saigon.android.ui.composer.ComposerScreen
 import quest.saigon.android.ui.discover.DiscoverScreen
 import quest.saigon.android.ui.discover.LocationDetailScreen
 import quest.saigon.android.ui.feed.FeedScreen
+import quest.saigon.android.ui.home.HomeScreen
 import quest.saigon.android.ui.messages.ChatScreen
 import quest.saigon.android.ui.messages.MessagesListScreen
 import quest.saigon.android.ui.profile.*
@@ -84,12 +85,21 @@ fun SaigonApp(
             .background(tokens.bg),
     ) {
         composable("/") {
+            HomeScreen(
+                shared = shared,
+                onNavigate = ::navigateTo,
+                onNavigatePath = ::navigatePath,
+                onRequireAuth = { authPromptVisible = true },
+            )
+        }
+        composable("/feed") {
             FeedScreen(
                 shared = shared,
                 audioPlayer = audioPlayer,
                 onNavigate = ::navigateTo,
                 onNavigatePath = ::navigatePath,
                 onRequireAuth = { authPromptVisible = true },
+                showBackButton = true,
             )
         }
         composable("/wants") {

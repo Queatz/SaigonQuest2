@@ -65,12 +65,15 @@ import quest.saigon.town.OwnedPost
 import quest.saigon.town.ProductOrderRecord
 import quest.saigon.town.ProductOrderView
 import quest.saigon.town.ProductRecord
+import quest.saigon.town.ProposalView
 import quest.saigon.town.PostRecord
 import quest.saigon.town.PlaceSuggestion
 import quest.saigon.town.PushSubscriptionRecord
 import quest.saigon.town.TownException
 import quest.saigon.town.SaigonDays
 import quest.saigon.town.TownServices
+import quest.saigon.town.ThingView
+import quest.saigon.town.TopicRecord
 import quest.saigon.town.TranslationService
 import quest.saigon.town.UpdateItem
 import quest.saigon.town.UpdateTargetType
@@ -202,6 +205,12 @@ fun Route.townApi(services: TownServices) {
         if (body.has("phone")) {
             val phone = PhoneNumbers.canonicalize(Jsons.text(body, "phone")) ?: return@patch call.fail("invalid_phone")
             next = next.copy(phone = phone)
+        }
+        if (body.has("selectedTopics")) {
+            next = next.copy(selectedTopics = parsePrefList(body, "selectedTopics"))
+        }
+        if (body.has("dismissedPlans")) {
+            next = next.copy(dismissedPlans = parsePrefList(body, "dismissedPlans"))
         }
         try {
             services.repo.updateUser(next)
@@ -1333,6 +1342,184 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("emoji" to emoji))
     }
 
+    get("/things") {
+        val viewer = call.user(services)
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: Limits.THING_PAGE_SIZE
+        val topicIds = call.request.queryParameters["topics"].orEmpty()
+            .split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val popularFirst = call.request.queryParameters["popular"] != "false"
+        val (items, next) = try {
+            services.things.list(viewer?.id, topicIds, popularFirst, call.request.queryParameters["cursor"], limit)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(mapOf("things" to items.map(::thingPayload), "nextCursor" to next))
+    }
+
+    post("/things") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val view = try {
+            services.things.create(
+                actor = user,
+                text = Jsons.text(body, "text"),
+                topicId = Jsons.text(body, "topicId").ifBlank { null },
+                topicName = Jsons.text(body, "topicName").ifBlank { null },
+            )
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view), HttpStatusCode.Created)
+    }
+
+    get("/things/{id}") {
+        val viewer = call.user(services)
+        val view = try {
+            services.things.get(call.parameters["id"].orEmpty(), viewer?.id)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view))
+    }
+
+    delete("/things/{id}") {
+        val user = call.user(services) ?: return@delete call.fail("unauthorized")
+        try {
+            services.things.delete(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
+    post("/things/{id}/interest") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val view = try {
+            services.things.interest(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view))
+    }
+
+    delete("/things/{id}/interest") {
+        val user = call.user(services) ?: return@delete call.fail("unauthorized")
+        val view = try {
+            services.things.uninterest(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view))
+    }
+
+    get("/things/{id}/interested") {
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: Limits.THING_SHEET_INTERESTED_LIMIT
+        val page = try {
+            services.things.interested(call.parameters["id"].orEmpty(), call.request.queryParameters["cursor"], limit)
+        } catch (error: TownException) {
+            return@get call.fail(error.code)
+        }
+        call.respondJson(
+            mapOf(
+                "people" to page.items.map { attendeePayload(it, includePhone = false) },
+                "nextCursor" to page.nextCursor,
+            ),
+        )
+    }
+
+    post("/things/{id}/photos") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val form = try {
+            call.formParts()
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        val photo = form.file("photo") ?: form.files("photos").firstOrNull()
+            ?: return@post call.fail("invalid_photo")
+        val view = try {
+            services.things.setPhoto(user, call.parameters["id"].orEmpty(), photo)
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(thingPayload(view), HttpStatusCode.Created)
+    }
+
+    get("/me/things") {
+        val user = call.user(services) ?: return@get call.fail("unauthorized")
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: Limits.THING_PAGE_SIZE
+        val (items, next) = services.things.mine(user, call.request.queryParameters["cursor"], limit)
+        call.respondJson(mapOf("things" to items.map(::thingPayload), "nextCursor" to next))
+    }
+
+    get("/me/interests") {
+        val user = call.user(services) ?: return@get call.fail("unauthorized")
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: Limits.THING_PAGE_SIZE
+        val (items, next) = services.things.interestedByUser(
+            user.id,
+            user.id,
+            call.request.queryParameters["cursor"],
+            limit,
+        )
+        call.respondJson(mapOf("things" to items.map(::thingPayload), "nextCursor" to next))
+    }
+
+    get("/topics") {
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 30
+        call.respondJson(mapOf("topics" to services.things.topics(limit).map(::topicPayload)))
+    }
+
+    post("/things/{id}/proposals") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val body = Jsons.parse(call.receiveText())
+        val view = try {
+            services.proposals.propose(user, call.parameters["id"].orEmpty(), Jsons.text(body, "note"), parseUserIds(body))
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(proposalPayload(view), HttpStatusCode.Created)
+    }
+
+    get("/me/proposals") {
+        val user = call.user(services) ?: return@get call.fail("unauthorized")
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 20
+        val views = when (call.request.queryParameters["box"].orEmpty()) {
+            "outgoing" -> services.proposals.outgoing(user, limit)
+            "plans" -> services.proposals.plans(user, limit)
+            else -> services.proposals.incoming(user, limit)
+        }
+        call.respondJson(mapOf("proposals" to views.map(::proposalPayload)))
+    }
+
+    post("/proposals/{id}/accept") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val view = try {
+            services.proposals.accept(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(proposalPayload(view))
+    }
+
+    post("/proposals/{id}/decline") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val view = try {
+            services.proposals.decline(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(proposalPayload(view))
+    }
+
+    post("/proposals/{id}/cancel") {
+        val user = call.user(services) ?: return@post call.fail("unauthorized")
+        val view = try {
+            services.proposals.cancel(user, call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@post call.fail(error.code)
+        }
+        call.respondJson(proposalPayload(view))
+    }
+
     get("/places") {
         val viewer = call.user(services) ?: return@get call.fail("unauthorized")
         val query = call.request.queryParameters["q"].orEmpty()
@@ -1646,9 +1833,10 @@ fun Route.townApi(services: TownServices) {
         val user = call.user(services) ?: return@get call.fail("unauthorized")
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: 50
         val page = services.repo.notificationsFor(user.id, call.request.queryParameters["cursor"], limit)
+        val now = services.clock()
         call.respondJson(
             mapOf(
-                "notifications" to page.items.map(CommentService::notificationPayload),
+                "notifications" to page.items.map { CommentService.notificationPayload(it, services.repo, now) },
                 "nextCursor" to page.nextCursor,
                 "unreadCount" to page.unreadCount,
             ),
@@ -1667,7 +1855,7 @@ fun Route.townApi(services: TownServices) {
             ?: return@post call.fail("not_found")
         if (notification.userId != user.id) return@post call.fail("not_found")
         val updated = services.repo.markNotificationRead(notification.id, services.clock()) ?: notification
-        call.respondJson(CommentService.notificationPayload(updated))
+        call.respondJson(CommentService.notificationPayload(updated, services.repo, services.clock()))
     }
 
     get("/notifications/stream") {
@@ -2469,6 +2657,29 @@ fun Route.townApi(services: TownServices) {
         call.respondJson(mapOf("ok" to true))
     }
 
+    get("/admin/things") {
+        val admin = call.requireAdmin(services) ?: return@get
+        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 50) ?: Limits.THING_PAGE_SIZE
+        val (items, next) = services.things.list(
+            admin.id,
+            emptyList(),
+            popularFirst = false,
+            call.request.queryParameters["cursor"],
+            limit,
+        )
+        call.respondJson(mapOf("things" to items.map(::thingPayload), "nextCursor" to next))
+    }
+
+    delete("/admin/things/{id}") {
+        call.requireAdmin(services) ?: return@delete
+        try {
+            services.things.adminDelete(call.parameters["id"].orEmpty())
+        } catch (error: TownException) {
+            return@delete call.fail(error.code)
+        }
+        call.respondJson(mapOf("ok" to true))
+    }
+
     get("/statuses") {
         call.respondJson(mapOf("statuses" to services.currentStatuses.list().map(::currentStatusPayload)))
     }
@@ -2976,6 +3187,8 @@ private fun mePayload(user: UserRecord, services: TownServices) = mapOf(
     "paused" to user.paused,
     "admin" to (services.repo.findAdmin(user.id) != null),
     "hasAndroidApp" to (user.androidLaunchedAt > 0 || services.repo.fcmTokensFor(user.id).isNotEmpty()),
+    "selectedTopics" to user.selectedTopics,
+    "dismissedPlans" to user.dismissedPlans,
 )
 
 private fun avatarPayload(avatar: AvatarRecord) = mapOf(
@@ -3059,6 +3272,70 @@ private fun activityPayload(view: ActivityView): Map<String, Any?> {
             "en" to translations.locales["en"].orEmpty(),
             "vi" to translations.locales["vi"].orEmpty(),
         )
+    )
+}
+
+private fun thingPayload(view: ThingView): Map<String, Any?> {
+    val thing = view.thing
+    val payload = mapOf(
+        "id" to thing.id,
+        "createdBy" to thing.createdBy,
+        "authorName" to view.authorName,
+        "authorPhotoUrl" to view.authorPhotoPath?.let { "/api/users/${thing.createdBy}/photo" },
+        "text" to thing.text,
+        "topicId" to thing.topicId,
+        "topicName" to view.topicName,
+        "photoUrl" to thing.photoPath?.let { "/media/$it" },
+        "interestedCount" to thing.interestedCount,
+        "interested" to view.interested,
+        "interestedPeople" to view.interestedPeople.map { attendeePayload(it, includePhone = false) },
+        "createdAt" to thing.createdAt,
+    )
+    val translations = thing.translations ?: return payload
+    return payload + (
+        "translations" to mapOf(
+            "status" to translations.status,
+            "en" to translations.locales["en"].orEmpty(),
+            "vi" to translations.locales["vi"].orEmpty(),
+        )
+    )
+}
+
+private fun topicPayload(topic: TopicRecord) = mapOf(
+    "id" to topic.id,
+    "name" to topic.name,
+    "slug" to topic.slug,
+    "thingCount" to topic.thingCount,
+    "createdAt" to topic.createdAt,
+)
+
+private fun proposalPayload(view: ProposalView): Map<String, Any?> {
+    val proposal = view.proposal
+    return mapOf(
+        "id" to proposal.id,
+        "thingId" to proposal.thingId,
+        "thingText" to view.thingText,
+        "senderId" to proposal.senderId,
+        "senderName" to view.senderName,
+        "senderPhotoUrl" to view.senderPhotoPath?.let { "/api/users/${proposal.senderId}/photo" },
+        "note" to proposal.note,
+        "createdAt" to proposal.createdAt,
+        "expiresAt" to proposal.expiresAt,
+        "chatId" to proposal.chatId,
+        "cancelled" to (proposal.cancelledAt != null),
+        "topicName" to view.topicName,
+        "lastMessageText" to view.chatSummary?.lastMessageText.orEmpty(),
+        "lastMessageSenderName" to view.chatSummary?.lastMessageSenderName.orEmpty(),
+        "unreadCount" to (view.chatSummary?.unreadCount ?: 0L),
+        "people" to view.people.map { person ->
+            mapOf(
+                "id" to person.userId,
+                "name" to person.name,
+                "photoUrl" to person.photoPath?.let { "/api/users/${person.userId}/photo" },
+                "location" to person.location,
+                "status" to person.status,
+            )
+        },
     )
 }
 
@@ -3506,6 +3783,12 @@ private fun parseUserIds(body: JsonNode): List<String> {
     val ids = body.path("userIds")
     if (!ids.isArray) return emptyList()
     return ids.map { it.asText("").trim() }.filter { it.isNotBlank() }
+}
+
+private fun parsePrefList(body: JsonNode, key: String): List<String> {
+    val arr = body.path(key)
+    if (!arr.isArray) return emptyList()
+    return arr.map { it.asText("").trim() }.filter { it.isNotBlank() }.distinct().take(Limits.USER_PREFS_MAX)
 }
 
 private fun parseActionIds(body: JsonNode): List<String> {

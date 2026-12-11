@@ -4,6 +4,7 @@ import quest.saigon.AppRoute
 import web.html.HTMLElement
 
 internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute) {
+    if (route != AppRoute.Home) resetPeekDismissal()
     val isMessagesRoute = route == AppRoute.Messages || route is AppRoute.Chat
     if (isMessagesRoute && !Town.signedOut && root.asDynamic().querySelector(".messages-shell") != null) {
         Town.applyLanguage()
@@ -30,7 +31,9 @@ internal fun renderApp(root: HTMLElement, router: HistoryRouter, route: AppRoute
             route == AppRoute.Messages || route is AppRoute.Chat
         )
     val page = when {
-        loggedOutGate || route == AppRoute.Home || route is AppRoute.Post || route is AppRoute.User ||
+        route == AppRoute.Home -> homeScreen(router)
+        route == AppRoute.Feed -> feedScreen(router)
+        loggedOutGate || route is AppRoute.Post || route is AppRoute.User ||
             route is AppRoute.Product || route is AppRoute.Activity || route is AppRoute.Want || route is AppRoute.Location ->
             feedScreen(router, (route as? AppRoute.Post)?.id)
         route == AppRoute.Wants -> feedScreen(router, startInWants = true)

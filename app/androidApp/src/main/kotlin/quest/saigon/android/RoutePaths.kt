@@ -8,6 +8,7 @@ import quest.saigon.matchAppRoute
 object RoutePaths {
     fun toPath(route: AppRoute): String = when (route) {
         AppRoute.Home -> "/"
+        AppRoute.Feed -> "/feed"
         AppRoute.Privacy -> "/privacy"
         AppRoute.Csae -> "/CSAE"
         AppRoute.NewPost -> "/new"
