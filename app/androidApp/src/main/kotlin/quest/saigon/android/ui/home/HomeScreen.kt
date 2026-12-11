@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,7 +148,8 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(tokens.bg)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .imePadding(),
     ) {
         HomeHeader(
             lang = lang,
@@ -203,6 +205,7 @@ fun HomeScreen(
                 StartThingInput(
                     shared = shared,
                     lang = lang,
+                    me = me,
                     signedIn = me != null,
                     isMutating = thingState.isMutating,
                     topics = thingState.topics,
@@ -658,6 +661,7 @@ private fun TopicChipsRow(
 private fun StartThingInput(
     shared: TownSharedClient,
     lang: Language,
+    me: MeDto?,
     signedIn: Boolean,
     isMutating: Boolean,
     topics: List<TopicDto>,
@@ -685,15 +689,24 @@ private fun StartThingInput(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.animateContentSize(),
         ) {
-            SaigonTextField(
-                value = text,
-                onValueChange = { if (it.length <= Limits.THING_TEXT_MAX) text = it },
-                placeholder = Copy.text(lang, "whatToDo"),
-                singleLine = false,
-                minLines = 1,
-                maxLines = 4,
-                containerColor = tokens.card,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (me != null) {
+                    UserAvatar(photoUrl = me.photoUrl, name = me.name, size = 36.dp)
+                }
+                SaigonTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= Limits.THING_TEXT_MAX) text = it },
+                    placeholder = Copy.text(lang, "whatToDo"),
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 4,
+                    containerColor = tokens.card,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             if (revealed) {
                 Text(
                     text = Copy.text(lang, "pickTopic"),
@@ -872,9 +885,9 @@ private fun ThingCard(
         Text(
             text = ThingStore.localizedText(thing, lang),
             color = tokens.text,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = 22.sp,
+            lineHeight = 23.sp,
         )
         if (!thing.photoUrl.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(10.dp))

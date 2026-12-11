@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,10 @@ import quest.saigon.shared.model.ChatDto
 import quest.saigon.shared.model.ChatMessageDto
 import quest.saigon.shared.model.ThingDto
 import quest.saigon.shared.platform.currentTimeMillis
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun MessagesListScreen(
@@ -298,6 +303,10 @@ fun ChatScreen(
     val messageListState = rememberLazyListState()
     val messagesNewestFirst = remember(msgState.messages) {
         msgState.messages.sortedWith(compareByDescending<ChatMessageDto> { it.createdAt }.thenByDescending { it.id })
+    }
+    val messageTimeLabels = remember(messagesNewestFirst, lang) {
+        val now = currentTimeMillis()
+        messagesNewestFirst.map { chatTimeLabel(it.createdAt, now, lang) }
     }
     var hasPositionedAtBottom by remember(chatId) { mutableStateOf(false) }
     val newestMessageId = messagesNewestFirst.firstOrNull()?.id
@@ -546,12 +555,13 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(messagesNewestFirst, key = { it.id }) { msg ->
+            itemsIndexed(messagesNewestFirst, key = { _, msg -> msg.id }) { index, msg ->
                 ChatMessageBubble(
                     message = msg,
                     isMine = meId != null && msg.userId == meId,
                     language = lang,
-                    onOpenUser = { userId -> onNavigate(AppRoute.User(userId)) },
+                    timeLabel = messageTimeLabels[index].takeIf { index == 0 || messageTimeLabels[index] != messageTimeLabels[index - 1] },
+                    onOpenUser = { userId -> miniProfileUserId = userId },
                     onOpenProduct = { id -> onNavigate(AppRoute.Product(id)) },
                     onOpenActivity = { id -> onNavigate(AppRoute.Activity(id)) },
                     onOpenWant = { id -> wantSheetId = id },
@@ -791,6 +801,7 @@ private fun ChatMessageBubble(
     message: ChatMessageDto,
     isMine: Boolean,
     language: Language,
+    timeLabel: String?,
     onOpenUser: (String) -> Unit,
     onOpenProduct: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
@@ -1000,7 +1011,24 @@ private fun ChatMessageBubble(
                 }
             }
         }
+        if (timeLabel != null) {
+            Text(
+                timeLabel,
+                fontSize = 11.sp,
+                color = tokens.muted,
+                modifier = Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp),
+            )
+        }
     }
+}
+
+private fun chatTimeLabel(createdAt: Long, now: Long, language: Language): String? {
+    if (createdAt <= 0L) return null
+    PostAge.chatRelative(createdAt, now, language)?.let { return it }
+    val locale = if (language == Language.VI) Locale.forLanguageTag("vi-VN") else Locale.ENGLISH
+    return SimpleDateFormat("d MMM, HH:mm", locale)
+        .apply { timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh") }
+        .format(Date(createdAt))
 }
 
 @Composable

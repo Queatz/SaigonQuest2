@@ -4690,6 +4690,11 @@ class ArangoTownRepository(private val db: ArangoDatabase) : TownRepository {
         return ThingPage(items, next)
     }
 
+    override fun thingsWithoutPhoto(): List<ThingRecord> = queryList(
+        "FOR t IN $THINGS FILTER t.photoPath == null OR t.photoPath == '' SORT t.createdAt ASC RETURN t",
+        emptyMap(),
+    ).map(::thingFrom)
+
     override fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord? = first(
         """
         FOR t IN $THINGS

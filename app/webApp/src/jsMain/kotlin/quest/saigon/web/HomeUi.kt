@@ -237,11 +237,19 @@ private fun startThingInput(
     reloadThings: () -> Unit,
 ): HTMLElement {
     val card = el("div", "home-card start-card")
+    val inputRow = el("div", "start-row")
+    val me = Town.me
+    if (me != null) {
+        val face = personFace(me.photoUrl?.let(::prefixServerOrigin), me.name)
+        face.asDynamic().classList.add("start-face")
+        inputRow.appendChild(face)
+    }
     val input = el("textarea", "start-input")
     input.setAttribute("placeholder", Town.t("whatToDo"))
     input.setAttribute("rows", "1")
     input.setAttribute("maxlength", Limits.THING_TEXT_MAX.toString())
-    card.appendChild(input)
+    inputRow.appendChild(input)
+    card.appendChild(inputRow)
 
     val options = el("div", "start-options")
     options.asDynamic().hidden = true

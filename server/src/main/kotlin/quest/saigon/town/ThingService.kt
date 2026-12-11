@@ -1,8 +1,15 @@
 package quest.saigon.town
 
+import org.slf4j.LoggerFactory
 import quest.saigon.Limits
+import quest.saigon.ai.UnsafeWantPromptException
+import quest.saigon.ai.WantPhotoRenderer
 import quest.saigon.media.ImageOps
 import quest.saigon.media.UploadStore
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ThingService(
     private val repo: TownRepository,
@@ -10,7 +17,71 @@ class ThingService(
     private val translations: TranslationService = TranslationService(),
     private val uploads: UploadStore,
     private val images: ImageOps = ImageOps(),
+    private val renderer: WantPhotoRenderer? = null,
+    private val configured: Boolean = false,
+    private val executor: Executor = Executors.newFixedThreadPool(2) { runnable ->
+        Thread(runnable, "thing-photo").apply { isDaemon = true }
+    },
+    private val retryIntervalMs: Long = 60 * 60_000L,
 ) {
+    private val log = LoggerFactory.getLogger(ThingService::class.java)
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val lastAttemptAt = ConcurrentHashMap<String, Long>()
+    private val started = AtomicBoolean(false)
+
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        Thread({
+            while (true) {
+                try {
+                    retryMissingPhotos()
+                } catch (_: Exception) {
+                }
+                try {
+                    Thread.sleep(retryIntervalMs)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }, "thing-photo-retry").apply { isDaemon = true }.start()
+    }
+
+    fun retryMissingPhotos() {
+        if (!configured || renderer == null) return
+        repo.thingsWithoutPhoto().forEach(::enqueuePhoto)
+    }
+
+    fun enqueuePhoto(thing: ThingRecord) {
+        if (!configured || renderer == null || !thing.photoPath.isNullOrBlank() || !inFlight.add(thing.id)) return
+        val now = clock()
+        val attemptedAt = lastAttemptAt[thing.id]
+        if (attemptedAt != null && now - attemptedAt < retryIntervalMs) {
+            inFlight.remove(thing.id)
+            return
+        }
+        lastAttemptAt[thing.id] = now
+        try {
+            executor.execute {
+                try {
+                    val latest = repo.findThing(thing.id) ?: return@execute
+                    if (!latest.photoPath.isNullOrBlank()) return@execute
+                    val jpeg = renderer.render(latest.text.take(200))
+                    val path = uploads.writePhoto(jpeg)
+                    if (repo.updateThingPhoto(latest.id, path) == null) uploads.delete(path)
+                } catch (unsafe: UnsafeWantPromptException) {
+                    log.warn("Thing {} photo blocked by safety check: {}", thing.id, unsafe.message)
+                } catch (error: Exception) {
+                    log.warn("Thing {} photo generation failed: {}", thing.id, error.message)
+                } finally {
+                    inFlight.remove(thing.id)
+                }
+            }
+        } catch (error: Exception) {
+            inFlight.remove(thing.id)
+            log.warn("Thing {} photo scheduling failed: {}", thing.id, error.message)
+        }
+    }
+
     fun create(
         actor: UserRecord,
         text: String,
@@ -31,7 +102,7 @@ class ThingService(
             ),
         )
         repo.addThingInterest(stored.id, actor.id, clock())
-        if (photo != null) attachPhoto(stored.id, photo)
+        if (photo != null) attachPhoto(stored.id, photo) else enqueuePhoto(stored)
         return view(ensureTranslations(repo.findThing(stored.id) ?: stored), actor.id, includePeople = true)
     }
 
@@ -47,6 +118,8 @@ class ThingService(
 
     private fun cascadeDelete(id: String) {
         val removed = repo.deleteThing(id, clock()) ?: throw TownException("not_found")
+        inFlight.remove(id)
+        lastAttemptAt.remove(id)
         removed.photoPath?.let { uploads.delete(it) }
     }
 
@@ -112,6 +185,7 @@ class ThingService(
     )
 
     private fun view(thing: ThingRecord, viewerId: String?, includePeople: Boolean): ThingView {
+        if (thing.photoPath.isNullOrBlank()) enqueuePhoto(thing)
         val author = repo.findUser(thing.createdBy)
         val cap = if (includePeople) Limits.THING_SHEET_INTERESTED_LIMIT else Limits.THING_CARD_INTERESTED_LIMIT
         return ThingView(

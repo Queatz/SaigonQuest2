@@ -277,6 +277,7 @@ interface TownRepository {
     fun thingsByUser(userId: String, cursor: String?, limit: Int): ThingPage
     fun thingsInterestedByUser(userId: String, cursor: String?, limit: Int): ThingPage
     fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord?
+    fun thingsWithoutPhoto(): List<ThingRecord>
     fun addThingInterest(thingId: String, userId: String, createdAt: Long): Boolean
     fun removeThingInterest(thingId: String, userId: String): Boolean
     fun isThingInterested(thingId: String, userId: String): Boolean

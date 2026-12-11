@@ -234,20 +234,35 @@ private fun IncomingProposalCard(
         }
         if (proposal.people.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-                proposal.people.take(6).forEach { person ->
-                    UserAvatar(
-                        photoUrl = person.photoUrl,
-                        name = person.name,
-                        size = 28.dp,
-                        borderColor = tokens.card,
-                        borderWidth = 2.dp,
-                        modifier = Modifier.clickable {
-                            UiSounds.tap()
-                            onOpenProfile(person.id)
-                        },
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                    proposal.people.take(6).forEach { person ->
+                        UserAvatar(
+                            photoUrl = person.photoUrl,
+                            name = person.name,
+                            size = 28.dp,
+                            borderColor = tokens.card,
+                            borderWidth = 2.dp,
+                            modifier = Modifier.clickable {
+                                UiSounds.tap()
+                                onOpenProfile(person.id)
+                            },
+                        )
+                    }
                 }
+                Text(
+                    text = Copy.text(
+                        language,
+                        if (proposal.people.size == 1) "wantMembersCount.one" else "wantMembersCount",
+                        mapOf("count" to proposal.people.size.toString()),
+                    ),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.muted,
+                )
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -282,6 +297,7 @@ private fun PlanRow(
             .fillMaxWidth()
             .saigonSoftShadow(RoundedCornerShape(16.dp), 3.dp)
             .clip(RoundedCornerShape(16.dp))
+            .background(tokens.card)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

@@ -1794,6 +1794,10 @@ class InMemoryTownRepository : TownRepository {
         return ThingPage(items, next)
     }
 
+    override fun thingsWithoutPhoto(): List<ThingRecord> = things.values
+        .filter { it.photoPath.isNullOrBlank() }
+        .sortedBy { it.createdAt }
+
     override fun updateThingPhoto(thingId: String, photoPath: String?): ThingRecord? {
         val current = things[thingId] ?: return null
         val updated = current.copy(photoPath = photoPath)

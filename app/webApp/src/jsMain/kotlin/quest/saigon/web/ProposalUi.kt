@@ -288,6 +288,8 @@ private class PeekPanel(
             })
             stack.appendChild(button)
         }
+        val countKey = if (length == 1) "wantMembersCount.one" else "wantMembersCount"
+        stack.appendChild(el("span", "face-count", text = Town.t(countKey, mapOf("count" to length.toString()))))
         return stack
     }
 

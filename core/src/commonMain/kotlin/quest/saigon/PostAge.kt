@@ -18,4 +18,10 @@ object PostAge {
             else -> null
         }
     }
+
+    fun chatRelative(createdAt: Long, now: Long, language: Language): String? {
+        if (createdAt <= 0L) return null
+        if ((now - createdAt).coerceAtLeast(0L) >= 12 * HOUR) return null
+        return relative(createdAt, now, language)
+    }
 }

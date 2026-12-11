@@ -318,7 +318,7 @@ fun InterestedUsersSheet(
                         if (people.isEmpty() && !thing.interested) {
                             item(key = "empty") {
                                 Text(
-                                    text = Copy.text(language, "thingsEmpty"),
+                                    text = Copy.text(language, "noOneInterested"),
                                     color = tokens.muted,
                                     fontSize = 14.sp,
                                     modifier = Modifier.padding(vertical = 12.dp),

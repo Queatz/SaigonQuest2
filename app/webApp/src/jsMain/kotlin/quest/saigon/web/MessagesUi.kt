@@ -2,6 +2,7 @@ package quest.saigon.web
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import quest.saigon.Language
 import quest.saigon.Limits
 import quest.saigon.shared.js.JsSharedHolder
 import quest.saigon.shared.js.launchAction
@@ -335,8 +336,20 @@ private fun chatScreen(router: HistoryRouter, chatId: String): Pair<HTMLElement,
             return
         }
         val node = messageBubble(message, shell, chatId, owner, defaults, router)
-        if (prepend) thread.asDynamic().insertBefore(node, thread.firstChild)
-        else thread.appendChild(node)
+        val ownTime = node.asDynamic().querySelector(".chat-time")
+        if (prepend) {
+            thread.asDynamic().insertBefore(node, thread.firstChild)
+            val newerTime = node.asDynamic().nextElementSibling?.querySelector(".chat-time")
+            if (ownTime != null && newerTime != null && newerTime != undefined && newerTime.textContent == ownTime.textContent) {
+                ownTime.remove()
+            }
+        } else {
+            val olderTime = thread.asDynamic().lastElementChild?.querySelector(".chat-time")
+            thread.appendChild(node)
+            if (ownTime != null && olderTime != null && olderTime != undefined && olderTime.textContent == ownTime.textContent) {
+                olderTime.remove()
+            }
+        }
     }
 
     fun loadLatestMessages(markRead: Boolean = true) {
@@ -1078,6 +1091,22 @@ private fun upsertChatRow(list: HTMLElement, chat: ChatCard, router: HistoryRout
     if (list.firstChild == null) list.appendChild(row) else list.asDynamic().insertBefore(row, list.firstChild)
 }
 
+private val chatMonthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+private fun chatTimeLabel(createdAt: Long): String? {
+    if (createdAt <= 0L) return null
+    val now = num(js("Date.now()")).toLong()
+    if (now - createdAt < 12 * 60 * 60 * 1000L) return relativeTime(createdAt)
+    val at = createdAt.toDouble() + 7 * 60 * 60 * 1000.0
+    val shifted = js("new Date(at)")
+    val day = num(shifted.getUTCDate()).toInt()
+    val month = num(shifted.getUTCMonth()).toInt().coerceIn(0, 11)
+    val hour = num(shifted.getUTCHours()).toInt().toString().padStart(2, '0')
+    val minute = num(shifted.getUTCMinutes()).toInt().toString().padStart(2, '0')
+    val datePart = if (Town.language == Language.VI) "$day/${month + 1}" else "$day ${chatMonthNames[month]}"
+    return "$datePart, $hour:$minute"
+}
+
 private fun messageBubble(
     message: ChatMessage,
     host: HTMLElement,
@@ -1204,6 +1233,9 @@ private fun messageBubble(
     val reactions = el("div", "chat-reactions")
     paintReactionRow(reactions, message.reactions, chatId, message.id, host)
     bubble.appendChild(reactions)
+    chatTimeLabel(message.createdAt)?.let { label ->
+        bubble.appendChild(el("div", "chat-time", text = label))
+    }
     bubble.onClick {
         openMessageMenu(host, chatId, message, owner || mine, defaults)
     }

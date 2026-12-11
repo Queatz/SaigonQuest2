@@ -124,6 +124,14 @@ class TownServices(
                 chats = chats,
                 emojiSuggester = DoingNowEmojiPipeline(qwen),
             )
+            val things = ThingService(
+                repo = repo,
+                clock = clock,
+                translations = translations,
+                uploads = uploads,
+                renderer = WantPipeline(qwen),
+                configured = config.qwenConfigured,
+            ).also { it.start() }
             val roomPhotoRenderer = WantPipeline(qwen)
             val rooms = RoomService(
                 repo = repo,
@@ -161,6 +169,7 @@ class TownServices(
                 wants = wants,
                 doingNows = doingNows,
                 translations = translations,
+                things = things,
                 rooms = rooms,
                 postPhotos = postPhotos,
             )

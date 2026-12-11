@@ -1586,19 +1586,32 @@ private fun NotificationRow(
             }
             if (item.people.isNotEmpty() && onOpenProfile != null) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy((-8).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(top = 4.dp),
                 ) {
-                    item.people.take(6).forEach { person ->
-                        UserAvatar(
-                            photoUrl = person.photoUrl,
-                            name = person.name,
-                            size = 28.dp,
-                            borderColor = tokens.card,
-                            borderWidth = 2.dp,
-                            modifier = Modifier.clickable { onOpenProfile(person.userId) },
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                        item.people.take(6).forEach { person ->
+                            UserAvatar(
+                                photoUrl = person.photoUrl,
+                                name = person.name,
+                                size = 28.dp,
+                                borderColor = tokens.card,
+                                borderWidth = 2.dp,
+                                modifier = Modifier.clickable { onOpenProfile(person.userId) },
+                            )
+                        }
                     }
+                    Text(
+                        text = Copy.text(
+                            language,
+                            if (item.people.size == 1) "wantMembersCount.one" else "wantMembersCount",
+                            mapOf("count" to item.people.size.toString()),
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.muted,
+                    )
                 }
             } else if (item.peopleNames.isNotEmpty()) {
                 val names = item.peopleNames

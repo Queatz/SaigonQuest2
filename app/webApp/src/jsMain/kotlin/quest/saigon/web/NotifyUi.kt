@@ -194,6 +194,8 @@ internal fun openNotifications(router: HistoryRouter, host: HTMLElement) {
                         })
                         faces.appendChild(button)
                     }
+                    val countKey = if (peopleCount == 1) "wantMembersCount.one" else "wantMembersCount"
+                    faces.appendChild(el("span", "face-count", text = Town.t(countKey, mapOf("count" to peopleCount.toString()))))
                     item.appendChild(faces)
                 } else {
                     val namesArr = note.peopleNames

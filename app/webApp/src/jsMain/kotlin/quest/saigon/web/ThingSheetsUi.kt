@@ -198,7 +198,7 @@ internal fun openInterestedUsersSheet(
                 })
             }
             if (people.isEmpty() && thing.interested != true) {
-                list.appendChild(el("p", "hint", text = Town.t("thingsEmpty")))
+                list.appendChild(el("p", "hint", text = Town.t("noOneInterested")))
             }
         }
         body.appendChild(list)
